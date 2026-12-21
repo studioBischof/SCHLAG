@@ -1,0 +1,24 @@
+#pragma once
+
+// SCHLAG plugin editor: hosts the shared SchlagEditorComponent (740 x 696).
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "ui/SchlagEditorComponent.h"
+
+class SchlagAudioProcessor;
+
+class SchlagAudioProcessorEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit SchlagAudioProcessorEditor (SchlagAudioProcessor& processorToEdit);
+    ~SchlagAudioProcessorEditor() override;
+
+    void resized() override;
+
+private:
+    SchlagAudioProcessor& processor;
+    SchlagEditorComponent content;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SchlagAudioProcessorEditor)
+};

@@ -1,0 +1,15 @@
+# CMake / Visual Studio build trees and local outputs
+/build/
+/build-clap/
+/out/
+/.vs/
+/CMakeUserPresets.json
+
+# Compiler / IDE artefacts
+*.user
+*.suo
+*.exp
+*.lib
+*.pdb
+*.ilk
+*.log

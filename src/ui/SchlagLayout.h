@@ -1,0 +1,67 @@
+#pragma once
+
+// Shared UI constants (editor geometry, voice names) and small factory preset
+// helpers used by several SCHLAG UI pages.
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <array>
+
+#include "DesignTokens.h"
+
+namespace schlagui
+{
+inline constexpr int kContentWidth = 3 * designtokens::columnWidth
+                                     + 2 * designtokens::columnGap;
+inline constexpr int kEditorW = 2 * designtokens::edgeMargin + kContentWidth;
+inline constexpr int kEditorH = designtokens::editorHeight;
+inline constexpr int kTopBarHeight = designtokens::headerHeight;
+inline constexpr int kNavRowHeight = 28;
+inline constexpr int kBodyTop = kTopBarHeight + kNavRowHeight + 2;
+inline constexpr int kBodyHeight = designtokens::columnBottom - kBodyTop;
+inline constexpr int kContentRight = designtokens::edgeMargin + kContentWidth;
+
+inline constexpr const char* const kVoiceNames[6] = {
+    "DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYMBAL", "HIHAT"
+};
+
+struct FactoryPreset
+{
+    const char* folder;
+    const char* name;
+};
+
+inline constexpr std::array<FactoryPreset, 6> kFactoryPresets = { {
+    { "Drum Kits", "BOOM808" },
+    { "Drum Kits", "LOFIDUST" },
+    { "Factory", "Init Kit" },
+    { "Factory", "Techno 01" },
+    { "Factory", "Acid 02" },
+    { "Factory", "Ambient 01" },
+} };
+
+inline juce::StringArray factoryPresetNames()
+{
+    juce::StringArray names;
+    for (const auto& preset : kFactoryPresets)
+        names.add(preset.name);
+    return names;
+}
+
+inline juce::PopupMenu makeFactoryPresetMenu()
+{
+    juce::PopupMenu menu;
+    const char* folders[2] = { "Drum Kits", "Factory" };
+    for (auto* folder : folders)
+    {
+        juce::PopupMenu sub;
+        for (int i = 0; i < (int) kFactoryPresets.size(); ++i)
+            if (juce::String(kFactoryPresets[(size_t) i].folder) == folder)
+                sub.addItem(i + 1, kFactoryPresets[(size_t) i].name);
+        if (sub.getNumItems() > 0)
+            menu.addSubMenu(folder, sub);
+    }
+    return menu;
+}
+} // namespace schlagui

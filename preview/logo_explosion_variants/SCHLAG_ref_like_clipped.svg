@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1000" width="1800" height="1000">
+  <rect width="1800" height="1000" fill="#111318"/>
+  <polyline points="1286,421 1223,280 1295,361 1339,214 1397,352 1455,272 1433,387 1549,338 1477,432 1584,477 1491,512 1513,599 1337,561" fill="none" stroke="#d93b3b" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="90" y="606" font-family="Arial Black, Arial" font-weight="900" font-size="300" fill="#eef0f4">SCHLAG</text>
+</svg>
