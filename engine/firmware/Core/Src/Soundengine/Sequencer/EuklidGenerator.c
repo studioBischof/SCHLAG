@@ -52,6 +52,9 @@ void euklid_init()
  */
 static inline uint8_t getObjSize(uint16_t group)
 {
+	// firmware review fix (OpenElixir): __CLZ(0) is undefined (__builtin_clz), so the compiler dropped the
+	// test of the result for 0, the group size became 0 and the pattern filled the first steps (division by 0)
+	if(group == 0) return 1;
 	uint8_t ret = 32 - __CLZ((uint32_t)group);
 	if(ret==0) return 1;
 	return ret;
@@ -201,7 +204,8 @@ uint8_t euklid_getRotation(uint8_t trackNr)
 //-----------------------------------------------------
 void euklid_setRotation(uint8_t trackNr, uint8_t value, uint8_t patternNr)
 {
-	if(value>euklid_length[trackNr]) value = euklid_rotation[trackNr];
+	// firmware review fix (OpenElixir): rotation must stay below length
+	if(value>=euklid_length[trackNr]) value = euklid_rotation[trackNr];
 
 	euklid_rotation[trackNr] = value;
 	euklid_generate(trackNr, patternNr);
@@ -215,7 +219,9 @@ void euklid_rotatePattern(uint8_t length, uint8_t amount)
 
 	euklid_patternBuffer.quadword = (euklid_patternBuffer.quadword<<amount) | (euklid_patternBuffer.quadword>>(length-amount));
 
-	euklid_patternBuffer.quadword &= ~(0xffffffffffffffff<<length); //Remove "leftovers"
+	// firmware review fix (OpenElixir): shifting by 64 is undefined, only mask when length < 64
+	if(length < 64)
+		euklid_patternBuffer.quadword &= ~((uint64_t)0xffffffffffffffff<<length); //Remove "leftovers"
 }
 //-----------------------------------------------------
 void euklid_transferPattern(uint8_t trackNr, uint8_t patternNr)
@@ -232,8 +238,9 @@ void euklid_transferPattern(uint8_t trackNr, uint8_t patternNr)
 	}
 // **PATROT - pattern end is now stored differently
 
-	if(len == 16)
-		len=0;
+	// firmware review fix (OpenElixir): 16 is stored as 16 like a length set in the track menu
+	// (stock stored 0, which plays the same, but the track menu showed 0 and the longest-track test took it as the shortest)
+	// stock: if(len == 16) len = 0; -- OpenElixir stores 16
 #if USE_PATTERN_EDIT_BUFFER
 	patternBackupBuffer.length[trackNr]=len;
 #else

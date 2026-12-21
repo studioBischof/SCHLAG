@@ -1,6 +1,8 @@
 #include "SchlagParameters.h"
 
 #include "SchlagData.h"
+#include "PresetData.h"
+#include "model/LockTargets.h"
 
 #include <array>
 
@@ -9,29 +11,6 @@ namespace schlag
 namespace
 {
 using namespace juce;
-
-struct FactoryPreset
-{
-    const char* folder;
-    const char* name;
-};
-
-const std::array<FactoryPreset, 6> kFactoryPresets = { {
-    { "Drum Kits", "BOOM808" },
-    { "Drum Kits", "LOFIDUST" },
-    { "Factory", "Init Kit" },
-    { "Factory", "Techno 01" },
-    { "Factory", "Acid 02" },
-    { "Factory", "Ambient 01" },
-} };
-
-StringArray factoryPresetNames()
-{
-    StringArray names;
-    for (const auto& preset : kFactoryPresets)
-        names.add (preset.name);
-    return names;
-}
 
 void addIntParam (AudioProcessorValueTreeState::ParameterLayout& layout,
                   const String& id, const String& name, int lo, int hi, int def,
@@ -59,6 +38,15 @@ void addChoiceParam (AudioProcessorValueTreeState::ParameterLayout& layout,
 }
 } // namespace
 
+StringArray morphPresetNames()
+{
+    StringArray names;
+    names.add ("Init Kit");
+    for (int i = 0; i < schlagpreset::kKitCount; ++i)
+        names.add (schlagpreset::kKitName[i]);
+    return names;
+}
+
 AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout layout;
@@ -80,8 +68,10 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         else
         {
             const int offset = (p.kind == 1) ? p.offset : 0;
-            addIntParam (layout, id, name,
-                         p.minValue - offset, p.maxValue - offset,
+            // Master Sample Rate (p114): 0 silences every voice; the knob starts at 1.
+            const int minValue = (p.index == 114) ? jmax (1, p.minValue - offset)
+                                                  : p.minValue - offset;
+            addIntParam (layout, id, name, minValue, p.maxValue - offset,
                          p.initValue - offset);
         }
     }
@@ -93,16 +83,40 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addIntParam (layout, "masterTune", "Master Tune", -24, 24, 0, true);
     addIntParam (layout, "morph", "Morph", 0, 100, 0);
 
-    addChoiceParam (layout, "morphKitA", "Kit A", factoryPresetNames(), 0);
-    addChoiceParam (layout, "morphKitB", "Kit B", factoryPresetNames(), 1);
+    // MIDI input mapping for channel 1 pads (start note C1..C4) and pad key layout.
+    addChoiceParam (layout, "midiStartNote", "MIDI Start Note",
+                    { "C1", "C2", "C3", "C4" }, 0);
+    addChoiceParam (layout, "midiPadKeyLayout", "MIDI Pad Key Layout",
+                    { "White + Black", "White only" }, 0);
 
-    const StringArray lockTargets {
-        "Off", "Coarse", "Fine", "Osc Wave", "PWM", "Attack", "Decay",
-        "Amp Slope", "Click Vol", "Filter Freq", "Resonance", "Filter Type",
-        "Filter Drive", "Drive", "Volume", "Pan", "Sample Rate"
-    };
+    addChoiceParam (layout, "morphKitA", "Kit A", morphPresetNames(), 0);
+    addChoiceParam (layout, "morphKitB", "Kit B", morphPresetNames(), 1);
+
+    // Per-voice morph selection: default all ON (morph all voices as before).
+    for (int voice = 1; voice <= 6; ++voice)
+        addChoiceParam (layout, "morphVoice" + String (voice),
+                        "Morph Voice " + String (voice), { "OFF", "ON" }, 1);
+
+    // Multi-Out: every voice goes to the main stereo mix by default or to its
+    // own mono output channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).
+    for (int voice = 1; voice <= 6; ++voice)
+        addChoiceParam (layout, "voiceOut" + String (voice),
+                        "Voice " + String (voice) + " Output",
+                        { "Stereo", "Ch" + String (voice + 2) }, 0);
+
+    StringArray lockTargets;
+    for (const auto& target : schlag::kLockTargets)
+        lockTargets.add (target.label);
     addChoiceParam (layout, "lock1Dest", "Lock 1 Parameter", lockTargets, 0);
     addChoiceParam (layout, "lock2Dest", "Lock 2 Parameter", lockTargets, 0);
+
+    // Sequencer pattern -> kit: follow the kit of the loaded pattern set and
+    // lock step notes to the kit's own pitch. Note Lock defaults OFF so the
+    // NOTE detail lane changes the step pitch; turn it ON to ignore notes.
+    addChoiceParam (layout, "kitFollow", "Kit Follow",
+                    { "OFF", "ON" }, 1);
+    addChoiceParam (layout, "noteLock", "Note Lock",
+                    { "OFF", "ON" }, 0);
 
     // FX / page-state parameters.
     addChoiceParam (layout, "fxOn", "FX On",
@@ -120,8 +134,6 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addIntParam (layout, "fxDelayFeedback", "Delay Feedback", 0, 127, 50);
     addIntParam (layout, "fxDelayReturn", "Delay Return", 0, 127, 84);
 
-    addChoiceParam (layout, "fxVerbType", "Reverb Type",
-                    { "HALL", "PLATE", "ROOM" }, 0);
     addIntParam (layout, "fxVerbSize", "Reverb Size", 0, 127, 82);
     addIntParam (layout, "fxVerbDecay", "Reverb Decay", 0, 127, 94);
     addIntParam (layout, "fxVerbTone", "Reverb Tone", 0, 127, 66);
@@ -148,7 +160,6 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addIntParam (layout, "fxDriveTone", "Tone", 0, 127, 72);
     addIntParam (layout, "fxDriveLevel", "Level", 0, 127, 92);
     addIntParam (layout, "fxDriveMix", "Mix", 0, 127, 0);
-    addIntParam (layout, "fxDriveBias", "Bias", 0, 127, 64);
 
     addChoiceParam (layout, "fxCompRatio", "Comp Ratio",
                     { "1:1", "2:1", "3:1", "4:1", "6:1", "8:1" }, 2);
@@ -157,7 +168,21 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addIntParam (layout, "fxCompThresh", "Threshold", 0, 127, 72);
     addIntParam (layout, "fxCompGain", "Gain", 0, 127, 42);
     addIntParam (layout, "fxCompMix", "Mix", 0, 127, 0);
-    addIntParam (layout, "fxCompKnee", "Knee", 0, 127, 40);
+
+    // Per-voice sends into the ENTROPIA MOD FX buses (Delay, Ring, Reverb x 6 voices).
+    // Engine ids: LXR_FX_SEND + bus * 6 + voice; 0..127 raw, default 0.
+    {
+        const char* busIds[3] = { "sendDelay", "sendRing", "sendVerb" };
+        const char* busNames[3] = { "Delay", "Ring", "Verb" };
+        const char* voiceNames[6] = { "Drum 1", "Drum 2", "Drum 3", "Snare", "Cymbal", "Hihat" };
+        for (int bus = 0; bus < 3; ++bus)
+            for (int voice = 0; voice < 6; ++voice)
+            {
+                const String id = String (busIds[bus]) + String (voice + 1);
+                const String name = String ("Send ") + busNames[bus] + " " + voiceNames[voice];
+                addIntParam (layout, id, name, 0, 127, 0);
+            }
+    }
 
     return layout;
 }

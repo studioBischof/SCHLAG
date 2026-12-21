@@ -34,7 +34,8 @@
 
 static uint16_t midiParser_activeNrpnNumber = 0;
 
-uint8_t midiParser_originalCcValues[0xff];
+// firmware review fix (OpenElixir): size 0x100 so index 0xff is valid too
+uint8_t midiParser_originalCcValues[0x100];
 
 // this will be set to some value if we are ignoring all mtc messages until the next 0 message
 static uint8_t midiParser_mtcIgnore=1;
@@ -133,6 +134,10 @@ float midiParser_calcDetune(uint8_t value)
 //-----------------------------------------------------------
 static void midiParser_nrpnHandler(uint16_t value)
 {
+	// firmware review fix (OpenElixir): the sound engine handles NRPNs 0-255 (as CC2 messages, data1 is 8 bit);
+	// higher ones (e.g. the mutes 1000-1006) are for the front panel only
+	if(midiParser_activeNrpnNumber > 0xff)
+		return;
 	MidiMsg msg2;
 	msg2.status = MIDI_CC2;
 	msg2.data1 = midiParser_activeNrpnNumber;
@@ -165,7 +170,8 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 	{
 
 		const uint16_t paramNr = msg.data1-1;
-		if(updateOriginalValue && !isFloatModulator) {
+		// firmware review fix (OpenElixir): data1==0 makes paramNr underflow, keep the write in bounds
+		if(updateOriginalValue && !isFloatModulator && paramNr < 0x100) {
 			midiParser_originalCcValues[paramNr+1] = value.itg;
 		}
 
@@ -907,7 +913,8 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 	{
 		const uint16_t paramNr = msg.data1 + 1 + 127;
 
-		if(updateOriginalValue && !isFloatModulator) {
+		// firmware review fix (OpenElixir): paramNr goes above the table for data1 >= 128, keep the write in bounds
+		if(updateOriginalValue && !isFloatModulator && paramNr < 0x100) {
 			midiParser_originalCcValues[paramNr] = value.itg;
 		}
 		switch(msg.data1)

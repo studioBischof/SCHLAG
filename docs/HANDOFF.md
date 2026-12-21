@@ -1,7 +1,7 @@
 # SCHLAG – Design-, Bedien- und Funktions-Handoff
 
-Stand: 20.12.2026  
-Projekt: `C:\Users\bjoern\Documents\OpenCode\SCHLAG` (eigenständiger JUCE-Mockup-Prototyp, getrennt vom `LXR-02`-Repo)  
+Stand: 22.12.2026  
+Projekt: `C:\Users\bjoern\Documents\OpenCode\SCHLAG` (eigenständiges JUCE-Plugin, getrennt vom `LXR-02`-Repo)  
 Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentscheidungen für die nächste Session.
 
 > Hinweis: Dieses Dokument ist der aktuelle Stand. Die `README.md` ist nur noch eine kurze Einstiegshilfe.
@@ -11,15 +11,18 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 ## 1. Ziel und Status
 
 - **SCHLAG** ist ein LXR-02-inspirierter Drum-Synthesizer.
-- Aktuell existiert ein **visueller JUCE-Prototyp** ohne Audio-Engine. Parameter liegen live in einem APVTS, damit die echten KLANG-Widgets (`../KLANG/shared/ui/PolyWidgets.h`) verwendet werden.
+- Umgesetzt ist ein **VST3/CLAP/Standalone-Plugin** mit realer LXR-02-C-Engine, APVTS, Sequencer,
+  Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
+  Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
 - Alle Hauptbereiche des LXR-02 sind als UI/Interaktion abgebildet:
   - 6 Stimmen-Seiten (`DRUM 1` … `HIHAT`)
   - `FX`
   - `SEQ` (Pattern-Seite)
   - `MORPH`
   - `SETTINGS`
-- Themes: **Dark** (Standard) und **Cream** (intern `paper`).
-- Build und Snapshots laufen über das CMake-Target `SCHLAGMockup`.
+- Themes: **Dark**, **Mid-Dark (Standard)** und **Cream** (intern `paper`).
+- Build und Snapshots über die CMake-Targets (`SCHLAG_VST3`, `SCHLAG_CLAP`, `SCHLAG_Standalone`,
+  `SCHLAGRender`, `SCHLAGTests`, `SCHLAGMockup`), Kommandos in `docs/ROADMAP.md`.
 
 ---
 
@@ -53,25 +56,44 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     (Theme-Rot, keine zweite Rotstufe, kein Drumstick mehr)
   - Details: `docs/LOGO.md`
 - Untertitel: **LXR inspired Drum Synthesizer** (unter dem Logo, `y = 46`)
-- **Undo / Redo** (`<` / `>`) mit Micro-Captions darunter
-- **Preset-Dropdown** mit einfachen Factory-Listen und Unterordnern (`Drum Kits`, `Factory`), davor/danach Prev/Next
-- **Save / Save As**
+- **Undo / Redo** (`<` / `>`) mit Micro-Captions darunter; auf der SEQ-Seite (Page 2) wirkt
+  Header-Undo/Redo auf die Pattern-Historie (`PatternPage::undoEdit()/redoEdit()`), sonst APVTS
+- **Preset-Dropdown** als KLANG-`BrowserPopup` (Init Kit, ELABS, importierte Library-Banken als
+  Root-Ordner `Imported/<bank>` mit Anzeige-Banknamen z. B. LXR02 Factory, LXR01 Factory, USER,
+  HRTL DLC, UNTZKITS – kein synthetischer „User Presets“-Wrapper/Ordner mehr, My Presets, Pattern
+  Sets), davor/danach Prev/Next
+- **Save / Save As** (seit 22.12.2026): KLANG-`polyui::PresetNameDialog` statt nativem FileChooser.
+  Save bei User-Preset: Dialog `Save Preset:` (Preset-Key + Description), überschreibt bestehende
+  XML in-place; Save As (oder Save bei eingebettetem Kit): Dialog `Save Preset as:` mit
+  Folder-Auswahl (Root `Presets` + Unterordner unter `Documents/SCHLAG/presets`, New Folder),
+  Name und Description; Validierung wie KLANG, Ordner werden beim Speichern angelegt.
+  Description wird als XML-Attribut am `<SCHLAGPRESET>`-Root gespeichert; My-Presets im
+  Header-Browser nach `folderKey` gruppiert; Browser-Side-Card (`onEntryExplanation`) und
+  Preset-Dropdown-Tooltip (`polyui::HoverExplanationTipController`, Fallback `Load preset`) zeigen
+  die Description.
 - Header-Regler in dieser Reihenfolge: **TUNE · MORPH · SMP RATE · MASTER**
   - ohne dauerhafte Zahlen, Captions zeigen beim Ziehen den Wert
-- Pegel-Meter rechts; **kein Settings-Zahnrad** mehr (Settings ist ein Tab)
-- Klick auf Titel/Untertitel wechselt das Theme (wie bei KLANG)
+  - `SMP RATE` (= Master Sample Rate `p114`): Bereich jetzt **1..127** (Minimalwert 1 statt 0,
+    0 wird auf 1 geklemmt); Wert 1 links bleibt hörbar; alte Presets/States mit 0 landen auf 1
+- Pegel-Meter rechts (live: Master-Ausgangs-Peak nach Volume, `getOutputLevel()`); **kein Settings-Zahnrad** mehr (Settings ist ein Tab)
+- Klick auf Titel/Untertitel wechselt das Theme (Dark → Mid-Dark → Cream, wie bei KLANG)
 
 ### Tab-Zeile
 - Tabs: `DRUM 1`, `DRUM 2`, `DRUM 3`, `SNARE`, `CYMBAL`, `HIHAT`, `FX`, `SEQ`, `MORPH`, `SETTINGS`
 - Vor `FX`, `SEQ`, `MORPH` sitzt jeweils ein kleiner **Balken-Power-Toggle** (nur Balken, kein Rahmen)
 - Jede dieser Seiten hat zusätzlich einen synchronisierten **OFF/ON**-Toggle
 - Hairline läuft durch die Tab-Zeile zwischen den Tabs bis zum rechten Rand
+- Voice-Tabs leuchten bei Signal kurz auf: kompakter Akzent-Wash (max. 18 px hoch, zentriert,
+  gleichmäßig gerundet, kein Rand/Outline/Unterstreichung)
 
 ### Themes
-- **Dark** (Standard): helle Texte/Akzente
-- **Cream** (intern Paper): inverse Farblogik über Design-Tokens
-- Wechsel per Klick auf Titel/Untertitel, per Settings-Toggle oder Start mit `--paper`
-- `--snapshot <prefix>` rendert alle Seiten in Dark und Paper
+- **Mid-Dark** (Standard), **Dark**, **Cream** (intern Paper): helle Texte/Akzente bzw. inverse Farblogik über Design-Tokens
+- Wechsel per Klick auf Titel/Untertitel, per Settings-Toggle (`DARK | MID-DARK | CREAM`) oder Mockup-Start mit `--dark` / `--paper` (Default Mid-Dark)
+- Theme + Settings-Werte persistieren in `Documents/SCHLAG/ui/gui-state.json`
+- `--snapshot <prefix>` rendert alle Seiten in Dark, Mid-Dark und Paper (30 PNGs)
+- **Snapshot-Policy:** kein Pixel-Snapshot-Gate/Refresh mehr für die bestehenden KLANG-basierten
+  Seiten; Snapshots nur zur Sichtkontrolle neuer/zukünftiger Bereiche (z. B. Sequencer);
+  `preview/mockup_settings*.png` und `preview/mockup_morph*.png` bleiben absichtlich alt
 
 ---
 
@@ -86,16 +108,24 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - AEG nutzt bei 4 Reglern eine kompakte 4-Spalten-Reihe.
 - MOD reserviert bei den normalen Stimmen zwei Reihen mit 16 px Zeilenabstand, damit Spalte 2 unten bündig mit Copy/Paste abschließt.
 - Copy/Paste-Buttons sitzen unten links auf jeder Stimmen-Seite, über die volle Modulspaltenbreite und bündig mit der Unterkante der Module.
-- Darüber steht zweizeilig:
-  - „COPY / PASTE copies this voice's settings“
-  - „to another voice of the same type, any preset.“
-- Copy/Paste ist im Prototyp visuell/Mock (kopiert noch nicht real).
+- Buttontexte: **`Copy Voice`** / **`Paste Voice`** (statt `Copy`/`Paste`); der frühere zweizeilige
+  Erklärungstext darüber (`CopyHintComponent`) ist entfernt. Tooltip beider Buttons:
+  `Works for same Voice Type.`
+- Copy/Paste ist real: kopiert die 37/36 Parameter einer Voicegruppe in eine Voice gleichen Typs
+  (Drums 1–3 gemeinsam; Snare/Cymbal/Hihat je eigener Typ), APVTS + Undo-fähig (`Paste Voice`);
+  Paste ist disabled/gedimmt, wenn nicht passbar. Im Mockup-Modus unverändert visuell.
+  Test: `SCHLAGRender --seqedit` prüft Buttontexte und Tooltips (Details zusätzlich `--voiceclip`).
+- Der frühere `Output`-Parameter (`p215..p220`) ist aus der MIX-Sektion entfernt; das Routing
+  läuft über Settings → OUTPUT ROUTING. Ist die Voice auf `Ch3..Ch8` geroutet, ist der Pan-Regler
+  deaktiviert/ausgegraut (Alpha 0.35, Slider disabled), bei `Stereo` wieder aktiv.
 
 ### Voice Mixer
 - 6 vertikale Fader: `DR1`, `DR2`, `DR3`, `SNR`, `CYM`, `HAT`
-- Fader + kleine Signal-LEDs darunter
-- LEDs haben **keinen grauen Rahmen/Halo**; sie leuchten als kleine Punkte
-- Klick-Ziehen über die Fader malt eine Pegelkurve (wie KLANG-Step-Lanes)
+- Fader sind direkt die Kit-Volume-Parameter `p88..p93` (Teil des Presets)
+- Rechts am Fader (2 px Abstand) eine 2-px-Levelmeter-Linie (`VoiceLevelMeter`, Track-aligned,
+  Peak-Hold + Release); die früheren LED-Punkte unter den Fadern sind entfernt
+- Klick-Ziehen über die Fader setzt die Lautstärke (`MixerCurveOverlay`); eine gezeichnete
+  Pegelkurve fehlt noch (ROADMAP B.3)
 - Normaler Zeiger-Cursor (kein Crosshair)
 
 ### Hi-Hat-Sonderlayout
@@ -128,7 +158,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Kartenraster 3 Spalten:
   - obere Reihe: `SENDS`, `DELAY`, `REVERB`
   - untere Reihe: `RING MOD`, `MASTER INSERTS` (umfasst `DRIVE` + `COMPRESSOR`)
-- **SENDS:** Matrix für Delay / Ring / Reverb × 6 Stimmen (aktuell statisch gemalt, nicht interaktiv)
+- **SENDS:** Matrix für Delay / Ring / Reverb × 6 Stimmen (interaktiv: Klick/Drag mit Parameter-Gesten, 18 Send-Parameter `sendDelay1..6`, `sendRing1..6`, `sendVerb1..6` in der APVTS)
 - **DELAY:** Type, Time, Range, Tone, Feedback, Return
 - **REVERB:** Type, Size, Decay, Tone, Variation, Return
 - **RING MOD:** Wave, LFO Wave, Sync, Freq, Return, LFO Rate, LFO Depth
@@ -137,8 +167,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - `LFO Phase`-Platzhalter entfernt
 - **Kein Mix-Regler bei Delay/Reverb/Ring Mod:** Die Sends bzw. `Return` übernehmen die Dosierung.
 - **MASTER INSERTS:** eigener Rahmen um `DRIVE` und `COMPRESSOR`, damit klar ist, dass alle Stimmen durchgehen.
-  - **DRIVE:** Type, Drive, Color, Tone, Level, Bias, Mix
-  - **COMPRESSOR:** Ratio, Attack, Release, Threshold, Gain, Knee, Mix
+  - **DRIVE:** Type, Drive, Color, Tone, Level, Mix
+  - **COMPRESSOR:** Ratio, Attack, Release, Threshold, Gain, Mix
   - **Mix** steht jeweils unten rechts als Drehregler und ist standardmäßig **0 / aus**
 - **Master-Filter** (Freq/Reso aus ENTROPIA MOD) ist bewusst erstmal weggelassen.
 
@@ -147,9 +177,15 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 ## 6. Sequencer / Pattern-Seite (`SEQ`)
 
 - 7 Tracks × 64 Steps: `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`, `CLP/CYM`, `CL HH`, `OP HH`
+- **Dynamische Spaltenbreite** (`PatternPage::visibleSteps()`): 32 Steps (BAR 1/2) solange alle
+  Track-Längen ≤ 32, sonst 64 Steps (BAR 1..4); gilt für Grid, Detail-Lane, `stepAt` und
+  Bar-Separatoren
 - Links pro Track:
   - Solo-Button `S` und Mute-Button `M` (S links neben M)
-  - Length-Box
+  - Length-Box: editierbar per Drag (1..64, 2 px pro Step), ein Undo-Schritt pro Drag;
+    Doppelklick (`getNumberOfClicks() >= 2`) setzt auf die Original-Länge des geladenen
+    Preset-Patterns zurück (`PresetManager::getProjectTrackLength(project, slot, track)`, 16 bei
+    Custom), ein Undo-Schritt
 - Solo dimmt nicht-soloierte Tracks; Mute dimmt den Track
 - Aktive Steps und Velocity-Balken nutzen neutrale Theme-Farben:
   - Dark: Weiß/Grau
@@ -160,7 +196,89 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - `LOCK 1` / `LOCK 2` sitzen unter dem Velocity-Fenster, daneben die Parameter-Auswahlliste für den aktiven Lock
   - `RESET` kompakt oben rechts in der linken Spalte
   - Velocity-Fenster in der Höhe so bemessen, dass es unten bündig mit dem untersten linken Button abschließt
-- Transport-/Edit-Buttons oben (Pattern-Navigation, Duplicate/Halve/Undo/Redo/Play/Rec) sind als Mock vorhanden.
+  - Alle Detail-Lanes sind per Drag editierbar: `VELOCITY`, `PROB` (0..100), `NOTE` (0..127),
+    `RATCHET` (Flam, 0..5), `SHIFT` (−7..+7), `LOCK 1/2` (Wert 0..127)
+  - **Detail-Lane-Malen:** Drag startet überall in der Lane, auch auf inaktiven Steps (solange
+    Step-Spalte < Track-Länge); alle überstrichenen Spalten (auch per Interpolation bei schnellem
+    Drag) erhalten den Wert an der Mausposition, ein Undo-Schritt pro Geste; inaktive Steps
+    speichern den Wert in den Pattern-Bytes und nutzen ihn beim Aktivieren, Balken nur für aktive
+    Steps
+  - Lock-Zielliste = volle Mod-Target-Liste (221 Einträge inkl. OFF, `src/model/LockTargets.h`,
+    aus Firmware `modTargets`/`Cc2Text.c`); Ziel-Param 128 (CC2) wird korrekt geschrieben
+  - Detail-Tab-Tooltips für alle Lanes, insbesondere **SHIFT**: negativ = früher (in den
+    vorherigen Step hinein), positiv = später (innerhalb des Steps), bis ±7/8 Step (3 Ticks pro
+    Stufe bei 24 Ticks/Step, 96 PPQ; Firmware `getShiftValue`/`seq_getShiftFlamPattern`)
+  - **NOTE-Wert → Pitch:** `noteLock` Default OFF; Editieren der NOTE-Lane setzt `noteLock`
+    automatisch auf OFF, damit die Step-Note hörbar den Pitch steuert (`lockNotes`/NOTE LOCK ON
+    bleibt Option, um Kit-Pitch zu erzwingen)
+- Transport-/Edit-Buttons oben: Duplicate/Halve/Reset, Prev/Next, PLAY/REC sind angebunden;
+  die SEQ-Buttons UNDO/REDO sind **entfernt** (Layout `DUPLICATE x2 / HALVE /2 / PLAY / REC`);
+  Pattern-Undo/Redo (Historie max. 32 inkl. 64-Slot-Snapshot + Kit-Map) läuft über Header-Undo/Redo
+  (`<`/`>`) auf Page 2 (`PatternPage::undoEdit()/redoEdit()`), sonst APVTS;
+  Pattern-Aktionen und Drags erzeugen je einen Undo-Schritt
+- **HALVE /2:** Steps außerhalb der Track-Länge werden nicht mehr als aktive Steps gezeichnet
+  (`on = inside && isOn`); Daten bleiben wie in `halvePattern` (nur die Anzeige blendet sie aus)
+- **REC-Button:** roter Punkt links im aktiven Zustand (`setRedDotWhenActive(true)`, wie LATCH)
+- Anzeige: Timer läuft in Plugin-Mode dauerhaft mit 24 Hz; Playhead folgt dem laufenden Transport
+  auch bei Host-Transportstart ohne UI-`PLAY`; REC-Noten werden pro Tick sichtbar (`cached`-Refresh).
+  Pattern-Label zeigt das aktive Pattern, bei ausstehendem Wechsel z. B. `PATTERN 01>02`
+  (active>pending, horizontaler Shrink `setMinimumHorizontalScale(0.68)`)
+- **Live-Patternwechsel während die Sequenz läuft:** `PatternModel::requestPattern(nr,
+  immediate=false)` mit Immediate-Flag (Bit 7 im `select`-Atomic), `takeRequestWithMode` (Audio-
+  Thread) und Engine-Aufruf `lxr_seq_set_pattern_immediate`/`LxrEngine::seqSetPatternImmediate`
+  (`seq_setNextPattern` + bei laufendem Sequencer `seq_setPendingPatternActive` → sofortiger
+  Wechsel + Neustart bei Step 0 statt Warten auf Pattern-Ende). Immediate genutzt von Prev/Next,
+  `showPattern` (Preset→Pattern, `PRESET PATTERN`-Selector), `loadProjectPatterns` (request 0) und
+  State-Restore (`activePattern`), damit Grid/Anzeige und abgespieltes Pattern auch beim
+  Presetwechsel während laufender Wiedergabe übereinstimmen (Test `--seqedit`: TEKKNO → BOOM808
+  aktiviert Slot 1 nach einem Audio-Block, Brownie aktiviert Projekt 0 Slot 0 sofort,
+  `requestPattern(5,true)` schaltet laufend sofort um)
+- **KIT FOLLOW / NOTE LOCK:** zwei Segmentpaare `OFF | ON` im unteren freien Bereich der
+  SEQ-Seite (Captions `KIT FOLLOW`, `NOTE LOCK`, Tooltips), **Default `KIT FOLLOW` ON,
+  `NOTE LOCK` OFF** (Tooltip/Toggle erlaubt Abschalten).
+  - `KIT FOLLOW` (ON): Pattern-Wechsel lädt das dem Pattern zugeordnete Kit (`kProjectKitNames` →
+    Preset-Index, `PresetManager::loadPatternKit`); nach Pattern-Set-Laden wird das Slot-0-Kit
+    sofort geladen (`patternIndex=0`). Kit-Follow-Sync (`PatternPage::maybeFollowKit`) lädt das Kit
+    per Preset-Index und ruft `onPresetLoaded(index)`; `SchlagEditorComponent` setzt darauf
+    `currentPresetIndex` und `presetBox` (Header-Presetname folgt dem per Pattern geladenen Kit,
+    z. B. Brownie bei Pattern-Set-Load Projekt 0) und leert das Morph-Overlay (Test `--seqedit`)
+  - `NOTE LOCK` (OFF): Step-Notes steuern den Pitch; NOTE-Lane-Edit setzt `noteLock` automatisch
+    OFF. Nur bei ON gehen alle Step-Notes als 60 an die Engine (`schlag::lockNotes`, Kit-Pitch
+    erzwingen); Ändern der Option markiert alle Patterns dirty
+  - Kit-Map wird im Host-State als `<PATTERN_KITS>` (64 Indizes) gespeichert/geladen
+  - Pattern-Set-Laden ist undo-fähig (`beginEditAll()`); Undo per Header-`<` auf Page 2 stellt Patterns + Kit-Map wieder her
+- **Preset → Pattern:** Pattern-Sets gibt es 9 Mal (7 importierte ELABS-RLX-Projekte + ELABS mit
+  6 Kits TEKKNO/BOOM808/ELECTRO/LOFIDUST/INDUSTRL/MINIMAL + ENTROPIA mit NTRPBT1). Kit-Presets mit
+  passendem Pattern (über `kProjectKitNames`, case-insensitiv) laden beim Wählen über Header-
+  Dropdown/Browser oder `<`/`>` automatisch das zugehörige Projektset und zeigen den Slot
+  (`PresetManager::getPatternLocationsForPreset` liefert ALLE nicht-leeren passenden Slots, kein
+  Fallback auf leere; `getPatternLocationForPreset` = `locations.front()`);
+  `CHAPA/CONCRETO/FERRUGEM/MADRUGA` haben kein Pattern. Statistik: 166 eingebettete Kit-Presets
+  (11 ELABS + 155 Library) → 71× genau 1 Pattern, 11 Einträge (6 Kit-Namen: Badonka, Dubees,
+  Faxmach, Loadin, Robowasp, VHS; teils doppelte Preset-Namen) → 2–3 Patterns, 84 → keins;
+  Badonka: 3 Patterns (FACTORY 3 Slot 4, FACTORY 4 Slot 2, FACTORY 5 Slot 13), die anderen 5 je 2;
+  LXR01 Factory (SDCARDIMAGE): 28 ohne Pattern, nur `Electro` matcht auf ELABS ELECTRO; LXR02
+  Factory: 31×1, 11×mehrere, 43×keine; HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter;
+  USER 6×keine; ELABS 7×1 + 4×keine. Innerhalb desselben Projekts wird nur der Slot gewechselt
+  (Bearbeitungen bleiben erhalten); Kit-Follow ist für diesen einen Slot-Wechsel unterdrückt;
+  Set-Load und `loadedProject` sind undo-fähig (Undo stellt Projekt + Patterns wieder her).
+- **`PRESET PATTERN`-Button (SEQ-Seite):** nur sichtbar, wenn dem Preset >1 Pattern zugeordnet ist
+  (`PatternPage::setPresetPatternChoices/clearPresetPatternChoices`, Text z. B.
+  `FACTORY 3  P05  (1/3)`). Klick zyklisiert durch alle zugeordneten Patterns: lädt bei Bedarf
+  das jeweilige Projektset (undo-fähig via `loadProjectPatterns`) und zeigt den Slot mit
+  `showPattern(slot, suppressKitFollow=true)`; das gewählte Preset-Kit bleibt erhalten.
+  `loadPresetAt` setzt die Choices bei jedem Preset-Laden bzw. leert sie, wenn keins vorliegt;
+  `patternSetLoaded` leert sie ebenfalls.
+- Tests: `SCHLAGRender --seqedit` (Detail-Roundtrip, Detail-Lane-Malen auf inaktivem Step, volle
+  Lock-Liste, Track-Länge inkl. Doppelklick auf Original-Länge, dynamische Spaltenbreite 32/64
+  (Step 10 ↔ nach Länge 33 Step 21), Pattern-Undo/Redo, Pattern-Set-Load Undo/Redo,
+  Kit-Mapping/-Follow inkl. Kit-Follow-Sync Header-Presetname Brownie, Note Lock Default OFF +
+  NOTE-Lane-Edit → Note ~114/noteLock=0, REC-Capture, Preset → Pattern inkl. 9 Projekte/ELABS/
+  ENTROPIA, Badonka → 3 Patterns, Browser-Callback Preset → FACTORY 3 Slot 4, Selector-Button
+  `(1/3)` → `(2/3)` FACTORY 4 Slot 2 → `(3/3)` FACTORY 5 Slot 13 → Wrap `(1/3)`, Live-
+  Patternwechsel während laufender Sequenz: TEKKNO → BOOM808 aktiviert Slot 1 nach einem
+  Audio-Block, Brownie aktiviert Projekt 0 Slot 0 sofort, `requestPattern(5,true)` schaltet
+  laufend sofort um); `--presets` erwartet 9 Projekte.
 
 ---
 
@@ -168,78 +286,186 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 - Karten: `KIT A`, `KIT B`, `MORPH`
 - Dropdowns stehen oben in den Karten; das `PRESET`-Label über dem Dropdown ist entfernt
-- Prev/Next-Buttons sitzen direkt nebeneinander rechts neben dem Dropdown
+- `<` / `>`-Buttons sitzen direkt nebeneinander rechts neben dem Dropdown; Klick setzt den
+  Morph-Regler auf 0 (wie auch ein Wechsel von Kit A über den Regler bzw. das Laden eines neuen
+  Kit-A-Presets)
+- Kit-A/B-Auswahl enthält 167 eingebettete Kits (Init Kit + 166 PresetManager-Kits); eigener
+  Browser nur im Header
 - Select-Regler unter dem Dropdown
-- `SAVE MORPH AS NEW PRESET` sitzt in der Morph-Karte unter dem Morph-Regler
-  - Klick simuliert: aktuellen Morphstand als neues Preset speichern und Morph auf 0 setzen (Morph danach aus)
-- Preset-Listen sind einfache Factory-Listen mit Unterordnern; Ausbau später
+- **Kit-A-Overlay** (UI-only, klickdurchlässig, über dem Kit-A-Dropdown): zeigt `RANDOM` nach
+  einem Würfelwurf bzw. `Saved Morph Kit` nach `Save Morph to Kit A`; verschwindet beim
+  Laden/Wechsel von Kit A und beim Header-Presetload
+- **MORPH-Karte:** Morph-Regler `(20,40,72,72)`, daneben der Würfel-Button `(139,40,58,58)`
+  mit Caption `I FEEL LUCKY` darunter (Stil wie MORPH-Caption); darunter die Voice-Schalter-Reihe
+  mit Überschrift `Only for selected Voices` bei y=130, Button `Save Morph to Kit A` unten
+- **Morph-Voice-Schalter (DR1/DR2/DR3/SNR/CYM/HAT):** Klick = Solo (nur diese Voice),
+  Ctrl/Shift-Klick = hinzufügen/entfernen, Klick auf bereits allein aktive Voice = alle Stimmen;
+  alle aus bedeutet „Morph für alles“; dieselbe Auswahl gilt für den Würfel
+- **`I feel lucky` (Würfel):** generiert nach CLATTER-Archetyp-Rezepturen einen musikalisch
+  begrenzten Zufalls-Kit (Decay-/Volume-/Drive-/Resonanz-/FM-/Transient-Limits, `Velocity >
+  Volume`, `morph=0`) für die ausgewählten Voices; nur aktiv, wenn `morphOn` ON ist (sonst
+  deaktiviert/abgedimmt), ein Undo-Schritt `"I feel lucky"`
+- **`Save Morph to Kit A`** (ersetzt `SAVE MORPH AS NEW PRESET`): backt den aktuellen Morphstand
+  (inkl. Voice-Auswahl) in die Kit-A/p-Parameter, setzt `morph=0` und `morphOn=0`, erzeugt
+  **kein** neues User-Preset und lässt den Header-Presetnamen unverändert; eigene Undo-Transaktion.
+  Nach dem Save schaltet die erste Bewegung des Morph-Reglers `morphOn` automatisch wieder ON
+- **Morph-Regler springt auf 0:** bei Würfelwurf, beim Laden eines neuen Kit-A-Presets und bei
+  `<` / `>` der Kit-Karten
 
 ---
 
 ## 8. Settings-Seite
 
-- Erste beiden Sektionen stehen **links-rechts nebeneinander**:
+- Erste beiden Sektionen stehen **links-rechts nebeneinander** (Settings-Karten passen vollständig
+  in die Seitenhöhe, untere Ränder sichtbar; Toggles sind schmaler als die volle Sektionsbreite):
   - links: `GENERAL`
   - rechts: `OUTPUT ROUTING`
 - `GENERAL`:
-  - `THEME` mit Segment-Toggle `DARK` / `CREAM`
+  - `THEME` mit Segment-Toggle `DARK` / `MID-DARK` / `CREAM`
   - `USER FOLDER` mit `RESCAN FOLDER` und `OPEN FOLDER` nebeneinander
   - **kein Pfad** zum User-Ordner wird angezeigt
 - `OUTPUT ROUTING`:
-  - `ROUTING MODE` mit Segment-Toggle `STEREO OUT` / `MULTI OUT`
-  - Hinweis: „Per-voice routing is planned in each voice's MIX section.“
-  - die beiden früheren Erklärtexte sind entfernt
-  - tatsächliches Routing ist noch nicht implementiert, nur angedeutet
+  - 6 Zeilen `Voice 1..6` mit Segment-Toggle `Stereo` / `Ch3..Ch8` (Parameter `voiceOut1..6`,
+    Default Stereo)
+  - tatsächliches Multi-Out: Hauptbus `Output` Stereo (Ch1/2) + 6 optionale Mono-Busse
+    `Drum 1`, `Drum 2`, `Drum 3`, `Snare`, `Cymbal`, `Hihat` (Ch3..Ch8, Default inaktiv; im Host
+    z. B. Bitwig als Additional Outputs/Chains aktivierbar); ist der Zielbus im Host inaktiv,
+    fällt die Voice in den Stereomix zurück
+  - kein `ROUTING MODE`-Platzhalter und keine Erklärtexte mehr
+- `MIDI INPUT` (volle Breite, unter den beiden Karten):
+  - `START NOTE` mit Segment-Toggle `C1` / `C2` / `C3` / `C4` (MIDI 36/48/60/72, Default C1)
+  - `PAD KEY LAYOUT` mit Segment-Toggle `White + Black` / `White only` (White only: weiße
+    Tasten-Offsets 0,2,4,5,7,9,11 für Voices 0–6; Kanäle 2–8 bleiben chromatisch pro Voice)
+  - Hinweiszeile: `Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP   White only: C D E F G A B`
 - `CREDITS`:
   - `SCHLAG v0.1.0`
-  - `https://github.com/studioBischof/SCHLAG` (eigene Projektseite, kommt später)
+  - `https://github.com/studioBischof/SCHLAG` (eigene Projektseite; Landing Page `docs/index.html`)
   - `THANKS TO THE OPEN SOURCE FROM`
   - `Erica Synths - LXR-02 firmware (GPL-3.0)`
   - `ELABS RLX / EntropiaLabs - original LXR-02 port`
-  - keine fremden GitHub-Links, keine weiteren rechtlichen Angaben
+  - `CLATTER - random kit archetype recipes for "I feel lucky" (GPL-3.0)`
+  - `https://github.com/clickysteve/clatter`
+  - keine weiteren rechtlichen Angaben
+- Theme + Settings-Auswahl (`midiStartNote`, `midiPadKeyLayout`, `voiceOut1..6`) persistieren in
+  `Documents/SCHLAG/ui/gui-state.json` (unbekannte JSON-Properties bleiben erhalten); ein vom Host
+  geladener Projekt-State gewinnt danach
+- Hinweis: `preview/mockup_settings*.png` bleiben gemäß Snapshot-Policy bewusst alt (kein
+  Pixel-Gate/Refresh für Bestandsseiten); Sichtkontrolle nur für neue Bereiche
 
 ---
 
-## 9. Bewusst zurückgestellt / nicht im Prototyp
+## 9. Bewusst zurückgestellt / nicht im aktuellen Stand
 
 - **Separate Step-Seite** (Rechtsklick/Long-Press auf einzelnen Step mit 3 Ansichten) → wird nicht gebraucht; Einzelstep-Bearbeitung läuft über die Detail-Leiste unter dem Pattern.
-- **Master-Filter** (ENTROPIA MOD) → erstmal raus.
-- **Per-Voice-Ausgangsrouting** → nur als Settings-Andeutung und `Output`-Dropdown im MIX vorhanden; Logik später.
-- **Audio-Engine / echte Funktionen** → Prototyp ist UI-Studie:
-  - Transport, Play/Rec, Undo/Redo, Preset-Laden/Speichern, Morph-Save, Copy/Paste, Rescan usw. sind Mock bzw. visuell.
-- **Große Kit-/Pattern-Bibliothek** → bewusst einfache Factory-Listen.
+- **Master-Filter** (ENTROPIA MOD) → bewusst weggelassen (optional später).
+- **Offene Pakete** (Details/Reihenfolge in `docs/ROADMAP.md`):
+  - B.3 `MixerCurveOverlay` (Pegelkurve zeichnen), B.4 Levelmeter-Entscheidung (pre-/post-Volume)
+  - C Sequencer-Vollausbau: C.1–C.6 erledigt 21.12.2026 (Detail-Lanes inkl. voller Lock-Liste
+    und Detail-Lane-Malen auf inaktiven Steps, Track-Length inkl. Doppelklick auf Original-Länge,
+    Pattern-Undo/Redo, Pattern-Set-Laden undo-fähig, Playhead/Pattern-Anzeige inkl.
+    Host-Transportstart und REC, Kit-Follow + Note Lock (Default `noteLock` OFF),
+    automatische Preset-Patterns/9 Pattern-Sets inkl. Mehrfach-Pattern-Zyklus per
+    SEQ-Button `PRESET PATTERN`; UI-/Seq-Fixes: dynamische Spaltenbreite 32/64, Header-Undo/Redo
+    auf Pattern-Historie, Shift-Tooltips, HALVE-/2-Anzeige, REC-Rotpunkt); **C.7 evtl. später =
+    zurückgestellt/optional, nicht aktuell priorisiert** (User-Entscheidung 22.12.2026): Song-Modus,
+    PERF-Seite (Euclidean/Shuffle-UI), Copy/Clear-Seite, Maestro (Variationen/Fills/Moves),
+    großer Pattern-/Projekt-Browser
+  - D Presets: Factory-Preset-Kuration, Preset-Umfang (Patterns?), Umbenennen, ELABS-Live-Rescan
+    (Save/Save As mit KLANG-`PresetNameDialog`, Description und Folder-Auswahl ist umgesetzt,
+    22.12.2026)
+  - E Release/Mehrinstanz: **Mehrinstanz-Isolation ist umgesetzt (E.1, 22.12.2026: Engine als
+    eingebettete `lxr_engine.dll`, private DLL-Kopie pro Instanz unter `%TEMP%/SCHLAG/engines/`,
+    Test `--multiinstance`)**; offen/optional: `LICENSE`/`NOTICE.md` in Artefakten, `pluginval`,
+    Version/Manual (E.2). Dedizierte Tests für Multi-Out/Dice/Save/Persistenz/Pan-Dimmen sind
+    vom User als „im Stand so ok und abgenommen“ akzeptiert (22.12.2026).
+- **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
+  Screenshots `docs/screenshot-{dark,middark,cream}.png`, `.nojekyll`, Links auf
+  `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht (erster Push).
+- **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit eingebetteten Kits
+  (167 inkl. Init Kit) und 9 Pattern-Sets (7 importierte + ELABS + ENTROPIA); Suche/Favoriten/
+  Tags/Import bleiben offen (ROADMAP D).
 
 ---
 
 ## 10. Offene Punkte aus der bestehenden LXR-02-Software
 
-1. **Sequencer-Erweiterungen:**
-   - Song-Modus
-   - PERF-Seite (Euclidean-Generator, Shuffle)
-   - Copy/Clear-Seite für Tracks/Patterns
-   - Maestro (Variationen, Fills, Moves)
-   - Pattern-/Projekt-Browser mit Kit-Follow, Note Lock, Lock Kit
-2. **Kit-/Pattern-Bibliothek:** Suche, Favoriten, Tags, Import der Erica-Zips, Delete, Save-Dialoge.
-3. **Parameter-Locks:** vollständige Mod-Target-Zielliste statt der kurzen Mock-Auswahl.
-4. **FX-Feinheiten:**
-   - Sends-Matrix interaktiv machen
-   - Platzhalter-Regler an echte Entropia-Parameter angleichen (z. B. `Bias`, `Knee`, `Reverb Type`)
-5. **Output-Routing:** tatsächliche Verteilung auf St1/St2/L/R/FX umsetzen.
-6. **Settings:** Rescan-Funktion real anbinden; User-Ordner-Inhalt auswerten.
-7. **Echte Engine-Anbindung:** alle Mock-Aktionen durch LXR-02-Engine/APVTS ersetzen.
+1. **Sequencer-Erweiterungen** (C.1–C.6 erledigt 21.12.2026: Detail-Lanes inkl. Malen auf
+   inaktiven Steps, Track-Length inkl. Doppelklick auf Original-Länge, Pattern-Undo/Redo,
+   Pattern-Set-Laden undo-fähig, Playhead/Pattern-Anzeige, Kit-Follow (Default ON, Sync auf
+   Header-Presetname), Note Lock (Default OFF; NOTE-Lane-Edit setzt OFF) inkl. `<PATTERN_KITS>`,
+   Preset → Pattern mit 9 Pattern-Sets inkl. Mehrfach-Pattern-Auswahl `PRESET PATTERN`;
+   dynamische Spaltenbreite 32/64, Header-Undo/Redo auf Pattern-Historie, Shift-Tooltips,
+   HALVE-/2-Anzeige, REC-Rotpunkt; C.7 / ROADMAP C ist zurückgestellt/optional, evtl. später):
+   Song-Modus, PERF-Seite (Euclidean/Shuffle), Copy/Clear-Seite für Tracks/Patterns, Maestro
+   (Variationen, Fills, Moves), großer Pattern-/Projekt-Browser inkl. Lock Kit.
+2. **Kit-/Pattern-Bibliothek:** Suche, Favoriten, Tags, Live-Import (ROADMAP D).
+3. **Parameter-Locks:** vollständige Mod-Target-Zielliste umgesetzt (C.1: `src/model/LockTargets.h`,
+   221 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c`); Lock-Edit im Seq per Drag.
+4. **FX:** Sends-Matrix ist interaktiv umgesetzt; tote Regler (`fxVerbType`, `fxDriveBias`,
+   `fxCompKnee`) wurden entfernt; offen ist nur der optionale Master-Filter.
+5. **Output-Routing:** Multi-Out ist umgesetzt (Hauptbus Stereo + 6 optionale Mono-Busse
+   Ch3..Ch8, Settings → OUTPUT ROUTING); Legacy `p215..p220` auf Stereo 1 normalisiert.
+6. **Settings:** Rescan-Funktion real angebunden; Output Routing + MIDI INPUT + Theme in
+   `gui-state.json` persistent.
+7. **Engine-Anbindung:** umgesetzt (VST3/CLAP/Standalone mit LXR-02-C-Engine, APVTS, Sequencer);
+   **Mehr-Instanz-Isolation ist umgesetzt (E.1, 22.12.2026: Engine als eingebettete
+   `lxr_engine.dll`, pro Instanz private Kopie nach `%TEMP%/SCHLAG/engines/`, Test
+   `--multiinstance`)**; offen/optional bleibt die Release-Paketierung (E.2).
 
 ---
 
 ## 11. Wichtige Dateien
 
-- `src/Main.cpp` – gesamter Mockup-Code (Header, Seiten, Widgets, Snapshots)
-- `src/SchlagData.h` – generierte LXR-Parameter-/Voice-Page-Tabellen
-- `tools/gen_mockup_data.py` – Generator für `SchlagData.h` (Caption-Mapping)
-- `CMakeLists.txt` – Build-Target `SCHLAGMockup`; nutzt `../KLANG/shared` und `../KLANG/vendor/JUCE`
+- `src/Main.cpp` – nur noch `SCHLAGMockup`-App (UI-Referenz/Snapshots)
+- `src/PluginProcessor.h/.cpp` – Processor, APVTS, Multi-Out-Busse, State
+- `src/PluginEditor.h/.cpp` – Editor, Skalierung, Theme-Persistenz
+- `src/SchlagParameters.*`, `src/SchlagData.h`, `src/PresetData.h`, `src/PatternLibraryData.h`
+- `src/engine/*` – `LxrEngine` (inkl. `seqSetPatternImmediate`/`lxr_seq_set_pattern_immediate`;
+  lädt pro Instanz eine private Kopie der eingebetteten `lxr_engine.dll` aus
+  `%TEMP%/SCHLAG/engines/`), `LxrResampler` (10 Kanäle), `SeqClock`; `engine/**` C-Engine
+  (als `lxr_engine_dll` SHARED gebaut, `engine/lxr_dll_anchor.c`, per `tools/embed_binary.py`
+  als `LxrEngineDllData.cpp` eingebettet)
+- `src/model/*` – `PatternModel` (inkl. Pattern-Undo/Redo, `kitPresets`, `loadedProjectIndex`,
+  `requestPattern(nr, immediate)`, `takeRequestWithMode`), `LockTargets.h` (221
+  Lock-Ziele aus Firmware `modTargets`), `PresetManager` (inkl. `loadProjectPatterns`,
+  `loadPatternKit`, `findPresetIndexByName`, `getProjectTrackLength` (Original-Track-Länge des
+  Preset-Patterns, 16 bei Custom), `getPatternLocationsForPreset` (alle nicht-leeren
+  passenden Slots) / `getPatternLocationForPreset` (`locations.front()`)/ `PatternLocation`,
+  `saveUserPreset(name, apvts, description={}, folderKey={})`,
+  `saveUserPresetToFile(file, name, apvts, description)`, `PresetInfo` mit `folderKey` +
+  `description` (XML-Attribut am `<SCHLAGPRESET>`-Root), rekursiver User-Preset-Scan), `Morph`,
+  `VoiceGroups`, `Routing`, `GuiState`, `RandomKit`
+- `src/ui/*` – `SchlagEditorComponent`, `HeaderBar`, `VoicePage`, `MixerSection`, `FxPage`,
+  `SeqPage`, `MorphPage`, `SettingsPage`, `Snapshot`, `SchlagLogo`; Save-Dialoge via
+  `polyui::PresetNameDialog` (`../KLANG/shared/ui/PresetDialog.h`), Preset-Tooltip via
+  `polyui::HoverExplanationTipController` (`ui/ExplanationTooltip.h`)
+- `tools/gen_mockup_data.py`, `tools/gen_preset_data.py` (erzeugt `PresetData.h`,
+  `PatternLibraryData.h`, `presets/library/patterns.bin`, `presets/elabs_patterns.bin`),
+  `tools/embed_binary.py` (erzeugt `LxrEngineDllData.cpp` aus `lxr_engine.dll`),
+  `tools/compare_snapshots.ps1` – Generatoren/Snapshot-Gate
+- `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
+  `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
+  `SCHLAGMockup`; nutzt `../KLANG/shared` und `../KLANG/vendor/JUCE`
+- `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` + `docs/.nojekyll` – Landing Page
+  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch)
 - `preview/` – Snapshots:
   - `mockup_drum1..3`, `mockup_snare`, `mockup_cymbal`, `mockup_hihat`
   - `mockup_fx`, `mockup_seq`, `mockup_morph`, `mockup_settings`
-  - jeweils Dark und `*_paper.png`
+  - jeweils Dark, `*_middark.png` und `*_paper.png` (30 PNGs);
+    `mockup_settings*.png` und `mockup_morph*.png` bleiben bewusst alt (Snapshot-Policy, ROADMAP §0)
+- `src/RenderTest.cpp` – `SCHLAGRender`-Testmodi, u. a. `--seqedit` (Paket C.1–C.6, Detail-Lane-
+  Malen auf inaktivem Step, Preset → Pattern/9 Projekte inkl. Badonka 3 Patterns + `PRESET
+  PATTERN`-Zyklus `(1/3)→(2/3)→(3/3)→(1/3)`, p114, Copy/Paste-Buttontexte/-Tooltips, `noteLock`
+  Default OFF + NOTE-Lane-Edit, Track-Length-Doppelklick, dynamische Spaltenbreite 32/64,
+  Kit-Follow-Sync Header-Presetname Brownie, Live-Patternwechsel während laufender Sequenz:
+  TEKKNO → BOOM808 Slot 1 nach einem Audio-Block, Brownie Projekt 0 Slot 0 sofort,
+  `requestPattern(5,true)`, Save-As öffnet `PresetNameDialog`, Name+Description-Felder, Accept
+  schreibt XML, Save-Dialog zeigt gespeicherte Description und aktualisiert in place),
+  `--multiinstance` (zwei LxrEngine + zwei SchlagAudioProcessor gleichzeitig isoliert, Temp-Kopien
+  entfernt), `--state` (inkl. `<PATTERN_KITS>`-Roundtrip), `--morph`,
+  `--voiceclip`, `--seq`, `--fx`, `--midiinput`, `--presets` (9 Projekte, Description/
+  Folder-Roundtrip, XML-Attribut, In-place-Description-Update, Ordner bleibt), `--presetbrowser`
+- `tests/PatternModelTest.cpp` – `SCHLAGTests` (5280 Checks, 0 failed, inkl. `testUndoRedo`)
 - Referenzprojekt: `../LXR-02` (Rust-Port, u. a. `src/editor.rs`, `src/editor/*.rs`, `src/entropia.rs`, `engine/lxr_entropia.c`)
 - Designbibliothek: `../KLANG/shared` (Widgets, DesignTokens, Themes)
 
@@ -247,26 +473,36 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 ## 12. Build, Run, Snapshots
 
+Haupt-Build-/Verifikationskommandos (VST3/CLAP/Standalone/`SCHLAGRender`/`SCHLAGTests`) stehen in
+`docs/ROADMAP.md`; Snapshot-Referenz ist `SCHLAGMockup`:
+
 ```powershell
 $cmake = 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 cd C:\Users\bjoern\Documents\OpenCode\SCHLAG
 & $cmake --build build --config Release --target SCHLAGMockup -- /m:4
 ```
 
-Starten:
+Starten (Default-Theme Mid-Dark; `--dark` / `--paper` erzwingen die anderen Slots):
 
 ```powershell
 .\build\SCHLAGMockup_artefacts\Release\SCHLAG Mockup.exe
 .\build\SCHLAGMockup_artefacts\Release\SCHLAG Mockup.exe --paper
 ```
 
-Snapshots aller Seiten in Dark und Paper:
+Snapshots aller Seiten in Dark, Mid-Dark und Paper (30 PNGs):
 
 ```powershell
 .\build\SCHLAGMockup_artefacts\Release\SCHLAG Mockup.exe --snapshot C:\Users\bjoern\Documents\OpenCode\SCHLAG\preview\mockup
 ```
 
 Hinweise:
+- Testmodi: `SCHLAGRender --seqedit`, `--multiinstance` sowie die übrigen `SCHLAGRender`-Modi inkl.
+  `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks); VST3/CLAP nach den
+  UI-/Seq-Fixes neu deployt; Snapshots: SEQ zeigt 32-Spalten-Layout, keine Undo/Redo-Buttons,
+  NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche (Snapshot-Policy).
+- Engine-Build (22.12.2026): `build/engine_dll/Release/lxr_engine.dll` (~254 KB) wird in `SCHLAG`
+  und `SCHLAGRender` eingebettet (nicht Mockup); kein separater DLL-Deploy nötig.
 - Bei `LNK1104` / `MSB6003` laufen noch `SCHLAG Mockup`-/MSBuild-Prozesse; diese beenden und neu bauen.
-- Keine Commits/Pushes ohne ausdrückliche Freigabe.
+- Keine Commits/Pushes ohne ausdrückliche Freigabe. Repo: `https://github.com/studioBischof/SCHLAG`
+  (erster Push 22.12.2026, Landing Page `docs/index.html`).
 - `SCHLAG` ist ein separates Verzeichnis; im `LXR-02`-Repo gibt es eine vorbestehende Änderung an `.cargo/config.toml`, nicht überschreiben.

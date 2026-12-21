@@ -69,9 +69,10 @@ void Ringmod_process(Ringmod *rm, int16_t *fxBuffer, int16_t* outL, int16_t* out
 			//*outL = val1>>16;
 			//*outR = val2>>16;
 
-			const int16_t wet = __QADD16(*outL, val1>>16);
+			// firmware review fix (OpenElixir): saturate the wet sum and add instead of wrapping
+			const int16_t wet = __SSAT(__SSAT(*outL, 16) + (val1>>16), 16);
 			const int16_t dw = fxBuffer[idx1] + __SSAT((wet - fxBuffer[idx1]) * dryWet,16);
-			*outL = __QADD16(*outL, dw);
+			*outL += dw;
 			outL += 2;
 		}
 	}

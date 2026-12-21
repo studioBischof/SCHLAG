@@ -7,7 +7,11 @@
 #include "SchlagController.h"
 #include "SchlagData.h"
 #include "SchlagLogo.h"
+#include "model/Morph.h"
 #include "model/PresetManager.h"
+#include "model/Routing.h"
+#include "ui/ExplanationTooltip.h"
+#include "ui/PresetDialog.h"
 
 using namespace juce;
 using namespace klangtheme;
@@ -38,24 +42,58 @@ const MockParamDef* findParamDef(int index)
             return &p;
     return nullptr;
 }
+
+// First juce::Slider in a component subtree (MacroSixKnob hosts a MacroSixSlider).
+Slider* findSliderIn(Component& root)
+{
+    for (auto* child : root.getChildren())
+    {
+        if (auto* slider = dynamic_cast<Slider*>(child))
+            return slider;
+        if (auto* nested = findSliderIn(*child))
+            return nested;
+    }
+    return nullptr;
+}
 } // namespace
 
 // ---------------------------------------------------------------------------
 // Small painted helpers
 // ---------------------------------------------------------------------------
-void HeaderMeter::paint(Graphics& g)
+void HeaderMeter::setLevel (float newLevel)
 {
-    const auto r = getLocalBounds().toFloat();
-    g.setColour(color::surface::controlWell);
-    g.fillRoundedRectangle(r, geometry::radiusControl);
-    g.setColour(color::border::hairline);
-    g.drawRoundedRectangle(r.reduced(0.5f), geometry::radiusControl,
-                           geometry::strokeHairline);
+    newLevel = juce::jlimit (0.0f, 1.0f, newLevel);
+    if (std::abs (newLevel - level) < 0.002f)
+        return;
+    level = newLevel;
+    repaint();
+}
 
-    auto inner = r.reduced(2.0f);
-    const float fillH = inner.getHeight() * 0.58f;
-    g.setColour(color::indicator::ink);
-    g.fillRect(inner.withTop(inner.getBottom() - fillH));
+void HeaderMeter::paint (Graphics& g)
+{
+    // Same recessed bar as KLANG's V05 header meter: rectangular with softly
+    // rounded corners (14 x 28, radius 4) and a clipped level fill.
+    const auto r = getLocalBounds().toFloat();
+    const auto frame = r.reduced (0.5f);
+    g.setColour (color::surface::controlWell);
+    g.fillRoundedRectangle (r, geometry::radiusControl);
+    g.setColour (color::border::hairline);
+    g.drawRoundedRectangle (frame, geometry::radiusControl, geometry::strokeHairline);
+
+    const auto inner = r.reduced (2.0f);
+    if (inner.getWidth() <= 0.0f || inner.getHeight() <= 0.0f)
+        return;
+
+    const float fillH = inner.getHeight() * juce::jlimit (0.0f, 1.0f, level);
+    if (fillH > 0.5f)
+    {
+        Graphics::ScopedSaveState ss (g);
+        Path clip;
+        clip.addRoundedRectangle (inner, geometry::radiusControl * 0.5f);
+        g.reduceClipRegion (clip);
+        g.setColour (color::indicator::ink);
+        g.fillRect (inner.withTop (inner.getBottom() - fillH));
+    }
 }
 
 VoiceLevelMeter::VoiceLevelMeter() { startTimerHz(20); }
@@ -180,7 +218,8 @@ void MixerCurveOverlay::apply(const MouseEvent& e)
 }
 
 LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
-                             const String& paramId, const String& labelText)
+                             const String& paramIdIn, const String& labelText)
+    : paramId(paramIdIn)
 {
     label.setText(labelText.toUpperCase(), dontSendNotification);
     styleCaptionLabel(label);
@@ -190,6 +229,29 @@ LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
     toggle = std::make_unique<MacroSixToggle>(state, paramId, "");
     toggle->setLabelVisible(false);
     addAndMakeVisible(*toggle);
+
+    StringArray choiceNames;
+    if (auto* choice = dynamic_cast<AudioParameterChoice*>(state.getParameter(paramId)))
+        choiceNames = choice->choices;
+    overlay = std::make_unique<DisplayOverlay>(choiceNames);
+    addAndMakeVisible(*overlay);
+    overlay->setVisible(false);
+
+    // Track the APVTS base value so the overlay only shows an active override
+    // when it differs from the parameter's own state.
+    if (auto* param = state.getParameter(paramId))
+    {
+        baseAttachment = std::make_unique<ParameterAttachment>(
+            *param,
+            [this] (float v)
+            {
+                baseIndex = roundToInt(v);
+                overlay->setDisplayIndex(displayIndex);
+                overlay->setVisible(displayIndex >= 0 && displayIndex != baseIndex);
+            },
+            nullptr);
+        baseAttachment->sendInitialUpdate();
+    }
 }
 
 void LabeledToggle::resized()
@@ -197,6 +259,99 @@ void LabeledToggle::resized()
     auto r = getLocalBounds();
     label.setBounds(r.removeFromTop(designtokens::choiceLabelHeight));
     toggle->setBounds(r.removeFromTop(designtokens::choiceBoxHeight));
+    if (overlay != nullptr)
+        overlay->setBounds(toggle->getBounds());
+}
+
+void LabeledToggle::setDisplayIndex(int index)
+{
+    displayIndex = index;
+    if (overlay != nullptr)
+    {
+        overlay->setDisplayIndex(index);
+        overlay->setVisible(index >= 0 && index != baseIndex);
+    }
+}
+
+LabeledToggle::DisplayOverlay::DisplayOverlay(StringArray choiceNames)
+    : names(std::move(choiceNames))
+{
+    setInterceptsMouseClicks(false, false);
+    setVisible(false);
+}
+
+void LabeledToggle::DisplayOverlay::setDisplayIndex(int index)
+{
+    if (displayIndex == index)
+        return;
+    displayIndex = index;
+    repaint();
+}
+
+// Same V05 toggle look as MacroSixToggle (new theme), driven by the morph
+// preview index instead of the underlying toggle's current state.
+void LabeledToggle::DisplayOverlay::paint(Graphics& g)
+{
+    if (displayIndex < 0 || names.size() < 2)
+        return;
+
+    const auto r = getLocalBounds().toFloat();
+    if (r.getWidth() <= 1.0f || r.getHeight() <= 1.0f)
+        return;
+
+    const bool second = displayIndex > 0;
+    const auto toggleHeight =
+        jmin(designtokens::typography::toggleMax,
+             (float) getHeight() * designtokens::typography::heightRatio);
+    const auto normalFont = Font(klangfont::options(toggleHeight));
+    const auto boldFont = Font(klangfont::options(toggleHeight, Font::bold));
+
+    {
+        Graphics::ScopedSaveState ss(g);
+        Path clip;
+        clip.addRoundedRectangle(r, geometry::radiusControl);
+        g.reduceClipRegion(clip);
+
+        g.setColour(buttonFill());
+        g.fillRect(r);
+
+        const float cellW = r.getWidth() * 0.5f;
+        for (int i = 0; i < 2; ++i)
+        {
+            const auto cell = Rectangle<float>(
+                r.getX() + (float) i * cellW, r.getY(), cellW, r.getHeight());
+            const bool active = (i == 1) == second;
+
+            if (active)
+            {
+                g.setColour(buttonActiveFill());
+                g.fillRect(cell);
+                g.setColour(segmented::activeBorder);
+                g.drawRect(cell.reduced(0.5f), geometry::strokeHairline);
+                g.setColour(color::border::bevelTop);
+                g.drawHorizontalLine((int) std::round(cell.getY()) + 1,
+                                     cell.getX() + 1.0f,
+                                     cell.getRight() - 1.0f);
+            }
+
+            if (i > 0)
+            {
+                g.setColour(color::border::hairline);
+                g.drawVerticalLine((int) std::round(cell.getX()),
+                                   r.getY(), r.getBottom());
+            }
+
+            g.setFont(active ? boldFont : normalFont);
+            g.setColour(active ? segmented::activeText
+                               : segmented::inactiveText);
+            g.drawFittedText(names[i], cell.toNearestInt(),
+                             Justification::centred, 1, 0.8f);
+        }
+
+        g.setColour(color::border::hairline);
+        g.drawRoundedRectangle(r.reduced(0.5f), geometry::radiusControl,
+                               geometry::strokeHairline);
+    }
 }
 
 ClickableSectionFrame::ClickableSectionFrame(const String& titleText)
@@ -322,28 +477,6 @@ void ClickableSectionFrame::paint(Graphics& g)
     }
 }
 
-CopyHintComponent::CopyHintComponent()
-{
-    setInterceptsMouseClicks(false, false);
-}
-
-void CopyHintComponent::paint(Graphics& g)
-{
-    g.setFont(Font(klangfont::options(9.0f)));
-    g.setColour(color::text::mutedGray);
-    const char* const lines[2] = {
-        "COPY / PASTE copies this voice's settings",
-        "to another voice of the same type, any preset."
-    };
-    int y = 0;
-    for (const auto* line : lines)
-    {
-        g.drawText(line, 0, y, getWidth(), 13,
-                   Justification::centredLeft, false);
-        y += 13;
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Voice page tab with signal highlight
 // ---------------------------------------------------------------------------
@@ -360,24 +493,33 @@ void VoiceTabButton::setSignalLevel(float newLevel)
 
 void VoiceTabButton::paintButton(Graphics& g, bool highlighted, bool down)
 {
-    MacroSixPushButton::paintButton(g, highlighted, down);
     if (signalLevel <= 0.01f)
+    {
+        MacroSixPushButton::paintButton(g, highlighted, down);
         return;
+    }
 
     const auto r = getLocalBounds();
     const float strength = signalLevel;
+    const auto accent = polytheme::accent;
+    const bool lightBackground =
+        polytheme::background.getPerceivedBrightness() > 0.5f;
 
-    // Soft wash behind the word plus a brighter label: works for the active
-    // tab (already white + underline) and for the inactive ones.
-    g.setColour(color::text::primaryWhite.withAlpha(0.14f * strength));
-    g.fillRoundedRectangle(r.toFloat().reduced(2.0f, 3.0f),
-                           geometry::radiusControl);
+    // Signal highlight: a compact rounded bar around the label text, with
+    // equal corners and no border on any side. It stays much flatter than the
+    // tab so only a little surface shows above and below the title.
+    const int highlightH = jmin (r.getHeight() - 2, 18);
+    const auto area = Rectangle<int> (r.getX() + 2,
+                                      r.getCentreY() - highlightH / 2,
+                                      r.getWidth() - 4, highlightH).toFloat();
+    g.setColour(accent.withAlpha(0.38f * strength));
+    g.fillRoundedRectangle(area, geometry::radiusControl);
 
     auto font = Font(klangfont::options(
         jmin(12.5f, (float) getHeight() * designtokens::typography::heightRatio)));
     font = font.boldened();
     g.setFont(font);
-    g.setColour(color::text::primaryWhite.withAlpha(0.35f + 0.65f * strength));
+    g.setColour(lightBackground ? accent : color::text::primaryWhite);
     g.drawFittedText(getButtonText(), r.reduced(2, 0), Justification::centred, 1, 0.7f);
 }
 
@@ -397,9 +539,28 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     buildHeader();
     buildSections();
     buildMixer();
-    setupHeaderButton(copyButton, "Copy", 11);
-    setupHeaderButton(pasteButton, "Paste", 11);
-    addAndMakeVisible(copyHint);
+    setupHeaderButton(copyButton, "Copy Voice", 10);
+    setupHeaderButton(pasteButton, "Paste Voice", 10);
+    copyButton.setTooltip("Works for same Voice Type.");
+    pasteButton.setTooltip("Works for same Voice Type.");
+    copyButton.onClick = [this]
+    {
+        if (controller != nullptr)
+        {
+            controller->copyVoice(currentVoice);
+            updatePasteButtonState();
+        }
+        copyButton.flashFor(120);
+    };
+    pasteButton.onClick = [this]
+    {
+        if (controller != nullptr && controller->canPasteVoice(currentVoice))
+        {
+            controller->pasteVoice(currentVoice);
+            updatePasteButtonState();
+        }
+        pasteButton.flashFor(120);
+    };
     rebuildVoiceControls();
 
     fxOverlay = std::make_unique<FxOverlay>(apvts, [this] { setPage(0); });
@@ -411,13 +572,27 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     addChildComponent(*seqPage);
     seqPage->setBounds(designtokens::edgeMargin, kBodyTop,
                        kContentRight - designtokens::edgeMargin, kBodyHeight);
+    seqPage->onPresetLoaded = [this](int index)
+    {
+        auto* pm = presetManager();
+        if (pm == nullptr || index < 0 || index >= (int) pm->getPresets().size())
+            return;
+        currentPresetIndex = index;
+        presetBox.setSelectedId (index + 1, dontSendNotification);
+        updateCurrentPresetDescription();
+        if (morphPage != nullptr)
+            morphPage->clearKitAOverlay();
+    };
 
-    morphPage = std::make_unique<MorphPage>(apvts);
+    morphPage = std::make_unique<MorphPage>(
+        apvts, controller,
+        [this] { refreshPresetList(); });
     addChildComponent(*morphPage);
     morphPage->setBounds(designtokens::edgeMargin, kBodyTop,
                          kContentRight - designtokens::edgeMargin, kBodyHeight);
 
     settingsPage = std::make_unique<SettingsPage>(
+        apvts,
         [this](int theme) { setTheme(theme); }, currentTheme,
         [this]
         {
@@ -434,8 +609,41 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     setSize(kEditorW, kEditorH);
     setPage(0);
 
+    // KLANG-style hover card for the closed preset dropdown: shows the
+    // description stored with the current preset.
+    hoverExplanationTips = std::make_unique<polyui::HoverExplanationTipController>(*this);
+    hoverExplanationTips->addAnchor(
+        &presetBox,
+        [this]
+        {
+            return currentPresetDescription.isNotEmpty()
+                       ? currentPresetDescription
+                       : juce::String ("Load preset");
+        },
+        [this] { return juce::jmax (220, saveAsButton.getRight() - presetBox.getX()); });
+    updateCurrentPresetDescription();
+
     if (controller != nullptr)
+    {
+        headerMeterLevel = 0.0f;
+        headerMeter.setLevel (0.0f);
         startTimerHz(30);
+    }
+}
+
+void SchlagEditorComponent::updateCurrentPresetDescription()
+{
+    auto* pm = presetManager();
+    if (pm == nullptr)
+    {
+        currentPresetDescription.clear();
+        return;
+    }
+    const auto& list = pm->getPresets();
+    if (currentPresetIndex >= 0 && currentPresetIndex < (int) list.size())
+        currentPresetDescription = list[(size_t) currentPresetIndex].description;
+    else
+        currentPresetDescription.clear();
 }
 
 void SchlagEditorComponent::timerCallback()
@@ -456,6 +664,90 @@ void SchlagEditorComponent::timerCallback()
 
         if (auto* tab = voiceSignalTabs[(size_t) i])
             tab->setSignalLevel(jlimit(0.0f, 1.0f, level * 2.2f));
+    }
+
+    // Header level meter: master output peak (live in plugin mode).
+    const float outputTarget = jlimit (0.0f, 1.0f, controller->getOutputLevel());
+    if (outputTarget > headerMeterLevel)
+        headerMeterLevel = outputTarget;
+    else
+        headerMeterLevel = jmax (outputTarget, headerMeterLevel * 0.85f);
+    if (headerMeterLevel < 0.002f)
+        headerMeterLevel = 0.0f;
+    headerMeter.setLevel (headerMeterLevel);
+
+    updatePanEnabledState();
+    refreshMorphPreview();
+}
+
+void SchlagEditorComponent::refreshMorphPreview()
+{
+    auto raw = [this] (const String& id) -> float
+    {
+        auto* value = apvts.getRawParameterValue (id);
+        return value != nullptr ? value->load() : 0.0f;
+    };
+
+    const bool morphOn = raw ("morphOn") > 0.5f;
+    const int morphPercent = (int) std::lround ((double) raw ("morph"));
+    const uint8_t* kitB = nullptr;
+    if (morphOn && morphPercent > 0)
+        kitB = schlag::embeddedPresetKitData ((int) std::lround ((double) raw ("morphKitB")));
+
+    uint8_t voiceMask = 0;
+    for (int i = 0; i < 6; ++i)
+        if (raw ("morphVoice" + String (i + 1)) > 0.5f)
+            voiceMask |= (uint8_t) (1u << i);
+    voiceMask = schlag::effectiveMorphVoiceMask (voiceMask);
+
+    for (auto& s : sections)
+    {
+        for (auto& control : s.controls)
+        {
+            if (control.paramIndex < 0 || control.comp == nullptr)
+                continue;
+            const auto* def = findParamDef (control.paramIndex);
+            if (def == nullptr)
+                continue;
+
+            const String id = "p" + String (control.paramIndex);
+            const int offset = (def->kind == 1) ? def->offset : 0;
+            const int baseEngine = jlimit (0, 127,
+                                           (int) std::lround ((double) raw (id)) + offset);
+            const int desiredEngine = (kitB != nullptr && morphPercent > 0)
+                                          ? schlag::morphedEngineValue (baseEngine, *def, kitB,
+                                                                        morphPercent, voiceMask)
+                                          : baseEngine;
+            const int desiredStored = desiredEngine - offset;
+
+            if (auto* knob = dynamic_cast<MacroSixKnob*> (control.comp.get()))
+            {
+                if (auto* slider = findSliderIn (*knob))
+                    if (std::abs (slider->getValue() - (double) desiredStored) > 0.001)
+                        slider->setValue ((double) desiredStored, dontSendNotification);
+            }
+            else if (auto* choice = dynamic_cast<MacroSixChoice*> (control.comp.get()))
+            {
+                auto* combo = dynamic_cast<ComboBox*> (&choice->comboBox());
+                if (combo != nullptr)
+                {
+                    const int count = combo->getNumItems();
+                    if (count > 0)
+                    {
+                        const int index = jlimit (0, count - 1, desiredStored);
+                        if (combo->getSelectedItemIndex() != index)
+                            combo->setSelectedItemIndex (index, dontSendNotification);
+                    }
+                }
+            }
+            else if (auto* labeled = dynamic_cast<LabeledToggle*> (control.comp.get()))
+            {
+                const bool active = kitB != nullptr && morphPercent > 0;
+                labeled->setDisplayIndex ((active && desiredEngine != baseEngine)
+                                              ? desiredStored
+                                              : -1);
+            }
+        }
     }
 }
 
@@ -483,6 +775,7 @@ void SchlagEditorComponent::refreshPresetList()
     if (currentPresetIndex < 0 || currentPresetIndex >= (int) list.size())
         currentPresetIndex = 0;
     presetBox.setSelectedId(currentPresetIndex + 1, dontSendNotification);
+    updateCurrentPresetDescription();
 }
 
 void SchlagEditorComponent::loadPresetAt(int index)
@@ -490,10 +783,50 @@ void SchlagEditorComponent::loadPresetAt(int index)
     auto* pm = presetManager();
     if (pm == nullptr)
         return;
-    if (pm->loadPreset(index, apvts))
+    if (pm->loadPreset (index, apvts))
     {
+        if (morphPage != nullptr)
+            morphPage->clearKitAOverlay();
         currentPresetIndex = index;
-        presetBox.setSelectedId(index + 1, dontSendNotification);
+        presetBox.setSelectedId (index + 1, dontSendNotification);
+        updateCurrentPresetDescription();
+
+        // Preset -> pattern: show the pattern(s) that belong to this preset's
+        // kit (built-in ELABS/ENTROPIA or the imported project sets). Kits
+        // used by several patterns get a selector in the SEQ page.
+        if (controller != nullptr)
+        {
+            if (auto* model = controller->getPatternModel())
+            {
+                const auto locations = pm->getPatternLocationsForPreset (index);
+                if (! locations.empty())
+                {
+                    bool ok = true;
+                    if (model->loadedProject() != locations.front().project)
+                        ok = pm->loadProjectPatterns (locations.front().project, *model);
+                    if (ok)
+                    {
+                        if (seqPage != nullptr)
+                        {
+                            seqPage->setPresetPatternChoices (locations, 0);
+                            seqPage->showPattern (locations.front().slot, true);
+                        }
+                        else
+                        {
+                            model->requestPattern (locations.front().slot, true);
+                        }
+                    }
+                    else if (seqPage != nullptr)
+                    {
+                        seqPage->clearPresetPatternChoices();
+                    }
+                }
+                else if (seqPage != nullptr)
+                {
+                    seqPage->clearPresetPatternChoices();
+                }
+            }
+        }
     }
 }
 
@@ -515,7 +848,10 @@ void SchlagEditorComponent::loadPatternSet(int project)
     if (pm == nullptr || controller == nullptr)
         return;
     if (auto* model = controller->getPatternModel())
-        pm->loadProjectPatterns(project, *model);
+    {
+        if (pm->loadProjectPatterns (project, *model) && seqPage != nullptr)
+            seqPage->patternSetLoaded();
+    }
 }
 
 namespace
@@ -540,11 +876,13 @@ void SchlagEditorComponent::showPresetMenu()
     const auto& list = pm->getPresets();
 
     polyui::BrowserFolderNode tree;
-    auto addEntry = [](polyui::BrowserFolderNode& node, const juce::String& name, int id)
+    auto addEntry = [](polyui::BrowserFolderNode& node, const juce::String& name, int id,
+                       const juce::String& description = {})
     {
         polyui::BrowserEntry entry;
         entry.folder = node.key;
         entry.name = name;
+        entry.description = description;
         entry.id = id;
         node.entries.push_back(std::move(entry));
     };
@@ -552,7 +890,7 @@ void SchlagEditorComponent::showPresetMenu()
     // Init Kit lives at the bank root (pinned above the folders).
     for (int i = 0; i < (int) list.size(); ++i)
         if (list[(size_t) i].kind == schlag::PresetInfo::Kind::InitKit)
-            addEntry(tree, list[(size_t) i].name, i);
+            addEntry(tree, list[(size_t) i].name, i, list[(size_t) i].description);
 
     // ELABS factory kits.
     if (std::any_of(list.begin(), list.end(),
@@ -561,34 +899,43 @@ void SchlagEditorComponent::showPresetMenu()
         auto& elabs = tree.getOrCreateFolder("ELABS", "ELABS");
         for (int i = 0; i < (int) list.size(); ++i)
             if (list[(size_t) i].folder == "ELABS")
-                addEntry(elabs, list[(size_t) i].name, i);
+                addEntry(elabs, list[(size_t) i].name, i, list[(size_t) i].description);
     }
 
-    // Imported kits: User Presets, nested by their original library bank.
+    // Imported kits: original bank paths directly at the root (no synthetic
+    // "User Presets" wrapper folder).
     for (int i = 0; i < (int) list.size(); ++i)
     {
         if (list[(size_t) i].folder != "User Presets")
             continue;
-        auto& user = tree.getOrCreateFolder("User Presets", "User Presets");
-        const auto& bank = list[(size_t) i].bank;
-        if (bank.isNotEmpty())
-        {
-            auto& bankNode = user.getOrCreateFolder(bank, "User Presets/" + bank);
-            addEntry(bankNode, list[(size_t) i].name, i);
-        }
-        else
-        {
-            addEntry(user, list[(size_t) i].name, i);
-        }
+        const auto& bank = list[(size_t) i].bank.isNotEmpty()
+                               ? list[(size_t) i].bank
+                               : juce::String ("USER");
+        auto& bankNode = tree.getOrCreateFolder (bank, "Imported/" + bank);
+        addEntry(bankNode, list[(size_t) i].name, i, list[(size_t) i].description);
     }
 
-    // Presets saved from the plugin (Documents/SCHLAG/presets).
+    // Presets saved from the plugin (Documents/SCHLAG/presets), grouped by
+    // their Save-As subfolder below "My Presets".
     for (int i = 0; i < (int) list.size(); ++i)
     {
         if (list[(size_t) i].folder != "My Presets")
             continue;
         auto& saved = tree.getOrCreateFolder("My Presets", "My Presets");
-        addEntry(saved, list[(size_t) i].name, i);
+        polyui::BrowserFolderNode* node = &saved;
+        const auto folderKey = list[(size_t) i].folderKey;
+        if (folderKey.isNotEmpty())
+        {
+            juce::StringArray parts;
+            parts.addTokens (folderKey, "/", "");
+            juce::String key = "My Presets";
+            for (const auto& part : parts)
+            {
+                key += "/" + part;
+                node = &node->getOrCreateFolder (part, key);
+            }
+        }
+        addEntry(*node, list[(size_t) i].name, i, list[(size_t) i].description);
     }
 
     // Pattern sets from the imported ELABS RLX projects.
@@ -611,11 +958,22 @@ void SchlagEditorComponent::showPresetMenu()
     if (presetBrowser == nullptr)
     {
         presetBrowser = std::make_unique<polyui::BrowserPopup>();
+        presetBrowser->dimBehind = true;
         presetBrowser->leftHeaderTitle = "PRESETS";
         presetBrowser->emptyEntryText = "No presets";
         presetBrowser->emptyFolderText = "Empty folder";
         presetBrowser->openFirstFolderIfUnselected = false;
         presetBrowser->foldersBeforeRootEntries = true;
+        presetBrowser->onEntryExplanation = [this](const polyui::BrowserEntry& entry)
+        {
+            if (auto* pm = presetManager())
+            {
+                const auto& presets = pm->getPresets();
+                if (entry.id >= 0 && entry.id < (int) presets.size())
+                    return presets[(size_t) entry.id].description;
+            }
+            return entry.description;
+        };
         presetBrowser->onEntryChosen = [this](int id)
         {
             if (id >= kPatternSetIdBase)
@@ -633,6 +991,7 @@ void SchlagEditorComponent::showPresetMenu()
     }
 
     presetBrowser->setBounds(getLocalBounds());
+    presetBrowser->explanationSectionWidth = 260;
     presetBrowser->open(std::move(tree), currentPresetIndex,
                         getLocalArea(&presetBox, presetBox.getLocalBounds()));
 }
@@ -689,51 +1048,176 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
         });
 }
 
+namespace
+{
+juce::String validatePresetNameInput (const juce::String& raw)
+{
+    const auto trimmed = raw.trim();
+    if (trimmed.isEmpty())
+        return "Name cannot be empty.";
+    if (trimmed.length() > 96)
+        return "Name is too long (maximum 96 characters).";
+    for (int i = 0; i < trimmed.length(); ++i)
+    {
+        const auto c = trimmed[i];
+        if (! (juce::CharacterFunctions::isLetterOrDigit (c)
+               || c == ' ' || c == '_' || c == '-' || c == '+' || c == '&'))
+            return "Only letters, numbers, spaces, _ - + and & are allowed.";
+    }
+    return {};
+}
+
+void collectPresetFolderOptions (const juce::File& folder, const juce::String& key,
+                                 const juce::String& label,
+                                 std::vector<polyui::PresetFolderOption>& out)
+{
+    auto subfolders = folder.findChildFiles (juce::File::findDirectories, false);
+    std::sort (subfolders.begin(), subfolders.end(),
+               [] (const juce::File& a, const juce::File& b)
+               {
+                   return a.getFileName().compareIgnoreCase (b.getFileName()) < 0;
+               });
+    for (const auto& sub : subfolders)
+    {
+        const auto name = sub.getFileName();
+        const auto childKey = key.isEmpty() ? name : key + "/" + name;
+        const auto childLabel = label + " / " + name;
+        out.push_back ({ childKey, childLabel });
+        collectPresetFolderOptions (sub, childKey, childLabel, out);
+    }
+}
+} // namespace
+
 void SchlagEditorComponent::savePreset(bool askForName)
+{
+    showSavePresetDialog (askForName);
+}
+
+void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
 {
     auto* pm = presetManager();
     if (pm == nullptr)
         return;
     const auto& list = pm->getPresets();
-    if (! askForName && currentPresetIndex >= 0 && currentPresetIndex < (int) list.size()
-        && list[(size_t) currentPresetIndex].kind == schlag::PresetInfo::Kind::UserPreset)
+
+    schlag::PresetInfo selected;
+    bool hasSelected = false;
+    if (currentPresetIndex >= 0 && currentPresetIndex < (int) list.size())
     {
-        const int index = pm->saveUserPreset(list[(size_t) currentPresetIndex].name, apvts);
+        selected = list[(size_t) currentPresetIndex];
+        hasSelected = true;
+    }
+    const bool hasUserFile = hasSelected
+                             && selected.kind == schlag::PresetInfo::Kind::UserPreset
+                             && selected.file.existsAsFile();
+    const bool saveAsMode = saveAs || ! hasUserFile;
+
+    std::vector<polyui::PresetFolderOption> folders;
+    folders.push_back ({ {}, "Presets" });
+    if (pm->getUserFolder().isDirectory())
+        collectPresetFolderOptions (pm->getUserFolder(), {}, "Presets", folders);
+
+    juce::String initialFolder = hasUserFile ? selected.folderKey : juce::String();
+    bool folderFound = false;
+    for (const auto& option : folders)
+        if (option.key.equalsIgnoreCase (initialFolder))
+        {
+            initialFolder = option.key;
+            folderFound = true;
+            break;
+        }
+    if (! folderFound)
+        initialFolder.clear();
+
+    juce::String initialName;
+    if (saveAsMode)
+    {
+        if (hasSelected)
+            initialName = selected.kind == schlag::PresetInfo::Kind::UserPreset
+                              ? selected.name + " Copy"
+                              : selected.name;
+        else
+            initialName = "Preset";
+    }
+    juce::String initialDescription = currentPresetDescription;
+    if (hasUserFile && selected.description.isNotEmpty())
+        initialDescription = selected.description;
+
+    if (presetDialog == nullptr)
+    {
+        presetDialog = std::make_unique<polyui::PresetNameDialog>();
+        addChildComponent (*presetDialog);
+    }
+    presetDialog->setBounds (getLocalBounds());
+    presetDialog->validateName = [](const juce::String& value, const juce::String&)
+    {
+        return validatePresetNameInput (value);
+    };
+    presetDialog->validateFolderName = [](const juce::String& folderKey)
+    {
+        auto leaf = folderKey;
+        const int slash = leaf.lastIndexOfChar ('/');
+        if (slash >= 0)
+            leaf = leaf.substring (slash + 1);
+        return validatePresetNameInput (leaf);
+    };
+
+    if (saveAsMode)
+    {
+        presetDialog->configure ("Save Preset as:", {}, initialName, "Save",
+                                 &folders, initialFolder, true, initialDescription);
+    }
+    else
+    {
+        auto display = selected.file.getRelativePathFrom (pm->getUserFolder())
+                           .replaceCharacter ('\\', '/');
+        if (display.endsWithIgnoreCase (".xml"))
+            display = display.dropLastCharacters (4);
+        if (display.isEmpty())
+            display = selected.name;
+        presetDialog->configure ("Save Preset:", {}, {}, "Save",
+                                 nullptr, {}, true, initialDescription, display);
+    }
+
+    presetDialog->onCancel = [this]
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+    };
+    presetDialog->onAccept = [this, saveAsMode, selected] (const juce::String& rawName,
+                                                           const juce::String& folderKey,
+                                                           const juce::String& description)
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+        auto* manager = presetManager();
+        if (manager == nullptr)
+            return;
+        int index = -1;
+        if (! saveAsMode)
+        {
+            if (selected.file.existsAsFile())
+                index = manager->saveUserPresetToFile (selected.file, selected.name,
+                                                       apvts, description);
+        }
+        else
+        {
+            const auto trimmed = rawName.trim();
+            if (trimmed.isEmpty())
+                return;
+            index = manager->saveUserPreset (trimmed, apvts, description, folderKey);
+        }
         if (index >= 0)
         {
             currentPresetIndex = index;
+            currentPresetDescription = description.trim();
             refreshPresetList();
         }
-        return;
-    }
+    };
 
-    const juce::String suggested =
-        currentPresetIndex >= 0 && currentPresetIndex < (int) list.size()
-            ? list[(size_t) currentPresetIndex].name
-            : juce::String("New Preset");
-    presetFileChooser = std::make_unique<juce::FileChooser>(
-        "Save Preset", pm->getUserFolder().getChildFile(suggested + ".xml"), "*.xml");
-    juce::Component::SafePointer<SchlagEditorComponent> safeThis(this);
-    presetFileChooser->launchAsync(
-        juce::FileBrowserComponent::saveMode
-            | juce::FileBrowserComponent::canSelectFiles
-            | juce::FileBrowserComponent::warnAboutOverwriting,
-        [safeThis](const juce::FileChooser& chooser)
-        {
-            const auto file = chooser.getResult();
-            if (safeThis == nullptr || file == juce::File())
-                return;
-            if (auto* manager = safeThis->presetManager())
-            {
-                const int index = manager->saveUserPreset(file.getFileNameWithoutExtension(),
-                                                          safeThis->apvts);
-                if (index >= 0)
-                {
-                    safeThis->currentPresetIndex = index;
-                    safeThis->refreshPresetList();
-                }
-            }
-        });
+    presetDialog->setVisible (true);
+    presetDialog->toFront (true);
+    presetDialog->focusFirstControl();
 }
 
 int SchlagEditorComponent::getTheme() const noexcept { return currentTheme; }
@@ -792,7 +1276,49 @@ void SchlagEditorComponent::updatePageVisibility()
         settingsPage->setVisible(currentPage == 4);
     copyButton.setVisible(voice);
     pasteButton.setVisible(voice);
-    copyHint.setVisible(voice);
+    updatePasteButtonState();
+    if (voice)
+        updatePanEnabledState();
+}
+
+void SchlagEditorComponent::updatePanEnabledState()
+{
+    if (currentVoice < 0 || currentVoice > 5)
+        return;
+
+    static constexpr int kPanParams[6] = { 94, 95, 96, 99, 100, 101 };
+    const int panParam = kPanParams[(size_t) currentVoice];
+    const auto* route = apvts.getRawParameterValue ("voiceOut" + String (currentVoice + 1));
+    const bool panActive = route == nullptr || route->load() <= 0.5f;
+
+    for (auto& s : sections)
+    {
+        for (auto& control : s.controls)
+        {
+            if (control.paramIndex != panParam || control.comp == nullptr)
+                continue;
+            auto* comp = control.comp.get();
+            if (comp->isEnabled() != panActive)
+                comp->setEnabled (panActive);
+            const float alpha = panActive ? 1.0f : 0.35f;
+            if (std::abs (comp->getAlpha() - alpha) > 0.001f)
+                comp->setAlpha (alpha);
+            if (auto* knob = dynamic_cast<MacroSixKnob*> (comp))
+                if (auto* slider = findSliderIn (*knob))
+                    if (slider->isEnabled() != panActive)
+                        slider->setEnabled (panActive);
+        }
+    }
+}
+
+void SchlagEditorComponent::updatePasteButtonState()
+{
+    // Mock mode (no controller) keeps the buttons at full strength so the
+    // visual mockup stays unchanged; plugin mode greys Paste out when the
+    // copied voice cannot be pasted into the current voice.
+    const bool canPaste = controller == nullptr || controller->canPasteVoice(currentVoice);
+    pasteButton.setEnabled(canPaste);
+    pasteButton.setAlpha(canPaste ? 1.0f : 0.45f);
 }
 
 void SchlagEditorComponent::paint(Graphics& g)
@@ -946,14 +1472,12 @@ void SchlagEditorComponent::resized()
         sampleRateKnob->setBounds(630, 4, 34, 36);
     if (masterVolumeKnob != nullptr)
         masterVolumeKnob->setBounds(669, 4, 34, 36);
-    headerMeter.setBounds(712, 8, 8, 28);
+    headerMeter.setBounds(706, 8, 14, 28);
 
     // Copy / Paste at the bottom left of every voice page, spanning the
     // full section-column width and flush with the modules' bottom edge.
     copyButton.setBounds(designtokens::edgeMargin, 648, 108, 28);
     pasteButton.setBounds(designtokens::edgeMargin + 116, 648, 108, 28);
-    copyHint.setBounds(designtokens::edgeMargin, 616,
-                       designtokens::columnWidth, 26);
 
     // Sections
     for (auto& s : sections)
@@ -1106,12 +1630,22 @@ void SchlagEditorComponent::buildHeader()
     {
         undoButton.onClick = [this]
         {
-            controller->undo();
+            // The SEQ page keeps its own pattern history; the header buttons
+            // undo/redo pattern edits there and APVTS edits everywhere else.
+            bool patternDone = false;
+            if (currentPage == 2 && seqPage != nullptr)
+                patternDone = seqPage->undoEdit();
+            if (! patternDone)
+                controller->undo();
             undoButton.flashFor(120);
         };
         redoButton.onClick = [this]
         {
-            controller->redo();
+            bool patternDone = false;
+            if (currentPage == 2 && seqPage != nullptr)
+                patternDone = seqPage->redoEdit();
+            if (! patternDone)
+                controller->redo();
             redoButton.flashFor(120);
         };
     }
@@ -1452,7 +1986,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
                         continue;
                     auto* raw = comp.get();
                     s.frame->addAndMakeVisible(*raw);
-                    s.controls.push_back({ std::move(comp), isChoice });
+                    s.controls.push_back({ std::move(comp), isChoice, slot.param });
                 }
             };
             addGroup(0);
@@ -1489,11 +2023,15 @@ void SchlagEditorComponent::rebuildVoiceControls()
         if (s.group == 7 && currentVoice >= 0 && currentVoice < 6)
         {
             // The voice's Volume is the VOICE MIXER fader now, so it is not
-            // repeated as a knob in MIX (Pan, Smp Rate, Drive, Output stay).
+            // repeated as a knob in MIX (Pan, Smp Rate, Drive stay). The old
+            // per-voice Output routing (p215..p220) moved to Settings.
             const int volumeParam = kMixerVolumeParam[currentVoice];
             slots.erase(std::remove_if(slots.begin(), slots.end(),
                                        [volumeParam](const MockSlot& slot)
-                                       { return slot.param == volumeParam; }),
+                                       {
+                                           return slot.param == volumeParam
+                                                  || schlag::isLegacyOutputParam (slot.param);
+                                       }),
                         slots.end());
         }
 
@@ -1514,7 +2052,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
 
             auto* raw = comp.get();
             s.frame->addAndMakeVisible(*raw);
-            s.controls.push_back({ std::move(comp), isChoice });
+            s.controls.push_back({ std::move(comp), isChoice, slots[(size_t) i].param });
         }
 
         // Empty sections (e.g. FM on the snare) are removed instead of
@@ -1561,6 +2099,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
     }
 
     updatePageVisibility();
+    refreshMorphPreview();
 }
 
 void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)

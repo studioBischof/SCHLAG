@@ -27,12 +27,18 @@
 #include "MorphPage.h"
 #include "SettingsPage.h"
 
-namespace polyui { class BrowserPopup; } // ui/BrowserPopup.h (KLANG preset browser)
+namespace polyui { class BrowserPopup; class PresetNameDialog; class HoverExplanationTipController; } // ui/BrowserPopup.h etc.
 
 class HeaderMeter : public juce::Component
 {
 public:
+    void setLevel(float newLevel);
     void paint(juce::Graphics& g) override;
+
+private:
+    // Mock mode starts at the static design level; plugin mode clears it and
+    // feeds the live master output peak from the editor timer.
+    float level = 0.58f;
 };
 
 class SchlagController;
@@ -88,9 +94,33 @@ public:
 
     void resized() override;
 
+    // Morph preview override: -1 shows the APVTS base value; 0/1 draws that
+    // choice in the toggle look as a transparent overlay without touching the
+    // parameter or the underlying MacroSixToggle state.
+    void setDisplayIndex(int index);
+    int getDisplayIndex() const noexcept { return displayIndex; }
+    const juce::String& getParameterId() const noexcept { return paramId; }
+
 private:
+    class DisplayOverlay : public juce::Component
+    {
+    public:
+        explicit DisplayOverlay(juce::StringArray choiceNames);
+        void setDisplayIndex(int index);
+        void paint(juce::Graphics& g) override;
+
+    private:
+        juce::StringArray names;
+        int displayIndex = -1;
+    };
+
     juce::Label label;
+    juce::String paramId;
     std::unique_ptr<polyui::MacroSixToggle> toggle;
+    std::unique_ptr<DisplayOverlay> overlay;
+    std::unique_ptr<juce::ParameterAttachment> baseAttachment;
+    int baseIndex = 0;
+    int displayIndex = -1;
 };
 
 // Section frame whose title can act as a toggle (used for the Hi-Hat CL/OP
@@ -114,15 +144,6 @@ public:
     bool showSubTitles = false;
     bool rightActive = false;
     juce::String leftTitle, rightTitle;
-};
-
-// Short helper text above the voice Copy/Paste buttons.
-class CopyHintComponent : public juce::Component
-{
-public:
-    CopyHintComponent();
-
-    void paint(juce::Graphics& g) override;
 };
 
 // Voice page tab (DRUM 1 .. HIHAT). Besides the normal tab look it can show a
@@ -153,6 +174,13 @@ public:
     int getTheme() const noexcept;
     void setVoice(int voice);
     void setPage(int page);
+    // Morph preview: shows the morphed values of the current voice page in
+    // the controls without changing any APVTS parameter (called by the 30 Hz
+    // UI timer and after rebuilding the voice controls).
+    void refreshMorphPreview();
+    // Greys out the Pan knob while the current voice is routed to a mono
+    // direct output (Ch3..Ch8), where pan is not applied.
+    void updatePanEnabledState();
 
     // Called after setTheme (not from the constructor); the plugin editor uses
     // it to persist the theme in Documents/SCHLAG/ui/gui-state.json.
@@ -177,15 +205,20 @@ private:
     void showPresetMenu();
     void showPresetContextMenu(int entryId, juce::Point<int> screenPosition);
     void savePreset(bool askForName);
+    void showSavePresetDialog(bool saveAs);
+    void updateCurrentPresetDescription();
     void loadPatternSet(int project);
     int currentPresetIndex = 0;
-    std::unique_ptr<juce::FileChooser> presetFileChooser;
+    juce::String currentPresetDescription;
     std::unique_ptr<polyui::BrowserPopup> presetBrowser;
+    std::unique_ptr<polyui::PresetNameDialog> presetDialog;
+    std::unique_ptr<polyui::HoverExplanationTipController> hoverExplanationTips;
 
     struct SlotControl
     {
         std::unique_ptr<juce::Component> comp;
         bool isChoice = false;
+        int paramIndex = -1;
     };
 
     struct VoiceSection
@@ -215,6 +248,7 @@ private:
                                               const juce::String& caption);
     void rebuildVoiceControls();
     void layoutSectionControls(VoiceSection& s);
+    void updatePasteButtonState();
 
     juce::AudioProcessorValueTreeState& apvts;
     SchlagController* controller = nullptr;
@@ -239,9 +273,9 @@ private:
     polyui::MacroSixPushButton nextPresetButton { ">" };
     polyui::MacroSixPushButton saveButton { "Save" };
     polyui::MacroSixPushButton saveAsButton { "Save As" };
-    polyui::MacroSixPushButton copyButton { "Copy" };
-    polyui::MacroSixPushButton pasteButton { "Paste" };
-    CopyHintComponent copyHint;
+    polyui::MacroSixPushButton copyButton { "Copy Voice" };
+    polyui::MacroSixPushButton pasteButton { "Paste Voice" };
+
     ClickableSectionFrame* oscFrame = nullptr;
     bool hiHatOpen = false;
     std::unique_ptr<polyui::MacroSixKnob> masterTuneKnob;
@@ -250,6 +284,7 @@ private:
     std::unique_ptr<polyui::MacroSixKnob> masterVolumeKnob;
     std::array<juce::String, 4> headerKnobDragText;
     HeaderMeter headerMeter;
+    float headerMeterLevel = 0.0f;
 
     std::vector<VoiceSection> sections;
 

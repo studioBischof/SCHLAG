@@ -20,6 +20,9 @@
 //-------------------------------------------------
 float DecayEg_calcSlopeValue(float val, float slope)
 {
+	// firmware review fix (OpenElixir/AnalogModels): slope -1 (EG slope 0) gives 0 for every val,
+	// but with the envelope held at 1 (pitch decay 127) it computed 0/0 = NaN: return 0 without dividing
+	if(slope <= -1.f) return 0.f;
 	return (1+slope)*val/(1+slope*fabsf(val));
 }
 //-------------------------------------------------
@@ -73,7 +76,9 @@ void DecayEg_setDecay(DecayEg* eg, uint8_t data2)
 //--------------------------------------------------
 IN_ITCM_RAM void DecayEg_setSlope(DecayEg* eg, uint8_t data2)
 {
-	const float amount 	= ((data2/127.f)-0.5f)*2;
+	// firmware review fix (OpenElixir/AnalogModels): 127 gave amount 1 -> slope 2/0 = inf -> the EG output NaN and stopped the
+	// oscillator; there use the amp EG's maximum (SlopeEg2: factor 1.999)
+	const float amount 	= data2 < 127 ? ((data2/127.f)-0.5f)*2 : 0.5f*1.999f;
 	eg->slope 			= 2*amount/(1-amount);
 }
 //--------------------------------------------------

@@ -383,7 +383,7 @@ void testStepData()
         r[stepAt (0, 5) + 3] = 128;
         r[stepAt (0, 5) + 5] = 129;
         s = getStep (r, 0, 5);
-        CHECK (s.dest[0] == 127);
+        CHECK (s.dest[0] == 128); // raw 128 = first CC2 target (param 128)
         CHECK (s.dest[1] == 129);
         r[stepAt (0, 5) + 3] = 0xff;
         CHECK (getStep (r, 0, 5).dest[0] == -1);
@@ -402,7 +402,7 @@ void testStepData()
         setStep (r, 0, 7, w);
         CHECK (r[stepAt (0, 7) + 3] == 0xff);
         CHECK (r[stepAt (0, 7) + 5] == 128);
-        CHECK (getStep (r, 0, 7).dest == (std::array<int, 2>{ -1, 127 }));
+        CHECK (getStep (r, 0, 7).dest == (std::array<int, 2>{ -1, 128 }));
 
         const StepData w2{ 127, 60, 100, 0, 0, { 1, 129 }, { 0, 0 } };
         setStep (r, 0, 8, w2);
@@ -923,6 +923,76 @@ void testPatternModel()
             othersUntouched = othersUntouched && m.pattern (nr) == empty;
     CHECK (othersUntouched);
 }
+
+void testUndoRedo()
+{
+    PatternModel m;
+    CHECK (!m.canUndo());
+    CHECK (!m.canRedo());
+    CHECK (!m.undo());
+    CHECK (!m.redo());
+
+    // One edit step per snapshot; undo restores, redo re-applies.
+    m.beginEdit (1);
+    toggleStep (m.pattern (1), 2, 5);
+    m.markDirty (1);
+    CHECK (m.canUndo() && !m.canRedo());
+    CHECK (m.takeDirty() == (1ull << 1));
+    CHECK (m.undo());
+    CHECK (!stepOn (m.pattern (1), 2, 5));
+    CHECK ((m.takeDirty() & (1ull << 1)) != 0);
+    CHECK (m.canRedo());
+    CHECK (m.redo());
+    CHECK (stepOn (m.pattern (1), 2, 5));
+    CHECK ((m.takeDirty() & (1ull << 1)) != 0);
+
+    // A new edit clears the redo stack; undo brings the redo entry back.
+    CHECK (stepOn (m.pattern (1), 2, 5));
+    m.beginEdit (1);
+    toggleStep (m.pattern (1), 2, 5);
+    CHECK (!m.canRedo());
+    CHECK (m.undo());
+    CHECK (stepOn (m.pattern (1), 2, 5));
+    CHECK (m.canRedo());
+    CHECK (m.redo());
+    CHECK (!stepOn (m.pattern (1), 2, 5));
+    CHECK (m.undo());
+    CHECK (stepOn (m.pattern (1), 2, 5));
+
+    // Whole-set snapshot (pattern set load): all 64 slots and the kit map.
+    m.setPatternKitPreset (3, 17);
+    m.beginEditAll();
+    for (int nr = 0; nr < kNumPatterns; ++nr)
+        toggleStep (m.pattern (nr), 0, 0);
+    m.setPatternKitPreset (3, 42);
+    m.markAllDirty();
+    m.takeDirty();
+    CHECK (m.undo());
+    CHECK (m.takeDirty() == ~(uint64_t) 0);
+    CHECK (m.patternKitPreset (3) == 17);
+    bool allCleared = true;
+    for (int nr = 0; nr < kNumPatterns; ++nr)
+        allCleared = allCleared && !stepOn (m.pattern (nr), 0, 0);
+    CHECK (allCleared);
+    CHECK (m.redo());
+    CHECK (m.takeDirty() == ~(uint64_t) 0);
+    CHECK (m.patternKitPreset (3) == 42);
+    bool allSet = true;
+    for (int nr = 0; nr < kNumPatterns; ++nr)
+        allSet = allSet && stepOn (m.pattern (nr), 0, 0);
+    CHECK (allSet);
+
+    m.clearHistory();
+    CHECK (!m.canUndo() && !m.canRedo());
+
+    // Out-of-range pattern numbers are ignored.
+    m.beginEdit (-1);
+    m.beginEdit (64);
+    CHECK (!m.canUndo());
+    m.setPatternKitPreset (-1, 5);
+    m.setPatternKitPreset (64, 5);
+    CHECK (m.patternKitPreset (3) == 42);
+}
 } // namespace
 
 int main()
@@ -941,6 +1011,7 @@ int main()
     testKit();
     testNoteLockAndTranspose();
     testPatternModel();
+    testUndoRedo();
 
     std::printf ("PatternModelTest: %d passed, %d failed\n", gPassed, gFailed);
     return gFailed == 0 ? 0 : 1;

@@ -11,8 +11,13 @@ system (`../KLANG/shared`) and the design decisions in
 MVP (Phase 1) implemented and verified:
 
 - **Engine:** LXR-02 firmware C sources copied from `../LXR-02/engine` into
-  `engine/` and built as static lib `lxr_engine` (zig cc -> COFF objects,
-  MSVC link; see `docs/ARCHITECTURE.md` §8).
+  `engine/`, built as the shared library `lxr_engine_dll` (zig cc -> COFF
+  objects, MSVC link; see `docs/ARCHITECTURE.md` §8) and embedded into
+  `SCHLAG`/`SCHLAGRender` as a byte array (`tools/embed_binary.py` ->
+  `LxrEngineDllData.cpp`). `LxrEngine` loads a private copy per instance from
+  `%TEMP%/SCHLAG/engines/` and removes it in its destructor, so multiple
+  plugin/engine instances in one process are isolated (test
+  `SCHLAGRender --multiinstance`).
 - **Plugin `SCHLAG`:** `SchlagAudioProcessor` (APVTS with ~285 parameters,
   engine/parameter/FX sync, MIDI channel 1 notes 36–42 and channels 2–8,
   internal + host transport, state XML v1 with embedded patterns),
@@ -28,15 +33,36 @@ MVP (Phase 1) implemented and verified:
 - **Formats:** VST3, Standalone (`build/`) and CLAP (`build-clap/` with
   `-DSCHLAG_CLAP=ON`).
 - **Headless harness `SCHLAGRender`:** engine smoke, MIDI smoke + WAV,
-  sequencer smoke, state round-trip, editor snapshots.
-- **Unit tests `SCHLAGTests`:** PatternModel port (5247 checks).
+  sequencer smoke, state round-trip, editor snapshots, plus feature test modes
+  `--engine --smoke --seq --seqedit --state --idle --meter --hihat --presets
+  --presetbrowser --fx --resize --morph --morphdisplay --voiceclip --midiinput
+  --multiinstance --logo --snapshot`.
+- **Unit tests `SCHLAGTests`:** PatternModel port (5280 checks incl.
+  `testUndoRedo`).
 
-Still mock / planned (Phase 2): preset browser with factory presets
-(loading LXR-02 kits), Save/Save As, Morph interpolation + Morph-Save, Copy/
-Paste voice, Pattern undo/redo and the remaining step lanes (PROB/NOTE/
-RATCHET/SHIFT/LOCKS editing), interactive FX sends matrix, parameter-lock
-target list, output routing (multi out), Song/PERF/Maestro, settings
-persistence.
+Since then: idle-noise fix (half-float ABI shim), metering hook + voice-mixer
+level meters (faders = kit voice volume p88..p93), voice-tab signal flashes,
+Hi-Hat CLOSED/OPEN toggle (title + rule line), preset library (Init Kit, 11
+ELABS kits, 155 imported ELABS RLX kits as user presets, **9 pattern sets**:
+7 imported + ELABS + ENTROPIA, KLANG BrowserPopup menu), Save/Save As via the
+KLANG `PresetNameDialog` with **description and folder selection** (user
+presets grouped under `My Presets`, description shown in browser side-card and
+as preset-dropdown tooltip; `description` stored as XML attribute), Settings
+rescan, theme persistence, KLANG theme update (Dark, Mid-Dark default, Cream),
+FX sends matrix + dead FX knobs removed, Morph page (I feel lucky / selected
+voices / Save Morph to Kit A), Copy/Paste voice, sequencer detail lanes/locks/
+undo/kit-follow/note-lock (9 sets, `PRESET PATTERN` selector, live pattern
+switching), multi-out (6 optional mono buses + stereo main), editor scaling,
+MIDI INPUT settings, multi-instance isolation (embedded `lxr_engine.dll`, one
+private copy per instance) and the landing page (`docs/index.html`). See
+[`docs/ROADMAP.md`](docs/ROADMAP.md) and [`docs/HANDOFF.md`](docs/HANDOFF.md).
+
+**Still open (optional / later): see
+[`docs/ROADMAP.md`](docs/ROADMAP.md)** - C.7 song/PERF/copy-clear/Maestro/large
+browser (deferred), MixerCurveOverlay, meter position, factory preset curation /
+preset management / live import, release packaging (`pluginval`, manual,
+LICENSE/NOTICE in artefact), firmware ideas F2-F7. Dedicated tests for
+multi-out/dice/save/persistence/pan-dimming are accepted as-is by the user.
 
 ## Requirements
 
@@ -85,8 +111,10 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 & $r --idle processor         # idle noise regression (engine-classic, engine-entropia, processor-fxoff too)
 & $r --meter                  # voice-mixer level meters: idle = 0, each MIDI note lights its voice
 & $r --hihat                  # HI-HAT CLOSED/OPEN title toggle (title click / rule click)
-& $r --presets                # preset manager: kits, user preset save/load, pattern sets
+& $r --presets                # preset manager: kits, user preset save/load + description/folder round-trip, 9 pattern sets
 & $r --presetbrowser          # preset dropdown opens the KLANG BrowserPopup
+& $r --seqedit                # sequencer edits/locks/undo/kit-follow/preset patterns + PresetNameDialog save flow
+& $r --multiinstance          # two LxrEngine + two processors isolated in one process
 & $r --snapshot out\mockup    # editor snapshots (Dark + Mid-Dark + Cream)
 & $r --logo out\logo.png 4    # vector logo on the 261x129 template canvas (4x preview)
 
@@ -112,18 +140,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 
   `NOTICE.md`), patches applied as in `../LXR-02`
 - `tests/PatternModelTest.cpp` — unit tests for the sequencer model
 - `presets/` — embedded kit/pattern data: `lxr_kits.bin` (11 ELABS kits),
-  `library/` (imported ELABS RLX user library: 155 kits + 7 pattern sets,
-  `patterns.bin` embedded via `SchlagPatterns`), generated `src/PresetData.h`
-  and `src/PatternLibraryData.h`
+  `library/` (imported ELABS RLX user library: 155 kits + 7 pattern sets;
+  9 sets total with ELABS + ENTROPIA; `patterns.bin` + `elabs_patterns.bin`
+  embedded via `SchlagPatterns`), generated
+  `src/PresetData.h` and `src/PatternLibraryData.h`
 - `tools/gen_mockup_data.py` (generates `src/SchlagData.h`),
   `tools/import_lxr_library.py` + `tools/gen_preset_data.py`,
+  `tools/embed_binary.py` (embeds `lxr_engine.dll` as `LxrEngineDllData.cpp`),
   `tools/compare_snapshots.ps1`
 - `preview/` — design reference snapshots; `preview/logo_vector/` holds the
   logo template, vectorised SVGs (`SCHLAG_logo_vector.svg`,
   `SCHLAG_burst_vector.svg`) and JUCE-rendered PNG previews
-- `docs/HANDOFF.md` — design/interaction decisions and backlog;
-  `docs/LOGO.md` — logo design, geometry and JUCE vector implementation;
-  `docs/ARCHITECTURE.md` — architecture spec, decisions and status
+- `docs/index.html` - landing page (GitHub Pages, Mid-Dark look, theme switch,
+  screenshots `docs/screenshot-{dark,middark,cream}.png`)
+- `docs/HANDOFF.md` - design/interaction decisions and backlog;
+  `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
+  `docs/ARCHITECTURE.md` - architecture spec, decisions and status;
+  `docs/ROADMAP.md` - current open points / next-session plan;
+  `docs/FIRMWARE-IDEAS.md` - notes on firmware-side ideas
 
 ## Licence note
 

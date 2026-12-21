@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "SchlagLayout.h"
 #include "SchlagController.h"
 #include "model/PatternModel.h"
+#include "model/PresetManager.h"
 
 // Sequencer pattern page (7 tracks x 64 steps + per-track detail lane).
 class PatternPage : public juce::Component, private juce::Timer
@@ -27,7 +29,33 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent&) override;
 
+    // Call after PresetManager::loadProjectPatterns replaced the 64 slots:
+    // reloads the cache and lets the kit-follow timer load slot 0's kit.
+    void patternSetLoaded();
+
+    // Shows one pattern slot in the editor and requests it on the engine.
+    // suppressKitFollow skips one kit-follow load for the switch (used when a
+    // kit preset already loaded its own sound and its pattern is shown).
+    void showPattern (int nr, bool suppressKitFollow = false);
+
+    // A kit preset can belong to several patterns across the project sets.
+    // The SEQ page shows a selector button when there is more than one; a
+    // click cycles through them (loading the matching project set if needed).
+    void setPresetPatternChoices (const std::vector<schlag::PresetManager::PatternLocation>& choices,
+                                 int selected = 0);
+    void clearPresetPatternChoices();
+
+    // Pattern undo/redo, also used by the header UNDO/REDO buttons.
+    bool undoEdit();
+    bool redoEdit();
+
+    // Called when kit-follow loaded a preset kit (so the header preset box
+    // can follow the sound loaded for a pattern).
+    std::function<void(int)> onPresetLoaded;
+
 private:
+    enum class DragMode { None, Step, Detail, Length };
+
     static constexpr int gridX = 112;
     static constexpr int gridW = 588;
     static constexpr int lanesY = 52;
@@ -41,11 +69,19 @@ private:
 
     int trackAt(int y) const;
     int stepAt(int x) const;
+    int visibleSteps() const;
+    int defaultTrackLength(int track) const;
     bool isOn(int track, int step) const;
     void applyStep(int track, int step);
+    void setDetailAt(int track, int step, int y);
     float detailValue(int track, int step) const;
     void updatePatternLabel();
     void updateLockChooser();
+    void ensureGestureUndo();
+    void loadPatternLocation (const schlag::PresetManager::PatternLocation& location,
+                              bool suppressKitFollow);
+    void updatePresetPatternButton();
+    void maybeFollowKit(int activePattern);
     void timerCallback() override;
 
     schlag::PatternModel* activeModel() const;
@@ -62,14 +98,20 @@ private:
     polyui::MacroSixPushButton nextButton { ">" };
     polyui::MacroSixPushButton duplicateButton { "DUPLICATE x2" };
     polyui::MacroSixPushButton halveButton { "HALVE /2" };
-    polyui::MacroSixPushButton undoButton { "UNDO" };
-    polyui::MacroSixPushButton redoButton { "REDO" };
     polyui::MacroSixPushButton playButton { "PLAY" };
     polyui::MacroSixPushButton recButton { "REC" };
     polyui::MacroSixPushButton resetButton { "RESET" };
+    polyui::MacroSixPushButton presetPatternButton { "PRESET PATTERN" };
     std::vector<std::unique_ptr<polyui::MacroSixPushButton>> detailTabs;
     std::unique_ptr<polyui::MacroSixChoice> lock1Choice;
     std::unique_ptr<polyui::MacroSixChoice> lock2Choice;
+
+    // KIT FOLLOW / NOTE LOCK (OFF / ON segment pairs at the bottom of the page).
+    std::array<std::unique_ptr<polyui::MacroSixPushButton>, 4> seqOptionButtons;
+    std::unique_ptr<juce::ParameterAttachment> kitFollowAttachment;
+    std::unique_ptr<juce::ParameterAttachment> noteLockAttachment;
+    std::vector<schlag::PresetManager::PatternLocation> presetPatternChoices;
+    int presetPatternChoice = 0;
 
     int patternIndex = 0;
     int selectedTrack = 0;
@@ -79,6 +121,19 @@ private:
     int paintValue = -1;
     bool playing = false;
     bool recording = false;
+
+    DragMode dragMode = DragMode::None;
+    bool gestureUndoPushed = false;
+    int lengthDragTrack = -1;
+    int lengthDragStartX = 0;
+    int lengthDragStartValue = 16;
+    int detailDragTrack = -1;
+    int detailDragLastStep = -1;
+
+    // -2 = no tick seen yet, -1 = force a kit load for the current pattern.
+    int lastFollowedActive = -2;
+    // Active pattern slot whose kit-follow load should be skipped once.
+    int suppressKitFollowActive = -1;
 
     schlag::PatternBytes cached {};
 

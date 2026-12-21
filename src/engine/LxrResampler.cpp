@@ -68,34 +68,45 @@ void LxrResampler::reset()
     frames.reserve (4096);
     // HALF frames of history in front of the first rendered frame
     for (int i = 0; i < kHalf; ++i)
-        frames.push_back ({ 0.0f, 0.0f, 0.0f, 0.0f });
+        frames.push_back ({});
     pos = (double) (kHalf - 1);
 }
 
-std::array<float, 4> LxrResampler::next (LxrEngine& engine)
+std::array<float, LxrResampler::kChannels> LxrResampler::next (LxrEngine& engine)
 {
     const size_t i = (size_t) pos;
     while (i + (size_t) kHalf >= frames.size())
     {
         const size_t oldSize = frames.size();
         frames.resize (oldSize + (size_t) LxrEngine::kBlockFrames);
-        // The engine renders four separate channel buffers; render into a scratch
-        // block and interleave.
+        // The engine renders four separate stereo channel buffers; render into a
+        // scratch block and interleave, plus the six decimated mono voices.
         std::array<float, LxrEngine::kBlockFrames> l {}, r {}, l2 {}, r2 {};
         engine.render (l.data(), r.data(), l2.data(), r2.data());
+        std::array<std::array<float, LxrEngine::kBlockFrames>, 6> direct {};
+        for (uint8_t v = 0; v < 6; ++v)
+            engine.getDirectBlock (v, direct[v].data());
         for (int f = 0; f < LxrEngine::kBlockFrames; ++f)
-            frames[oldSize + (size_t) f] = { l[(size_t) f], r[(size_t) f], l2[(size_t) f], r2[(size_t) f] };
+        {
+            auto& frame = frames[oldSize + (size_t) f];
+            frame[0] = l[(size_t) f];
+            frame[1] = r[(size_t) f];
+            frame[2] = l2[(size_t) f];
+            frame[3] = r2[(size_t) f];
+            for (int v = 0; v < 6; ++v)
+                frame[(size_t) (4 + v)] = direct[(size_t) v][(size_t) f];
+        }
     }
 
     const float frac = (float) (pos - (double) i);
     const size_t ph = std::min ((size_t) ((double) frac * (double) kPhases), (size_t) kPhases - 1);
     const float* w = &table[ph * (size_t) kTaps];
 
-    std::array<float, 4> out { 0.0f, 0.0f, 0.0f, 0.0f };
+    std::array<float, kChannels> out {};
     for (int j = 0; j < kTaps; ++j)
     {
         const auto& f = frames[i + (size_t) j + 1 - (size_t) kHalf];
-        for (int c = 0; c < 4; ++c)
+        for (int c = 0; c < kChannels; ++c)
             out[(size_t) c] += f[(size_t) c] * w[j];
     }
 

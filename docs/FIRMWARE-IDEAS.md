@@ -40,9 +40,13 @@ Plugin-Nutzen gefiltert.
   Delay-Pingpong-Bufferüberlauf, Wavetable-Interpolations-Off-by-one,
   Distortion-Tabellen-Überlauf, Reverb-Leck/DC, TiltEq-DC bei Mitte,
   Sequencer-Länge 0, clockSync-Division durch 0, MIDI-CC-Kitload-Überlauf.
-  Unser `engine/`-Stand hat **nicht** alle Fixes (`USE_REVERB` noch 0,
-  `midiParser_originalCcValues[0xff]` noch Original). Diff gegen Tack/OpenElixir
-  erstellen und übernehmen.
+  **Umgesetzt 21.12.2026 (F1):** u. a. TiltEq-DC-Clamp, `clockSync`-Division
+  durch 0, Decay-EG-NaN bei Slope 127, Snare-/Compressor-Sättigung,
+  Ringmod-Mono-Fix, MIDI-CC-Array `[0x100]` + Bounds-Guards, NRPN-Guard,
+  Euklid-Guards/Länge 16. Bereits vorher gepatcht: Delay-Pingpong,
+  Distortion-Tabelle, Wavetable-Guard, Reverb eigener Buffer.
+  Offen bleiben F2-Themen (`USE_REVERB` noch 0, Delay-Sync/Pingpong im Sync)
+  sowie weitere Review-Fixes (z. B. MIDI-Thru/Realtime, UI-Pfade).
 - **Reverb aus der Firmware aktivieren** (Tack): Code ist vorhanden, nur
   `USE_REVERB 0` kompiliert ihn heraus; im Plugin ist CPU unkritisch.
   Füllt eine Lücke auf der FX-Seite nahezu kostenlos.
@@ -140,7 +144,7 @@ Encoder/Pot-Logik, Fader-Log-Kurve, USB-Audio-Tricks der Hardware.
 
 | Paket | Inhalt | Aufwand |
 |---|---|---|
-| **F1 — Engine-Härtung** | Diff unser `engine/` gegen Tack/OpenElixir/AnalogModels; Bugfixes und Speed-Ups übernehmen; Tests (`SCHLAGRender --engine/--smoke/--seq/--idle`) als Gate | klein–mittel |
+| **F1 — Engine-Härtung** *(umgesetzt 21.12.2026)* | Diff unser `engine/` gegen Tack/OpenElixir/AnalogModels; Bugfixes und Speed-Ups übernehmen; Tests (`SCHLAGRender --engine/--smoke/--seq/--idle`, `SCHLAGTests`) als Gate | klein–mittel |
 | **F2 — FX-/Mix-Basis** | Reverb aktivieren (`USE_REVERB`), Delay-Sync/Ping-Pong, Limiter/32-Bit-Summe, Per-Voice-FX, Master-DJ-Filter/HP/LP/Kompressor | mittel |
 | **F3 — Pattern- & Locks-Modell** | 8 Locks/Step + Extralocks (PatV03-Erweiterung), Waveform-Lock pro Step, Song + REP, Loops, Rotation, Momentary Mute, Trig-Conditions/Ratchets (Elixir-Stil) | mittel–groß |
 | **F4 — Performance-FX & Workflow** | Beat Repeat, Bitcrusher, Humanize, Autofill; Shift+Knob (coarse/change-all), Morph-Target direkt, Voice-Preview, Notennamen | klein–mittel |

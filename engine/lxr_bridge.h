@@ -42,6 +42,13 @@ void lxr_render(float *out1_l, float *out1_r, float *out2_l, float *out2_r);
 // Used by the editor's voice-mixer signal LEDs.
 void lxr_get_voice_levels(uint8_t *out6);
 
+// SCHLAG Multi-Out (mixer.c): bit v (0..5) routes voice v to its own output channel instead of
+// the main stereo mix. The voice is still handed to the ENTROPIA sends; only its dry stereo
+// contribution is skipped. The decimated mono voice block is captured before mixer routing.
+void lxr_set_direct_mask(uint8_t mask);
+// Last rendered block of one decimated mono voice (0..5), LXR_BLOCK_FRAMES samples -1..1.
+void lxr_get_direct_block(uint8_t voice, float *out);
+
 // ---- ENTROPIA MOD FX (lxr_entropia.c): per-voice sends to delay, ring and reverb, then a master
 // filter, drive and compressor, all at once. Off = the LXR's own single FX bus (CLASSIC).
 enum {
@@ -106,6 +113,8 @@ void lxr_seq_tick(void);
 void lxr_seq_skip_steps(uint32_t steps, uint8_t tick_in_step);
 // switches at the end of the pattern while running, right away when stopped
 void lxr_seq_set_pattern(uint8_t nr);
+// switches right away, also while running (new pattern restarts at step 0)
+void lxr_seq_set_pattern_immediate(uint8_t nr);
 uint8_t lxr_seq_active_pattern(void);
 uint8_t lxr_seq_pending_pattern(void);
 uint8_t lxr_seq_step_index(uint8_t track);

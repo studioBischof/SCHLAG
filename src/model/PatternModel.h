@@ -81,6 +81,29 @@ public:
     PatternBytes& pattern (int nr) { return patterns[(size_t) nr]; }
     const PatternBytes& pattern (int nr) const { return patterns[(size_t) nr]; }
 
+    // ---- pattern undo/redo (message thread). One snapshot per gesture or
+    // pattern action; beginEditAll() also stores the 64 pattern set + kit map
+    // (used before a pattern set load replaces everything).
+    void beginEdit (int nr);
+    void beginEditAll();
+    void clearHistory();
+    bool canUndo() const;
+    bool canRedo() const;
+    bool undo();
+    bool redo();
+
+    // Kit-follow mapping for the 64 pattern slots (preset index in
+    // PresetManager, -1 = none). Filled when a pattern set is loaded.
+    void setPatternKitPreset (int nr, int presetIndex);
+    int patternKitPreset (int nr) const;
+    void setPatternKitPresets (const std::array<int, kNumPatterns>& presets);
+    std::array<int, kNumPatterns> getPatternKitPresets() const;
+
+    // Project id of the pattern set currently loaded (-1 = none / custom).
+    // Used to avoid reloading the same set while stepping through presets.
+    int loadedProject() const;
+    void setLoadedProject (int project);
+
     void markDirty (int nr);
     void markDirtyBits (uint64_t bits) { dirty.fetch_or (bits, std::memory_order_acq_rel); }
     uint64_t takeDirty(); // audio thread: returns the dirty bits and clears them
@@ -88,9 +111,12 @@ public:
     void markAllDirty();
 
     // Pattern switch requested by the panel; kNoSelect when nothing was requested.
+    // immediate = switch even while the sequencer is running (restart at step 0)
+    // instead of waiting for the current pattern to finish.
     static constexpr uint8_t kNoSelect = 0xff;
-    void requestPattern (int nr);
+    void requestPattern (int nr, bool immediate = false);
     uint8_t takeRequest();
+    uint8_t takeRequestWithMode (bool& immediate);
 
     // ---- state published by the audio thread
     uint8_t activePattern() const { return active.load (std::memory_order_acquire); }
@@ -106,8 +132,22 @@ public:
     std::atomic<bool> record { false };
 
 private:
+    struct HistoryEntry
+    {
+        std::vector<std::pair<int, PatternBytes>> slots;
+        bool all = false;
+        std::array<int, kNumPatterns> kits {};
+        int project = -1;
+    };
+
+    void pushUndoLocked (HistoryEntry&& entry);
+
     std::array<PatternBytes, kNumPatterns> patterns;
-    std::mutex patternsMutex;
+    std::array<int, kNumPatterns> kitPresets;
+    int loadedProjectIndex = -1;
+    std::vector<HistoryEntry> undoStack;
+    std::vector<HistoryEntry> redoStack;
+    mutable std::mutex patternsMutex;
     std::atomic<uint64_t> dirty { 0 };
     std::atomic<uint8_t> select { kNoSelect };
 

@@ -5,16 +5,53 @@ using namespace klangtheme;
 using namespace polyui;
 using namespace schlagui;
 
-// 3 buses x 6 voices send matrix, painted as a compact visual placeholder.
+String SendMatrixComponent::paramId(int bus, int voice)
+{
+    static const char* busIds[3] = { "sendDelay", "sendRing", "sendVerb" };
+    return String (busIds[bus]) + String (voice + 1);
+}
+
+SendMatrixComponent::SendMatrixComponent(AudioProcessorValueTreeState& apvtsIn)
+    : apvts(apvtsIn)
+{
+    for (int bus = 0; bus < 3; ++bus)
+    {
+        for (int voice = 0; voice < 6; ++voice)
+        {
+            const int idx = bus * 6 + voice;
+            const auto id = paramId(bus, voice);
+            rawValues[(size_t) idx] = apvts.getRawParameterValue(id);
+            parameters[(size_t) idx] = apvts.getParameter(id);
+            if (auto* p = parameters[(size_t) idx])
+            {
+                attachments.push_back(std::make_unique<ParameterAttachment>(
+                    *p,
+                    [this] (float)
+                    {
+                        repaint();
+                    },
+                    nullptr));
+                attachments.back()->sendInitialUpdate();
+            }
+        }
+    }
+    setMouseCursor(MouseCursor::PointingHandCursor);
+}
+
+int SendMatrixComponent::valueAt(int bus, int voice) const
+{
+    auto* raw = rawValues[(size_t) (bus * 6 + voice)];
+    if (raw == nullptr)
+        return 0;
+    return jlimit(0, 127, roundToInt(raw->load()));
+}
+
+// 3 buses x 6 voices send matrix, interactive: click / drag sets the per-voice
+// send level (0..127) of the delay / ring / reverb bus.
 void SendMatrixComponent::paint(Graphics& g)
 {
     static const char* voiceLabels[6] = { "D1", "D2", "D3", "SN", "CY", "HH" };
     static const char* busLabels[3] = { "DLY", "RNG", "REV" };
-    static const int values[3][6] = {
-        { 72, 24, 38, 18, 12, 30 },
-        {  8, 34,  6, 14, 24, 10 },
-        { 28, 46, 18, 38, 14, 22 },
-    };
 
     const int w = getWidth();
     const int labelW = 30;
@@ -46,7 +83,7 @@ void SendMatrixComponent::paint(Graphics& g)
             g.setColour(color::border::hairline);
             g.fillRoundedRectangle((float) x, (float) trackY - 1.0f,
                                    (float) trackW, 2.0f, 1.0f);
-            const float fillW = (float) trackW * (float) values[row][v] / 127.0f;
+            const float fillW = (float) trackW * (float) valueAt(row, v) / 127.0f;
             if (fillW > 0.5f)
             {
                 g.setColour(color::indicator::ink);
@@ -57,6 +94,75 @@ void SendMatrixComponent::paint(Graphics& g)
             }
         }
     }
+}
+
+bool SendMatrixComponent::cellAt(const MouseEvent& e, int& bus, int& voice) const
+{
+    const int w = getWidth();
+    const int labelW = 30;
+    const int cellW = (w - labelW) / 6;
+    const int rowH = 56;
+    const int x = roundToInt(e.position.x);
+    const int y = roundToInt(e.position.y);
+    if (x < labelW || y < 16 || cellW <= 0)
+        return false;
+    bus = (y - 16) / rowH;
+    voice = (x - labelW) / cellW;
+    return bus >= 0 && bus < 3 && voice >= 0 && voice < 6;
+}
+
+void SendMatrixComponent::applyDrag(const MouseEvent& e)
+{
+    if (activeBus < 0 || activeBus >= 3 || activeVoice < 0 || activeVoice >= 6)
+        return;
+    auto* param = parameters[(size_t) (activeBus * 6 + activeVoice)];
+    if (param == nullptr)
+        return;
+
+    const int w = getWidth();
+    const int labelW = 30;
+    const int cellW = (w - labelW) / 6;
+    const int trackX = labelW + activeVoice * cellW + 3;
+    const int trackW = cellW - 6;
+    if (trackW <= 0)
+        return;
+    const float rel = ((float) e.position.x - (float) trackX) / (float) trackW;
+    const int value = jlimit(0, 127, roundToInt(rel * 127.0f));
+    param->setValueNotifyingHost(param->convertTo0to1((float) value));
+    repaint();
+}
+
+void SendMatrixComponent::mouseDown(const MouseEvent& e)
+{
+    int bus = -1, voice = -1;
+    if (! cellAt(e, bus, voice))
+        return;
+    endGesture();
+    activeBus = bus;
+    activeVoice = voice;
+    if (auto* param = parameters[(size_t) (bus * 6 + voice)])
+        param->beginChangeGesture();
+    applyDrag(e);
+}
+
+void SendMatrixComponent::mouseDrag(const MouseEvent& e)
+{
+    applyDrag(e);
+}
+
+void SendMatrixComponent::mouseUp(const MouseEvent&)
+{
+    endGesture();
+}
+
+void SendMatrixComponent::endGesture()
+{
+    if (activeBus < 0 || activeBus >= 3 || activeVoice < 0 || activeVoice >= 6)
+        return;
+    if (auto* param = parameters[(size_t) (activeBus * 6 + activeVoice)])
+        param->endChangeGesture();
+    activeBus = -1;
+    activeVoice = -1;
 }
 
 FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
@@ -105,7 +211,7 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
     ownedMasterInserts = std::move(masterInserts);
 
     auto* sends = card(0);
-    auto* matrix = new SendMatrixComponent();
+    auto* matrix = new SendMatrixComponent(apvts);
     sends->addAndMakeVisible(matrix);
     matrix->setBounds(12, 32, 200, 178);
     ownedSendMatrix.reset(matrix);
@@ -118,13 +224,12 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
     addKnobRow(card(1), { { "fxDelayFeedback", "Feedback" },
                           { "fxDelayReturn", "Return" } }, 146);
 
-    // REVERB
-    addChoice(card(2), "fxVerbType", "Type", 12, 32, 200);
+    // REVERB (no Type choice: the engine has no reverb type parameter)
     addKnobRow(card(2), { { "fxVerbSize", "Size" },
                           { "fxVerbDecay", "Decay" },
-                          { "fxVerbTone", "Tone" } }, 80);
+                          { "fxVerbTone", "Tone" } }, 54);
     addKnobRow(card(2), { { "fxVerbVariation", "Variation" },
-                          { "fxVerbReturn", "Return" } }, 146);
+                          { "fxVerbReturn", "Return" } }, 122);
 
     // RING MOD
     addChoice(card(3), "fxRingWave", "Wave", 12, 32, 200);
@@ -141,7 +246,6 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
                           { "fxDriveColor", "Color" },
                           { "fxDriveTone", "Tone" } }, 80);
     addKnobRow(card(4), { { "fxDriveLevel", "Level" },
-                          { "fxDriveBias", "Bias" },
                           { "fxDriveMix", "Mix" } }, 146);
 
     // COMPRESSOR (inside MASTER INSERTS)
@@ -150,7 +254,6 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
                           { "fxCompRelease", "Release" },
                           { "fxCompThresh", "Threshold" } }, 80);
     addKnobRow(card(5), { { "fxCompGain", "Gain" },
-                          { "fxCompKnee", "Knee" },
                           { "fxCompMix", "Mix" } }, 146);
 
     setInterceptsMouseClicks(true, true);

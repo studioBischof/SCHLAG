@@ -3,6 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
+#include <atomic>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -15,7 +17,26 @@
 class SendMatrixComponent : public juce::Component
 {
 public:
+    explicit SendMatrixComponent(juce::AudioProcessorValueTreeState& apvtsIn);
+
     void paint(juce::Graphics& g) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+
+private:
+    static juce::String paramId(int bus, int voice);
+    bool cellAt(const juce::MouseEvent& e, int& bus, int& voice) const;
+    int valueAt(int bus, int voice) const;
+    void applyDrag(const juce::MouseEvent& e);
+    void endGesture();
+
+    juce::AudioProcessorValueTreeState& apvts;
+    std::array<std::atomic<float>*, 18> rawValues {};
+    std::array<juce::RangedAudioParameter*, 18> parameters {};
+    std::vector<std::unique_ptr<juce::ParameterAttachment>> attachments;
+    int activeBus = -1;
+    int activeVoice = -1;
 };
 
 class FxOverlay : public juce::Component

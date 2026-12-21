@@ -84,6 +84,23 @@ static void send_param(uint16_t idx, uint8_t value)
 // SCHLAG metering hook: highest block peak per mixer voice since the last lxr_get_voice_levels().
 uint8_t lxr_meter_peak[6];
 
+// SCHLAG Multi-Out state (read by mixer.c).
+uint8_t lxr_direct_mask = 0;
+float lxr_direct_block[6][LXR_BLOCK_FRAMES];
+
+void lxr_set_direct_mask(uint8_t mask)
+{
+	lxr_direct_mask = mask & 0x3f;
+}
+
+void lxr_get_direct_block(uint8_t voice, float *out)
+{
+	if (voice >= 6 || out == NULL)
+		return;
+	for (int i = 0; i < LXR_BLOCK_FRAMES; i++)
+		out[i] = lxr_direct_block[voice][i];
+}
+
 void lxr_get_voice_levels(uint8_t *out6)
 {
 	for (int i = 0; i < 6; i++) {
@@ -95,6 +112,8 @@ void lxr_get_voice_levels(uint8_t *out6)
 void lxr_init(void)
 {
 	memset(lxr_meter_peak, 0, sizeof lxr_meter_peak);
+	memset(lxr_direct_block, 0, sizeof lxr_direct_block);
+	lxr_direct_mask = 0;
 	mixer_init();
 	parameterArray_init();
 	// On the STM32 address 0 is readable (ITCM), and the modulation code reads through the NULL
@@ -315,6 +334,16 @@ void lxr_seq_skip_steps(uint32_t steps, uint8_t tick_in_step)
 }
 
 void lxr_seq_set_pattern(uint8_t nr) { seq_setNextPattern(nr); }
+// Switch immediately, also while running (restart the new pattern at step 0).
+extern void seq_setPendingPatternActive(void);
+void lxr_seq_set_pattern_immediate(uint8_t nr)
+{
+	if (nr >= MAX_PATTERN)
+		return;
+	seq_setNextPattern(nr);
+	if (seq_isRunning())
+		seq_setPendingPatternActive();
+}
 uint8_t lxr_seq_active_pattern(void) { return seq_activePattern; }
 uint8_t lxr_seq_pending_pattern(void) { return seq_pendingPattern; }
 uint8_t lxr_seq_step_index(uint8_t track) { return track < NUM_TRACKS ? seq_getStepIndex(track) : 0; }

@@ -1,34 +1,217 @@
 #include "MorphPage.h"
 
+#include "SchlagController.h"
+#include "SchlagParameters.h"
+#include "model/Morph.h"
+#include "model/PresetManager.h"
+#include "model/RandomKit.h"
+
 using namespace juce;
 using namespace klangtheme;
 using namespace polyui;
 using namespace schlagui;
 
-MorphPage::MorphPage(AudioProcessorValueTreeState& state) : apvts(state)
+namespace
 {
-    onToggle = std::make_unique<MacroSixToggle>(apvts, "morphOn", "");
+// Starts a fresh undo transaction for one user action, after flushing any
+// pending parameter edits into the previous transaction.
+inline void beginUndoTransaction (juce::AudioProcessorValueTreeState& apvts,
+                                  const juce::String& name)
+{
+    apvts.copyState();
+    if (apvts.undoManager != nullptr)
+        apvts.undoManager->beginNewTransaction (name);
+}
+
+// Morph ON/OFF toggle: the shared MacroSixToggle attachment has no undo
+// manager, so wrap its click into its own transaction (and flush at once).
+class MorphOnToggle : public MacroSixToggle
+{
+public:
+    explicit MorphOnToggle (juce::AudioProcessorValueTreeState& state)
+        : MacroSixToggle (state, "morphOn", ""), apvts (state)
+    {
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        beginUndoTransaction (apvts, "Morph On");
+        MacroSixToggle::mouseDown (e);
+        apvts.copyState();
+    }
+
+private:
+    juce::AudioProcessorValueTreeState& apvts;
+};
+
+// Vector dice button for "I feel lucky": KLANG rounded button look with a
+// drawn die (rounded square outline, four white corner pips, red centre pip).
+class LuckyDiceButton : public juce::Button
+{
+public:
+    LuckyDiceButton() : juce::Button ("I feel lucky")
+    {
+        setTooltip ("I feel lucky - random voices");
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    }
+
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
+    {
+        g.setOpacity (isEnabled() ? 1.0f : 0.35f);
+        const auto r = getLocalBounds().toFloat().reduced (0.5f);
+        const auto fill = down
+                              ? klangtheme::buttonPressedFill()
+                              : (highlighted ? klangtheme::buttonActiveFill()
+                                             : klangtheme::buttonFill());
+        g.setColour (fill);
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (klangtheme::color::border::hairline);
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f,
+                                klangtheme::geometry::strokeHairline);
+
+        const float dieSize = jmin (r.getWidth(), r.getHeight()) * 0.58f;
+        const auto die = Rectangle<float> (dieSize, dieSize).withCentre (r.getCentre());
+        g.setColour (klangtheme::color::text::primaryWhite);
+        g.drawRoundedRectangle (die, 3.0f, 1.55f);
+
+        const float pipR = jmax (1.3f, dieSize * 0.095f);
+        const float inset = dieSize * 0.27f;
+        const float left = die.getX() + inset;
+        const float right = die.getRight() - inset;
+        const float top = die.getY() + inset;
+        const float bottom = die.getBottom() - inset;
+        const Point<float> corners[4] = {
+            { left, top }, { right, top }, { left, bottom }, { right, bottom }
+        };
+        g.setColour (klangtheme::color::text::primaryWhite);
+        for (const auto& c : corners)
+            g.fillEllipse (c.x - pipR, c.y - pipR, pipR * 2.0f, pipR * 2.0f);
+
+        g.setColour (klangtheme::color::accent::red);
+        g.fillEllipse (die.getCentreX() - pipR, die.getCentreY() - pipR,
+                       pipR * 2.0f, pipR * 2.0f);
+    }
+};
+
+// UI-only status entry for the KIT A preset selector ("RANDOM" after a dice
+// roll, "Saved Morph Kit" after Save Morph to Kit A). Sits over the combo box
+// without intercepting mouse clicks, so the real selector still opens
+// underneath.
+class KitAStatusOverlay : public juce::Component
+{
+public:
+    KitAStatusOverlay()
+    {
+        setInterceptsMouseClicks (false, false);
+        setVisible (false);
+    }
+
+    void setStatusText (const juce::String& newText)
+    {
+        statusText = newText;
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto bounds = getLocalBounds().toFloat();
+        g.setColour (klangtheme::dropdownFill());
+        g.fillRoundedRectangle (bounds, klangtheme::geometry::radiusControl);
+        g.setColour (klangtheme::color::border::hairline);
+        g.drawRoundedRectangle (bounds.reduced (0.5f),
+                                klangtheme::geometry::radiusControl,
+                                klangtheme::geometry::strokeHairline);
+
+        const float cx = (float) getWidth() - 14.0f;
+        const float cy = bounds.getCentreY();
+        Path arrow;
+        arrow.startNewSubPath (cx - 4.0f, cy - 2.0f);
+        arrow.lineTo (cx, cy + 2.0f);
+        arrow.lineTo (cx + 4.0f, cy - 2.0f);
+        g.setColour (polytheme::accent);
+        g.strokePath (arrow, PathStrokeType (klangtheme::knob::pointerThickness,
+                                             PathStrokeType::curved,
+                                             PathStrokeType::rounded));
+
+        g.setColour (klangtheme::color::text::primaryWhite);
+        g.setFont (Font (klangfont::options (
+            klangtheme::typography::base
+            * klangtheme::typography::valueControlScale)));
+        g.drawFittedText (statusText, 8, 1, getWidth() - 28, getHeight() - 2,
+                          Justification::centredLeft, 1, 0.8f);
+    }
+
+private:
+    juce::String statusText { "RANDOM" };
+};
+} // namespace
+
+MorphPage::MorphPage(AudioProcessorValueTreeState& state,
+                     SchlagController* controllerIn,
+                     std::function<void()> onPresetsChangedIn,
+                     std::function<void()> onRandomPresetIn)
+    : apvts(state),
+      controller(controllerIn),
+      onPresetsChanged(std::move(onPresetsChangedIn)),
+      onRandomPreset(std::move(onRandomPresetIn))
+{
+    onToggle = std::make_unique<MorphOnToggle>(apvts);
     onToggle->setLabelVisible(false);
     addAndMakeVisible(*onToggle);
     const float titleW = GlyphArrangement::getStringWidth(
         klangSectionTitleFont(), "MORPH");
     onToggle->setBounds(roundToInt(titleW) + 14, 2, 90, 28);
 
-    const auto presets = factoryPresetNames();
+    const auto presets = schlag::morphPresetNames();
     addKitCard(0, "KIT A", "morphKitA", presets);
     addKitCard(1, "KIT B", "morphKitB", presets);
     addMorphCard();
 
-    saveMorphButton.setButtonText("SAVE MORPH AS NEW PRESET");
+    // Selecting / loading another Kit A clears the status display.
+    if (auto* param = apvts.getParameter("morphKitA"))
+    {
+        morphKitAAttachment = std::make_unique<ParameterAttachment>(
+            *param,
+            [this](float) { clearKitAOverlay(); },
+            nullptr);
+        morphKitAAttachment->sendInitialUpdate();
+    }
+
+    // "I feel lucky" belongs to the Morph section: while Morph is switched
+    // off the dice is disabled too.
+    if (auto* param = apvts.getParameter("morphOn"))
+    {
+        morphOnAttachment = std::make_unique<ParameterAttachment>(
+            *param,
+            [this](float v)
+            {
+                if (diceButton != nullptr)
+                {
+                    const bool enabled = v > 0.5f;
+                    if (diceButton->isEnabled() != enabled)
+                    {
+                        diceButton->setEnabled (enabled);
+                        diceButton->repaint();
+                    }
+                }
+            },
+            nullptr);
+        morphOnAttachment->sendInitialUpdate();
+    }
+
+    saveMorphButton.setButtonText("Save Morph to Kit A");
     saveMorphButton.setDrawsBox(true);
     saveMorphButton.setCalmText(false);
     saveMorphButton.setV05MaxFontHeight(9.5f);
     saveMorphButton.onClick = [this]
     {
-        // Saving bakes the morphed sound into a new preset; the new preset
-        // has Morph off again.
-        if (auto* p = apvts.getParameter("morph"))
-            p->setValueNotifyingHost(p->convertTo0to1(0.0f));
+        // Bake the morphed sound into the base parameters (Kit A), reset the
+        // morph amount and switch Morph off; the current preset name stays.
+        // One complete user action = one undo step.
+        beginUndoTransaction (apvts, "Save Morph to Kit A");
+        schlag::bakeMorphIntoKitA (apvts);
+        apvts.copyState();
+        showKitAOverlay ("Saved Morph Kit");
         saveMorphButton.flashFor(150);
     };
 }
@@ -71,7 +254,10 @@ void MorphPage::stepPreset(const String& paramId, int delta)
         if (count <= 0)
             return;
         const int next = (p->getIndex() + delta + count) % count;
+        beginUndoTransaction (apvts,
+                              paramId == "morphKitA" ? "Select Kit A" : "Select Kit B");
         p->setValueNotifyingHost(p->convertTo0to1((float) next));
+        apvts.copyState();
     }
 }
 
@@ -89,26 +275,20 @@ void MorphPage::addKitCard(int index, const String& title,
     controls.push_back(std::move(knob));
 
     auto choice = std::make_unique<MacroSixChoice>(apvts, paramId, "Preset");
-    auto* choiceRaw = choice.get();
     choice->setLabelVisible(false);
     card->addAndMakeVisible(*choice);
     choice->setBounds(12, 36, 144, 28);
-    choice->setOnShowPopup([this, paramId, target = &choiceRaw->comboBox()]
-    {
-        auto menu = makeFactoryPresetMenu();
-        menu.showMenuAsync(
-            PopupMenu::Options().withTargetComponent(target),
-            [this, paramId](int result)
-            {
-                if (result <= 0)
-                    return;
-                if (auto* p = dynamic_cast<AudioParameterChoice*>(
-                        apvts.getParameter(paramId)))
-                    p->setValueNotifyingHost(
-                        p->convertTo0to1((float) (result - 1)));
-            });
-    });
     controls.push_back(std::move(choice));
+
+    if (index == 0)
+    {
+        auto overlay = std::make_unique<KitAStatusOverlay>();
+        kitAOverlay = overlay.get();
+        card->addChildComponent(*kitAOverlay);
+        kitAOverlay->setBounds(12, 36, 144, 28);
+        kitAOverlay->setVisible(false);
+        controls.push_back(std::move(overlay));
+    }
 
     auto prev = std::make_unique<MacroSixPushButton>("<");
     setupSmallButton(*prev, "<");
@@ -136,12 +316,164 @@ void MorphPage::addKitCard(int index, const String& title,
 void MorphPage::addMorphCard()
 {
     auto* card = addCard("MORPH", 480);
+    // Knob and dice share the circular controller size and are spread
+    // symmetrically across the card width (their captions align).
     auto knob = std::make_unique<MacroSixKnob>(
         apvts, "morph", "Morph", MacroSixKnobStyle::Rotary);
+    knob->onUserValueChange = [this](double, double)
+    {
+        // Starting a new morph gesture after "Save Morph to Kit A" switched
+        // Morph off automatically turns the Morph section back on.
+        const auto* raw = apvts.getRawParameterValue ("morphOn");
+        if (raw != nullptr && raw->load() <= 0.5f)
+            if (auto* on = apvts.getParameter ("morphOn"))
+                on->setValueNotifyingHost (on->convertTo0to1 (1.0f));
+    };
     card->addAndMakeVisible(*knob);
-    knob->setBounds(72, 44, 80, 80);
+    knob->setBounds(20, 40, 72, 72);
     controls.push_back(std::move(knob));
 
+    // "I feel lucky": vector dice button next to the morph knob + caption.
+    auto dice = std::make_unique<LuckyDiceButton>();
+    auto* diceRaw = dice.get();
+    diceButton = diceRaw;
+    card->addAndMakeVisible(*diceRaw);
+    diceRaw->setBounds(139, 40, 58, 58);
+    diceRaw->onClick = [this, diceRaw]
+    {
+        // Morph section off -> the random effect is off too.
+        const auto* morphOn = apvts.getRawParameterValue ("morphOn");
+        if (morphOn != nullptr && morphOn->load() <= 0.5f)
+            return;
+
+        const uint32_t seed = (uint32_t) juce::Random::getSystemRandom().nextInt()
+                              ^ (uint32_t) juce::Time::getMillisecondCounter();
+        if (controller != nullptr)
+            controller->randomizeKit (seed);
+        else
+        {
+            beginUndoTransaction (apvts, "I feel lucky");
+            schlag::randomizeVoices (apvts, seed);
+            apvts.copyState();
+        }
+        if (onRandomPreset != nullptr)
+            onRandomPreset();
+        showKitAOverlay ("RANDOM");
+        diceRaw->repaint();
+    };
+    controls.push_back (std::move (dice));
+
+    auto luckyLabel = std::make_unique<Label>();
+    luckyLabel->setText ("I FEEL LUCKY", dontSendNotification);
+    styleCaptionLabel (*luckyLabel);
+    luckyLabel->setJustificationType (Justification::centred);
+    luckyLabel->setInterceptsMouseClicks (false, false);
+    card->addAndMakeVisible (*luckyLabel);
+    luckyLabel->setBounds (124, 98, 88, 14);
+    controls.push_back (std::move (luckyLabel));
+
+    // Heading above the per-voice switches (used by Morph and the dice).
+    auto heading = std::make_unique<Label>();
+    heading->setText("Only for selected Voices", dontSendNotification);
+    heading->setFont(Font(klangfont::options(8.5f)));
+    heading->setColour(Label::textColourId, color::text::mutedGray);
+    heading->setJustificationType(Justification::centredLeft);
+    heading->setInterceptsMouseClicks(false, false);
+    card->addAndMakeVisible(*heading);
+    heading->setBounds(12, 116, 200, 12);
+    controls.push_back(std::move(heading));
+
+    // One segment toggle per voice (0..5); several can be active at once.
+    static const char* voiceLabels[6] = { "DR1", "DR2", "DR3", "SNR", "CYM", "HAT" };
+    for (int i = 0; i < 6; ++i)
+    {
+        auto button = std::make_unique<MacroSixPushButton>(voiceLabels[i]);
+        button->setButtonText(voiceLabels[i]);
+        button->setDrawsBox(true);
+        button->setCalmText(false);
+        button->setV05MaxFontHeight(8.5f);
+        button->setClickingTogglesState(false);
+        button->setV05SegmentGroup(i, 6, false);
+        auto* raw = button.get();
+        card->addAndMakeVisible(*raw);
+        raw->setBounds(14 + i * 33, 130, 31, 20);
+
+        const String paramId = "morphVoice" + String(i + 1);
+        if (auto* param = apvts.getParameter(paramId))
+        {
+            voiceAttachments[(size_t) i] = std::make_unique<ParameterAttachment>(
+                *param,
+                [raw] (float v)
+                {
+                    raw->setToggleState(v > 0.5f, dontSendNotification);
+                    raw->repaint();
+                },
+                nullptr);
+            voiceAttachments[(size_t) i]->sendInitialUpdate();
+
+            raw->onClick = [this, param, raw, i]
+            {
+                beginUndoTransaction (apvts, "Morph Voices");
+                auto* choice = dynamic_cast<AudioParameterChoice*>(param);
+                const bool wasOn = choice != nullptr && choice->getIndex() != 0;
+                const auto mods = ModifierKeys::getCurrentModifiers();
+                const bool additive = mods.isCtrlDown() || mods.isShiftDown()
+                                      || mods.isCommandDown();
+
+                if (additive)
+                {
+                    // Ctrl/Shift-click adds or removes one voice.
+                    param->setValueNotifyingHost(param->convertTo0to1(wasOn ? 0.0f : 1.0f));
+                }
+                else
+                {
+                    // Solo click: select only this voice. Clicking the already
+                    // soloed voice again selects all voices.
+                    int activeCount = 0;
+                    for (int v = 0; v < 6; ++v)
+                        if (auto* p = dynamic_cast<AudioParameterChoice*>(
+                                apvts.getParameter("morphVoice" + String(v + 1))))
+                            if (p->getIndex() != 0)
+                                ++activeCount;
+
+                    const bool restoreAll = wasOn && activeCount == 1;
+                    for (int v = 0; v < 6; ++v)
+                    {
+                        if (auto* p = dynamic_cast<AudioParameterChoice*>(
+                                apvts.getParameter("morphVoice" + String(v + 1))))
+                        {
+                            const int target = restoreAll ? 1 : (v == i ? 1 : 0);
+                            if (p->getIndex() != target)
+                                p->setValueNotifyingHost(p->convertTo0to1((float) target));
+                        }
+                    }
+                }
+                apvts.copyState();
+                raw->repaint();
+            };
+        }
+        controls.push_back(std::move(button));
+    }
+
     card->addAndMakeVisible(saveMorphButton);
-    saveMorphButton.setBounds(12, 148, 200, 28);
+    saveMorphButton.setBounds(12, 154, 200, 28);
+}
+
+void MorphPage::showKitAOverlay (const juce::String& text)
+{
+    if (auto* overlay = dynamic_cast<KitAStatusOverlay*> (kitAOverlay))
+    {
+        overlay->setStatusText (text);
+        overlay->setVisible (true);
+        overlay->repaint();
+    }
+}
+
+void MorphPage::clearKitAOverlay()
+{
+    if (kitAOverlay != nullptr && kitAOverlay->isVisible())
+    {
+        kitAOverlay->setVisible (false);
+        kitAOverlay->repaint();
+    }
 }

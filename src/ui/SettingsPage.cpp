@@ -1,5 +1,7 @@
 #include "SettingsPage.h"
 
+#include "model/GuiState.h"
+
 using namespace juce;
 using namespace klangtheme;
 using namespace polyui;
@@ -13,7 +15,9 @@ CreditsText::CreditsText()
         "",
         "THANKS TO THE OPEN SOURCE FROM",
         "Erica Synths - LXR-02 firmware (GPL-3.0)",
-        "ELABS RLX / EntropiaLabs - original LXR-02 port"
+        "ELABS RLX / EntropiaLabs - original LXR-02 port",
+        "CLATTER - random kit archetype recipes for \"I feel lucky\" (GPL-3.0)",
+        "https://github.com/clickysteve/clatter"
     };
 }
 
@@ -37,10 +41,12 @@ void CreditsText::paint(Graphics& g)
     }
 }
 
-SettingsPage::SettingsPage(std::function<void(int)> onThemeSelected,
+SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
+                           std::function<void(int)> onThemeSelected,
                            int initialTheme,
                            std::function<void()> onRescanFolder)
-    : onTheme(std::move(onThemeSelected)),
+    : apvts(state),
+      onTheme(std::move(onThemeSelected)),
       onRescan(std::move(onRescanFolder))
 {
     // General card: theme toggle and user folder actions.
@@ -57,9 +63,9 @@ SettingsPage::SettingsPage(std::function<void(int)> onThemeSelected,
     general->addAndMakeVisible(darkButton);
     general->addAndMakeVisible(midDarkButton);
     general->addAndMakeVisible(creamButton);
-    darkButton.setBounds(12, 64, 104, 28);
-    midDarkButton.setBounds(116, 64, 104, 28);
-    creamButton.setBounds(220, 64, 104, 28);
+    darkButton.setBounds(12, 64, 76, 28);
+    midDarkButton.setBounds(88, 64, 76, 28);
+    creamButton.setBounds(164, 64, 76, 28);
     darkButton.onClick = [this] { if (onTheme) onTheme(0); };
     midDarkButton.onClick = [this] { if (onTheme) onTheme(2); };
     creamButton.onClick = [this] { if (onTheme) onTheme(1); };
@@ -90,50 +96,160 @@ SettingsPage::SettingsPage(std::function<void(int)> onThemeSelected,
             onRescan();
     };
 
-    // Output routing card (placeholder for later per-voice routing).
+    // Output routing card: each voice goes to Stereo or its own output
+    // channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).
     auto* routing = addCard("OUTPUT ROUTING", 360, 48, 344, 186);
-    setupSectionLabel(routingLabel, "ROUTING MODE");
-    routing->addAndMakeVisible(routingLabel);
-    routingLabel.setBounds(12, 44, 240, 16);
-
-    setupSegment(stereoButton, "STEREO OUT", 0);
-    setupSegment(multiButton, "MULTI OUT", 1);
-    routing->addAndMakeVisible(stereoButton);
-    routing->addAndMakeVisible(multiButton);
-    stereoButton.setBounds(12, 64, 120, 28);
-    multiButton.setBounds(132, 64, 120, 28);
-    stereoButton.onClick = [this] { setRoutingMode(0); };
-    multiButton.onClick = [this] { setRoutingMode(1); };
-
-    auto setupNote = [&](Label& label, const String& text)
+    for (int voice = 0; voice < 6; ++voice)
     {
-        label.setText(text, dontSendNotification);
-        label.setFont(Font(klangfont::options(9.5f)));
-        label.setColour(Label::textColourId, color::text::mutedGray);
-        label.setJustificationType(Justification::centredLeft);
-        label.setInterceptsMouseClicks(false, false);
-        routing->addAndMakeVisible(label);
-        label.setBounds(12, 104, 320, 16);
-    };
-    setupNote(routingNote,
-              "Per-voice routing is planned in each voice's MIX section.");
+        const String id = "voiceOut" + String(voice + 1);
+        const String channelName = "Ch" + String(voice + 3);
+        const int y = 36 + voice * 23;
 
-    // Credits card.
-    auto* creditsCard = addCard("CREDITS", 0, 250, 704, 154);
+        auto label = std::make_unique<Label>();
+        label->setText("Voice " + String(voice + 1), dontSendNotification);
+        label->setFont(Font(klangfont::options(9.5f)));
+        label->setColour(Label::textColourId, color::text::primaryWhite);
+        label->setJustificationType(Justification::centredLeft);
+        label->setInterceptsMouseClicks(false, false);
+        routing->addAndMakeVisible(*label);
+        label->setBounds(12, y, 70, 22);
+        voiceRowLabels[(size_t) voice] = std::move(label);
+
+        auto stereo = std::make_unique<MacroSixPushButton>("Stereo");
+        auto alt = std::make_unique<MacroSixPushButton>(channelName);
+        setupSegment(*stereo, "Stereo", 0, 2, 9.0f);
+        setupSegment(*alt, channelName, 1, 2, 9.0f);
+        routing->addAndMakeVisible(*stereo);
+        routing->addAndMakeVisible(*alt);
+        stereo->setBounds(88, y, 70, 22);
+        alt->setBounds(158, y, 70, 22);
+
+        auto* stereoPtr = stereo.get();
+        auto* altPtr = alt.get();
+        if (auto* param = apvts.getParameter(id))
+        {
+            voiceOutAttachments[(size_t) voice] = std::make_unique<ParameterAttachment>(
+                *param,
+                [stereoPtr, altPtr](float v)
+                {
+                    const bool own = v > 0.5f;
+                    stereoPtr->setToggleState(! own, dontSendNotification);
+                    altPtr->setToggleState(own, dontSendNotification);
+                    stereoPtr->repaint();
+                    altPtr->repaint();
+                },
+                nullptr);
+            voiceOutAttachments[(size_t) voice]->sendInitialUpdate();
+            stereoPtr->onClick = [param, id]
+            {
+                param->setValueNotifyingHost(param->convertTo0to1(0.0f));
+                schlag::writeGuiStateProperty(id, 0);
+            };
+            altPtr->onClick = [param, id]
+            {
+                param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+                schlag::writeGuiStateProperty(id, 1);
+            };
+        }
+        voiceStereoButtons[(size_t) voice] = std::move(stereo);
+        voiceAltButtons[(size_t) voice] = std::move(alt);
+    }
+
+    // MIDI input card: channel 1 pad start note and pad key layout.
+    auto* midiCard = addCard("MIDI INPUT", 0, 250, 704, 138);
+
+    setupSectionLabel(midiStartLabel, "START NOTE");
+    midiCard->addAndMakeVisible(midiStartLabel);
+    midiStartLabel.setBounds(12, 42, 240, 16);
+
+    std::array<MacroSixPushButton*, 4> startButtons {
+        &startC1Button, &startC2Button, &startC3Button, &startC4Button
+    };
+    for (int i = 0; i < 4; ++i)
+    {
+        setupSegment(*startButtons[(size_t) i], startButtons[(size_t) i]->getButtonText(),
+                     i, 4);
+        midiCard->addAndMakeVisible(*startButtons[(size_t) i]);
+        startButtons[(size_t) i]->setBounds(12 + i * 46, 66, 46, 28);
+    }
+
+    setupSectionLabel(midiLayoutLabel, "PAD KEY LAYOUT");
+    midiCard->addAndMakeVisible(midiLayoutLabel);
+    midiLayoutLabel.setBounds(360, 42, 300, 16);
+
+    setupSegment(whiteBlackButton, "White + Black", 0, 2, 10.0f);
+    setupSegment(whiteOnlyButton, "White only", 1, 2, 10.0f);
+    midiCard->addAndMakeVisible(whiteBlackButton);
+    midiCard->addAndMakeVisible(whiteOnlyButton);
+    // One contiguous two-cell segment toggle (no gap between the halves).
+    whiteBlackButton.setBounds(360, 66, 112, 28);
+    whiteOnlyButton.setBounds(472, 66, 112, 28);
+
+    midiNote.setText("Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP   "
+                     "White only: C D E F G A B",
+                     dontSendNotification);
+    midiNote.setFont(Font(klangfont::options(9.5f)));
+    midiNote.setColour(Label::textColourId, color::text::mutedGray);
+    midiNote.setJustificationType(Justification::centredLeft);
+    midiNote.setInterceptsMouseClicks(false, false);
+    midiCard->addAndMakeVisible(midiNote);
+    midiNote.setBounds(12, 100, 680, 16);
+
+    if (auto* param = apvts.getParameter("midiStartNote"))
+    {
+        startNoteAttachment = std::make_unique<ParameterAttachment>(
+            *param,
+            [startButtons] (float v)
+            {
+                const int index = jlimit(0, 3, roundToInt(v));
+                for (int i = 0; i < 4; ++i)
+                {
+                    startButtons[(size_t) i]->setToggleState(i == index, dontSendNotification);
+                    startButtons[(size_t) i]->repaint();
+                }
+            },
+            nullptr);
+        startNoteAttachment->sendInitialUpdate();
+        for (int i = 0; i < 4; ++i)
+            startButtons[(size_t) i]->onClick = [param, i]
+            {
+                param->setValueNotifyingHost(param->convertTo0to1((float) i));
+                schlag::writeGuiStateProperty("midiStartNote", i);
+            };
+    }
+
+    if (auto* param = apvts.getParameter("midiPadKeyLayout"))
+    {
+        padLayoutAttachment = std::make_unique<ParameterAttachment>(
+            *param,
+            [this] (float v)
+            {
+                const bool whiteOnly = v > 0.5f;
+                whiteBlackButton.setToggleState(! whiteOnly, dontSendNotification);
+                whiteOnlyButton.setToggleState(whiteOnly, dontSendNotification);
+                whiteBlackButton.repaint();
+                whiteOnlyButton.repaint();
+            },
+            nullptr);
+        padLayoutAttachment->sendInitialUpdate();
+        whiteBlackButton.onClick = [param]
+        {
+            param->setValueNotifyingHost(param->convertTo0to1(0.0f));
+            schlag::writeGuiStateProperty("midiPadKeyLayout", 0);
+        };
+        whiteOnlyButton.onClick = [param]
+        {
+            param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+            schlag::writeGuiStateProperty("midiPadKeyLayout", 1);
+        };
+    }
+
+    // Credits card, below MIDI INPUT (fits inside the page's kBodyHeight).
+    auto* creditsCard = addCard("CREDITS", 0, 404, 704, 172);
     creditsCard->addAndMakeVisible(credits);
-    credits.setBounds(12, 38, 680, 104);
+    credits.setBounds(12, 36, 680, 132);
 
     setThemeIndex(initialTheme);
-    setRoutingMode(0);
-}
-
-void SettingsPage::setRoutingMode(int index)
-{
-    routingMode = index;
-    stereoButton.setToggleState(index == 0, dontSendNotification);
-    multiButton.setToggleState(index == 1, dontSendNotification);
-    stereoButton.repaint();
-    multiButton.repaint();
 }
 
 void SettingsPage::setThemeIndex(int index)
@@ -170,12 +286,12 @@ MacroSixSectionFrame* SettingsPage::addCard(const String& title, int x, int y,
 }
 
 void SettingsPage::setupSegment(MacroSixPushButton& b, const String& text,
-                                int index)
+                                int index, int count, float maxFont)
 {
     b.setButtonText(text);
-    b.setV05MaxFontHeight(11.0f);
+    b.setV05MaxFontHeight(maxFont);
     b.setClickingTogglesState(false);
-    b.setV05SegmentGroup(index, 3, false);
+    b.setV05SegmentGroup(index, count, false);
 }
 
 void SettingsPage::setupSmall(MacroSixPushButton& b, const String& text)

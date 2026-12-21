@@ -36,6 +36,8 @@ struct PresetInfo
     juce::String bank;      // original library bank of an imported user preset (nested submenu)
     juce::String name;
     juce::File file; // UserPreset only
+    juce::String folderKey; // UserPreset only: relative subfolder under the presets root ("" = root)
+    juce::String description; // optional description shown in the preset browser / tooltip
 };
 
 class PresetManager
@@ -56,9 +58,48 @@ public:
     // Loads a preset into the APVTS (kit params p<idx> or a stored user preset).
     bool loadPreset (int index, juce::AudioProcessorValueTreeState& apvts) const;
 
-    // Saves the current APVTS state as a user preset (same name overwrites).
-    // Returns the preset index after rescanding, or -1 on failure.
-    int saveUserPreset (const juce::String& name, juce::AudioProcessorValueTreeState& apvts);
+    // Saves the current APVTS state as a user preset. folderKey is a relative
+    // subfolder under the user presets folder ("" = root). Same name in the
+    // same folder overwrites; an optional description is stored in the XML.
+    // Returns the preset index after rescanning, or -1 on failure.
+    int saveUserPreset (const juce::String& name, juce::AudioProcessorValueTreeState& apvts,
+                        const juce::String& description = {},
+                        const juce::String& folderKey = {});
+    // Overwrites an existing user preset file (used by the Save dialog).
+    int saveUserPresetToFile (const juce::File& file, const juce::String& name,
+                              juce::AudioProcessorValueTreeState& apvts,
+                              const juce::String& description = {});
+
+    // "Save what you hear": bakes the active morph (morphOn + morph > 0, kit B
+    // from morphKitB) into the p<idx> parameters, resets morph to 0 and saves
+    // the result as a user preset. Returns the new preset index or -1.
+    int saveMorphPreset (const juce::String& name, juce::AudioProcessorValueTreeState& apvts);
+
+    // Preset index of an embedded / user kit with that name (trimmed, case
+    // insensitive); -1 when no preset matches. Used by pattern -> kit follow.
+    int findPresetIndexByName (const juce::String& name) const;
+
+    // Kit-follow: loads the kit mapped to a pattern slot (from the loaded
+    // pattern set) into the APVTS. Returns false when no kit is mapped.
+    bool loadPatternKit (int patternNr, const PatternModel& model,
+                         juce::AudioProcessorValueTreeState& apvts) const;
+
+    // Preset -> pattern: the project set and slot whose kit name matches a
+    // preset kit (built-in ELABS/ENTROPIA or an imported library project).
+    struct PatternLocation
+    {
+        int project = -1;
+        int slot = -1;
+        bool isValid() const { return project >= 0 && slot >= 0; }
+    };
+    PatternLocation getPatternLocationForPreset (int presetIndex) const;
+    // All non-empty patterns whose kit name matches the preset (a kit can be
+    // used by several patterns across the project sets).
+    std::vector<PatternLocation> getPatternLocationsForPreset (int presetIndex) const;
+
+    // Original track length (1..64) of a slot in a project pattern set;
+    // 0 when the project/slot/track is invalid.
+    int getProjectTrackLength (int project, int slot, int track) const;
 
     // ---- imported pattern sets (ELABS RLX projects, PatV03)
     static int getProjectCount();

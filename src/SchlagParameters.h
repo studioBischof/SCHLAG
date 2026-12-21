@@ -8,5 +8,10 @@
 
 namespace schlag
 {
+// Display names of the embedded preset kits for the morph dropdowns:
+// "Init Kit" + schlagpreset::kKitName[0..kKitCount-1] (same order as
+// PresetManager::getPresets() for the embedded kits).
+juce::StringArray morphPresetNames();
+
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 }

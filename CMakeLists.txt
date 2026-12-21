@@ -11,16 +11,29 @@ if (MSVC)
     add_compile_definitions(_USE_MATH_DEFINES)
 endif()
 
-set(KLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../KLANG")
+set(KLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../KLANG" CACHE PATH
+    "KLANG checkout providing the shared UI kit, JUCE and deploy helper")
 
 add_subdirectory("${KLANG_DIR}/vendor/JUCE" "${CMAKE_CURRENT_BINARY_DIR}/JUCE")
 
-# Pattern bytes of the imported ELABS RLX pattern sets (64 slots x 3663 bytes
-# per project, see src/PatternLibraryData.h), embedded as BinaryData.
+# Shared V05 design system / UI kit from KLANG (canonical source). All shared
+# headers, compile settings and JUCE UI dependencies come via klang_ui.
+add_subdirectory("${KLANG_DIR}/shared" "${CMAKE_CURRENT_BINARY_DIR}/klang_ui")
+set(SCHLAG_REQUIRED_KLANG_UI_API 1)
+if (NOT "${KLANG_UI_API_VERSION}" STREQUAL "${SCHLAG_REQUIRED_KLANG_UI_API}")
+    message(FATAL_ERROR
+        "SCHLAG requires KLANG UI kit API ${SCHLAG_REQUIRED_KLANG_UI_API}, "
+        "but ${KLANG_DIR} provides ${KLANG_UI_API_VERSION}. Update KLANG "
+        "or point KLANG_DIR at a compatible checkout.")
+endif()
+
+# Pattern bytes of the imported ELABS RLX pattern sets plus the built-in
+# ELABS/ENTROPIA demo projects (64 slots x 3663 bytes per project, see
+# src/PatternLibraryData.h), embedded as BinaryData.
 juce_add_binary_data(SchlagPatterns
     NAMESPACE SchlagPatterns
     HEADER_NAME SchlagPatternsData.h
-    SOURCES presets/library/patterns.bin
+    SOURCES presets/library/patterns.bin presets/elabs_patterns.bin
 )
 
 juce_add_gui_app(SCHLAGMockup
@@ -47,20 +60,16 @@ target_sources(SCHLAGMockup PRIVATE
 
 target_include_directories(SCHLAGMockup PRIVATE
     src
-    "${KLANG_DIR}/shared"
-    "${KLANG_DIR}/shared/ui"
 )
 
 target_compile_definitions(SCHLAGMockup PRIVATE
-    KLANG_NEW_THEME=1
-    KLANG_CUSTOM_FONT=0
-    KLANG_THEME_CUSTOMIZATION=0
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
 )
 
 target_link_libraries(SCHLAGMockup PRIVATE
+    klang_ui
     SchlagPatterns
     juce::juce_audio_processors
     juce::juce_gui_basics
@@ -179,16 +188,45 @@ list(APPEND SCHLAG_ENGINE_OBJS "${SCHLAG_RUNTIME_SHIM_OBJ}")
 
 set_source_files_properties(${SCHLAG_ENGINE_OBJS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 
-add_library(lxr_engine STATIC ${SCHLAG_ENGINE_OBJS})
-set_target_properties(lxr_engine PROPERTIES LINKER_LANGUAGE C)
-target_include_directories(lxr_engine PUBLIC
+# The engine keeps all of its state in C globals, so the plugin may not link
+# it directly: multiple plugin instances in one process would share those
+# globals. Instead the objects are linked into lxr_engine.dll, embedded into
+# the plugin binaries, and every LxrEngine loads its own private copy.
+add_library(lxr_engine_dll SHARED ${SCHLAG_ENGINE_OBJS} engine/lxr_dll_anchor.c)
+set_target_properties(lxr_engine_dll PROPERTIES
+    LINKER_LANGUAGE C
+    OUTPUT_NAME "lxr_engine"
+    PREFIX ""
+    WINDOWS_EXPORT_ALL_SYMBOLS TRUE
+    ARCHIVE_OUTPUT_NAME "lxr_engine_dll"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/engine_dll"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/engine_dll"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/engine_dll"
+)
+target_include_directories(lxr_engine_dll PUBLIC
     engine
     engine/shim
     engine/firmware/Core/Inc
     engine/firmware/Core/Inc/Soundengine
     engine/firmware/Core/Inc/Soundengine/DSPAudio
 )
-target_compile_definitions(lxr_engine PUBLIC _USE_MATH_DEFINES)
+target_compile_definitions(lxr_engine_dll PUBLIC _USE_MATH_DEFINES)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(NOT Python3_EXECUTABLE)
+    find_program(Python3_EXECUTABLE NAMES python python3 REQUIRED)
+endif()
+set(SCHLAG_ENGINE_EMBED_CPP "${CMAKE_BINARY_DIR}/generated/LxrEngineDllData.cpp")
+add_custom_command(
+    OUTPUT "${SCHLAG_ENGINE_EMBED_CPP}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_binary.py"
+            "$<TARGET_FILE:lxr_engine_dll>" "${SCHLAG_ENGINE_EMBED_CPP}"
+            "kLxrEngineDll" "kLxrEngineDllSize"
+    DEPENDS lxr_engine_dll "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_binary.py"
+    COMMENT "Embedding lxr_engine.dll"
+    VERBATIM
+)
+set_source_files_properties("${SCHLAG_ENGINE_EMBED_CPP}" PROPERTIES GENERATED TRUE)
 
 # ---------------------------------------------------------------------------
 # SCHLAG plugin: VST3 + Standalone; CLAP with -DSCHLAG_CLAP=ON in a separate
@@ -217,14 +255,9 @@ set(SCHLAG_SHARED_SOURCES
 
 set(SCHLAG_SHARED_INCLUDE_DIRS
     src
-    "${KLANG_DIR}/shared"
-    "${KLANG_DIR}/shared/ui"
 )
 
 set(SCHLAG_SHARED_DEFINES
-    KLANG_NEW_THEME=1
-    KLANG_CUSTOM_FONT=0
-    KLANG_THEME_CUSTOMIZATION=0
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
@@ -254,11 +287,19 @@ juce_add_plugin(SCHLAG
     VST3_CATEGORIES "Instrument"
 )
 
-target_sources(SCHLAG PRIVATE ${SCHLAG_SHARED_SOURCES})
-target_include_directories(SCHLAG PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS})
+set(SCHLAG_ENGINE_INCLUDE_DIRS
+    engine
+    engine/shim
+    engine/firmware/Core/Inc
+    engine/firmware/Core/Inc/Soundengine
+    engine/firmware/Core/Inc/Soundengine/DSPAudio
+)
+
+target_sources(SCHLAG PRIVATE ${SCHLAG_SHARED_SOURCES} ${SCHLAG_ENGINE_EMBED_CPP})
+target_include_directories(SCHLAG PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS} ${SCHLAG_ENGINE_INCLUDE_DIRS})
 target_compile_definitions(SCHLAG PRIVATE ${SCHLAG_SHARED_DEFINES})
 target_link_libraries(SCHLAG PRIVATE
-    lxr_engine
+    klang_ui
     SchlagPatterns
     juce::juce_audio_processors
     juce::juce_audio_utils
@@ -277,6 +318,39 @@ if (SCHLAG_CLAP)
 endif()
 
 # ---------------------------------------------------------------------------
+# Deploy built plugin bundles to the DAW scan folders Bitwig reads:
+#   ../VST3/SCHLAG.vst3 and ../CLAP/SCHLAG.clap
+# The KLANG deploy helper also handles bundles locked by a running host.
+# ---------------------------------------------------------------------------
+
+get_filename_component(SCHLAG_DEPLOY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+set(SCHLAG_DEPLOY_SCRIPT "${KLANG_DIR}/cmake/deploy-vst3.ps1")
+set(SCHLAG_VST3_DEPLOY_SOURCE
+    "${CMAKE_CURRENT_BINARY_DIR}/SCHLAG_artefacts/$<CONFIG>/VST3/SCHLAG.vst3")
+set(SCHLAG_CLAP_DEPLOY_SOURCE
+    "${CMAKE_CURRENT_BINARY_DIR}/SCHLAG_artefacts/$<CONFIG>/CLAP/SCHLAG.clap")
+
+if (TARGET SCHLAG_VST3 AND EXISTS "${SCHLAG_DEPLOY_SCRIPT}")
+    add_custom_command(TARGET SCHLAG_VST3 POST_BUILD
+        COMMAND powershell -NoProfile -ExecutionPolicy Bypass
+                -File "${SCHLAG_DEPLOY_SCRIPT}"
+                -Source "${SCHLAG_VST3_DEPLOY_SOURCE}"
+                -Dest "${SCHLAG_DEPLOY_ROOT}/VST3/SCHLAG.vst3"
+        COMMENT "Deploying SCHLAG.vst3 to ${SCHLAG_DEPLOY_ROOT}/VST3"
+        VERBATIM)
+endif()
+
+if (TARGET SCHLAG_CLAP AND EXISTS "${SCHLAG_DEPLOY_SCRIPT}")
+    add_custom_command(TARGET SCHLAG_CLAP POST_BUILD
+        COMMAND powershell -NoProfile -ExecutionPolicy Bypass
+                -File "${SCHLAG_DEPLOY_SCRIPT}"
+                -Source "${SCHLAG_CLAP_DEPLOY_SOURCE}"
+                -Dest "${SCHLAG_DEPLOY_ROOT}/CLAP/SCHLAG.clap"
+        COMMENT "Deploying SCHLAG.clap to ${SCHLAG_DEPLOY_ROOT}/CLAP"
+        VERBATIM)
+endif()
+
+# ---------------------------------------------------------------------------
 # Headless render / smoke / snapshot console app (SCHLAGRender)
 # ---------------------------------------------------------------------------
 
@@ -287,12 +361,14 @@ juce_add_console_app(SCHLAGRender
 target_sources(SCHLAGRender PRIVATE
     src/RenderTest.cpp
     ${SCHLAG_SHARED_SOURCES}
+    ${SCHLAG_ENGINE_EMBED_CPP}
 )
 
-target_include_directories(SCHLAGRender PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS})
-target_compile_definitions(SCHLAGRender PRIVATE ${SCHLAG_SHARED_DEFINES})
+target_include_directories(SCHLAGRender PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS} ${SCHLAG_ENGINE_INCLUDE_DIRS})
+target_compile_definitions(SCHLAGRender PRIVATE ${SCHLAG_SHARED_DEFINES}
+    SCHLAG_DISABLE_SAVED_UI_SETTINGS=1)
 target_link_libraries(SCHLAGRender PRIVATE
-    lxr_engine
+    klang_ui
     SchlagPatterns
     juce::juce_audio_processors
     juce::juce_audio_formats

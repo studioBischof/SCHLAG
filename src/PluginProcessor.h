@@ -18,7 +18,11 @@
 #include "model/PresetManager.h"
 #include "ui/SchlagController.h"
 
-class SchlagAudioProcessor : public juce::AudioProcessor, public SchlagController
+struct MockParamDef;
+
+class SchlagAudioProcessor : public juce::AudioProcessor,
+                             public SchlagController,
+                             private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     SchlagAudioProcessor();
@@ -71,6 +75,18 @@ public:
         return voice >= 0 && voice < 6 ? voiceLevels[(size_t) voice].load (std::memory_order_relaxed) : 0.0f;
     }
 
+    // Master output peak (0..1) for the header meter; see SchlagController.
+    float getOutputLevel() const override
+    {
+        return outputLevel.load (std::memory_order_relaxed);
+    }
+
+    // Voice copy/paste (SchlagController).
+    void copyVoice (int voice) override;
+    bool pasteVoice (int voice) override;
+    bool canPasteVoice (int voice) const override;
+    void randomizeKit (uint32_t seed) override;
+
     // Pattern selection / mutes (thread-safe, forwarded to the engine on the audio thread).
     void selectPattern (int nr) { patternModel.requestPattern (nr); }
     void setTrackMuted (int track, bool muted);
@@ -87,6 +103,7 @@ private:
         std::atomic<float>* value = nullptr;
         uint16_t index = 0;
         int offset = 0;
+        const MockParamDef* def = nullptr;
     };
 
     struct FxPtr
@@ -102,6 +119,10 @@ private:
     void handleMidiMessage (const juce::MidiMessage& message);
     void trigger (uint8_t voice, uint8_t note, uint8_t velocity);
     void publishSequencer();
+
+    // AudioProcessorValueTreeState::Listener: kit A selection loads that
+    // preset into the APVTS (suppressed while restoring host state).
+    void parameterChanged (const juce::String& parameterID, float newValue) override;
 
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState apvts;
@@ -124,7 +145,22 @@ private:
     std::vector<FxPtr> fxPtrs;
     std::atomic<float>* fxOnPtr = nullptr;
     std::atomic<float>* seqOnPtr = nullptr;
+    std::atomic<float>* kitFollowPtr = nullptr;
+    std::atomic<float>* noteLockPtr = nullptr;
     std::atomic<float>* morphOnPtr = nullptr;
+    std::atomic<float>* morphKitBPtr = nullptr;
+    std::array<std::atomic<float>*, 6> morphVoicePtrs {};
+    std::atomic<float>* midiStartNotePtr = nullptr;
+    std::atomic<float>* midiPadKeyLayoutPtr = nullptr;
+    std::array<std::atomic<float>*, 6> voiceOutPtrs {};
+    bool loadingState = false;
+
+    struct VoiceClip
+    {
+        int sourceVoice = -1;
+        std::vector<float> normalizedValues;
+    };
+    VoiceClip voiceClip;
 
     // Audio-thread copies of what was last sent to the engine.
     std::array<int16_t, 256> sentParams {};
@@ -133,6 +169,7 @@ private:
     int sentBpm = -1;
     int sentMutes = -1;
     int sentRecord = -1;
+    int sentNoteLock = -1;
     bool recorded = false;
 
     juce::SmoothedValue<float> volumeSmoothed;
@@ -148,6 +185,8 @@ private:
 
     // Output peak per mixer voice (0..1), published once per host block for the editor LEDs.
     std::array<std::atomic<float>, 6> voiceLevels {};
+    // Master output peak (0..1) with a time-based release for the header level meter.
+    std::atomic<float> outputLevel { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SchlagAudioProcessor)
 };

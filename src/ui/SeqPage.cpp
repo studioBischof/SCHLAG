@@ -1,6 +1,10 @@
 #include "SeqPage.h"
 
+#include "model/LockTargets.h"
+#include "model/PresetManager.h"
+
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 using namespace juce;
@@ -23,6 +27,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     patternLabel.setColour(Label::textColourId, color::text::primaryWhite);
     patternLabel.setJustificationType(Justification::centredLeft);
     patternLabel.setInterceptsMouseClicks(false, false);
+    patternLabel.setMinimumHorizontalScale(0.68f);
     addAndMakeVisible(patternLabel);
 
     auto setupButton = [this](MacroSixPushButton& b, const String& text)
@@ -38,21 +43,18 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     setupButton(nextButton, ">");
     setupButton(duplicateButton, "DUPLICATE x2");
     setupButton(halveButton, "HALVE /2");
-    setupButton(undoButton, "UNDO");
-    setupButton(redoButton, "REDO");
     setupButton(playButton, "PLAY");
     setupButton(recButton, "REC");
+    recButton.setRedDotWhenActive(true);
     setupButton(resetButton, "RESET");
 
     prevButton.setBounds(96, 4, 26, 26);
     patternLabel.setBounds(126, 4, 100, 26);
     nextButton.setBounds(230, 4, 26, 26);
-    duplicateButton.setBounds(268, 4, 90, 26);
-    halveButton.setBounds(366, 4, 78, 26);
-    undoButton.setBounds(452, 4, 44, 26);
-    redoButton.setBounds(502, 4, 44, 26);
-    playButton.setBounds(554, 4, 62, 26);
-    recButton.setBounds(622, 4, 58, 26);
+    duplicateButton.setBounds(268, 4, 98, 26);
+    halveButton.setBounds(374, 4, 90, 26);
+    playButton.setBounds(472, 4, 96, 26);
+    recButton.setBounds(576, 4, 96, 26);
     resetButton.setBounds(56, 232, 48, 18);
 
     prevButton.onClick = [this]
@@ -60,7 +62,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         patternIndex = (patternIndex + 63) % 64;
         if (auto* model = activeModel())
         {
-            model->requestPattern(patternIndex);
+            model->requestPattern(patternIndex, true);
             refreshFromModel();
         }
         updatePatternLabel();
@@ -73,7 +75,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         patternIndex = (patternIndex + 1) % 64;
         if (auto* model = activeModel())
         {
-            model->requestPattern(patternIndex);
+            model->requestPattern(patternIndex, true);
             refreshFromModel();
         }
         updatePatternLabel();
@@ -87,13 +89,29 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         {
             if (auto* model = activeModel())
             {
+                schlag::PatternBytes next;
                 {
                     std::lock_guard<std::mutex> lock(model->getMutex());
-                    auto& pat = model->pattern(patternIndex);
-                    fn(pat);
-                    cached = pat;
+                    next = model->pattern(patternIndex);
+                }
+                fn(next);
+                bool changed = false;
+                {
+                    std::lock_guard<std::mutex> lock(model->getMutex());
+                    changed = next != model->pattern(patternIndex);
+                }
+                if (changed)
+                {
+                    model->beginEdit(patternIndex);
+                    {
+                        std::lock_guard<std::mutex> lock(model->getMutex());
+                        model->pattern(patternIndex) = next;
+                        cached = next;
+                    }
                     model->markDirty(patternIndex);
                 }
+                refreshFromModel();
+                updatePatternLabel();
                 repaint();
             }
             button.flashFor(120);
@@ -102,18 +120,19 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     patternAction(duplicateButton, [](schlag::PatternBytes& p) { schlag::doublePattern(p); });
     patternAction(halveButton, [](schlag::PatternBytes& p) { schlag::halvePattern(p); });
     patternAction(resetButton, [](schlag::PatternBytes& p) { schlag::clearPattern(p); });
-    undoButton.onClick = [this] { undoButton.flashFor(120); };
-    redoButton.onClick = [this] { redoButton.flashFor(120); };
     playButton.onClick = [this]
     {
         playing = ! playing;
         playButton.setToggleState(playing, dontSendNotification);
         if (controller != nullptr)
             controller->setTransportPlaying(playing);
-        if (playing)
-            startTimerHz(12);
-        else
-            stopTimer();
+        if (activeModel() == nullptr)
+        {
+            if (playing)
+                startTimerHz(12);
+            else
+                stopTimer();
+        }
         repaint();
     };
     recButton.onClick = [this]
@@ -128,6 +147,15 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     static const char* const tabNames[7] = { "VELOCITY", "PROB", "NOTE",
                                              "RATCHET", "SHIFT", "LOCK 1",
                                              "LOCK 2" };
+    static const char* const tabTips[7] = {
+        "Step velocity (1..127): loudness of this step",
+        "Step probability (0..100%): chance that the step fires",
+        "Step note (0..127): pitch of this step; turns NOTE LOCK off",
+        "Ratchet / flam repeats inside the step (off, x2, x3, x4, x6, x8)",
+        "Shift: negative = earlier (into the previous step), positive = later; up to 7/8 step",
+        "Parameter lock 1: click a target parameter, then paint the lock value per step",
+        "Parameter lock 2: click a target parameter, then paint the lock value per step"
+    };
     for (int i = 0; i < 7; ++i)
     {
         auto tab = std::make_unique<MacroSixPushButton>(tabNames[i]);
@@ -135,6 +163,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         tab->setCalmText(false);
         tab->setV05MaxFontHeight(10.5f);
         tab->setClickingTogglesState(false);
+        tab->setTooltip(tabTips[i]);
         tab->onClick = [this, i]
         {
             detailTab = i;
@@ -170,6 +199,78 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     lock2Choice->setBounds(276, 408, 200, 46);
     updateLockChooser();
 
+    // KIT FOLLOW / NOTE LOCK segment pairs below the lock row.
+    auto setupOptionButton = [this](int index, const String& text, int segment)
+    {
+        auto button = std::make_unique<MacroSixPushButton>(text);
+        button->setDrawsBox(true);
+        button->setCalmText(false);
+        button->setV05MaxFontHeight(9.5f);
+        button->setClickingTogglesState(false);
+        button->setV05SegmentGroup(segment, 2, false);
+        addAndMakeVisible(*button);
+        seqOptionButtons[(size_t) index] = std::move(button);
+    };
+    setupOptionButton(0, "OFF", 0);
+    setupOptionButton(1, "ON", 1);
+    setupOptionButton(2, "OFF", 0);
+    setupOptionButton(3, "ON", 1);
+    seqOptionButtons[0]->setBounds(112, 486, 52, 26);
+    seqOptionButtons[1]->setBounds(164, 486, 52, 26);
+    seqOptionButtons[2]->setBounds(252, 486, 52, 26);
+    seqOptionButtons[3]->setBounds(304, 486, 52, 26);
+    seqOptionButtons[0]->setTooltip("ON: switching patterns loads the kit that pattern was made with.");
+    seqOptionButtons[1]->setTooltip("ON: switching patterns loads the kit that pattern was made with.");
+    seqOptionButtons[2]->setTooltip("ON: every step plays at the pitch set in the kit; the note stored in the pattern is ignored.");
+    seqOptionButtons[3]->setTooltip("ON: every step plays at the pitch set in the kit; the note stored in the pattern is ignored.");
+
+    auto attachOption = [this](const char* id, int offIndex, int onIndex,
+                               std::unique_ptr<ParameterAttachment>& attachment)
+    {
+        auto* param = apvts.getParameter(id);
+        if (param == nullptr)
+            return;
+        attachment = std::make_unique<ParameterAttachment>(
+            *param,
+            [this, offIndex, onIndex](float v)
+            {
+                const bool on = v > 0.5f;
+                seqOptionButtons[(size_t) offIndex]->setToggleState(! on, dontSendNotification);
+                seqOptionButtons[(size_t) onIndex]->setToggleState(on, dontSendNotification);
+                seqOptionButtons[(size_t) offIndex]->repaint();
+                seqOptionButtons[(size_t) onIndex]->repaint();
+            },
+            nullptr);
+        attachment->sendInitialUpdate();
+        seqOptionButtons[(size_t) offIndex]->onClick = [param]
+        {
+            param->setValueNotifyingHost(param->convertTo0to1(0.0f));
+        };
+        seqOptionButtons[(size_t) onIndex]->onClick = [param]
+        {
+            param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+        };
+    };
+    attachOption("kitFollow", 0, 1, kitFollowAttachment);
+    attachOption("noteLock", 2, 3, noteLockAttachment);
+
+    presetPatternButton.setDrawsBox(true);
+    presetPatternButton.setCalmText(false);
+    presetPatternButton.setV05MaxFontHeight(9.5f);
+    presetPatternButton.setBounds(410, 486, 250, 26);
+    presetPatternButton.setTooltip("Switch between the patterns that belong to the selected preset kit.");
+    presetPatternButton.onClick = [this]
+    {
+        if (presetPatternChoices.size() <= 1)
+            return;
+        presetPatternChoice = (presetPatternChoice + 1) % (int) presetPatternChoices.size();
+        loadPatternLocation (presetPatternChoices[(size_t) presetPatternChoice], true);
+        updatePresetPatternButton();
+        presetPatternButton.flashFor(120);
+        repaint();
+    };
+    addChildComponent(presetPatternButton);
+
     if (auto* model = activeModel())
     {
         // Plugin mode: mirrored from the shared PatternModel, nothing mocked.
@@ -179,10 +280,10 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         model->mutes.store(0);
         playing = controller->isTransportPlaying();
         playButton.setToggleState(playing, dontSendNotification);
-        if (playing)
-            startTimerHz(12);
         recording = controller->isRecording();
         recButton.setToggleState(recording, dontSendNotification);
+        lastFollowedActive = -2;
+        startTimerHz(24);
         updatePatternLabel();
         return;
     }
@@ -208,16 +309,131 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
                     (uint8_t) (92 + ((s * 17 + t * 11) % 36));
 }
 
+void PatternPage::patternSetLoaded()
+{
+    patternIndex = 0;
+    selectedTrack = 0;
+    playhead = 0;
+    refreshFromModel();
+    // Load slot 0's kit right away (the engine may still report the old
+    // active pattern for one block) and let the next timer tick settle.
+    maybeFollowKit (0);
+    lastFollowedActive = -2;
+    suppressKitFollowActive = -1;
+    presetPatternChoices.clear();
+    presetPatternChoice = 0;
+    updatePresetPatternButton();
+    updatePatternLabel();
+    repaint();
+}
+
+void PatternPage::setPresetPatternChoices (
+    const std::vector<schlag::PresetManager::PatternLocation>& choices, int selected)
+{
+    presetPatternChoices = choices;
+    presetPatternChoice = jlimit (0, jmax (0, (int) presetPatternChoices.size() - 1), selected);
+    updatePresetPatternButton();
+    repaint();
+}
+
+void PatternPage::clearPresetPatternChoices()
+{
+    presetPatternChoices.clear();
+    presetPatternChoice = 0;
+    updatePresetPatternButton();
+    repaint();
+}
+
+bool PatternPage::undoEdit()
+{
+    auto* model = activeModel();
+    if (model == nullptr || ! model->undo())
+        return false;
+    refreshFromModel();
+    updatePatternLabel();
+    repaint();
+    return true;
+}
+
+bool PatternPage::redoEdit()
+{
+    auto* model = activeModel();
+    if (model == nullptr || ! model->redo())
+        return false;
+    refreshFromModel();
+    updatePatternLabel();
+    repaint();
+    return true;
+}
+
+void PatternPage::updatePresetPatternButton()
+{
+    if (presetPatternChoices.size() <= 1)
+    {
+        presetPatternButton.setVisible (false);
+        return;
+    }
+    presetPatternChoice = jlimit (0, (int) presetPatternChoices.size() - 1, presetPatternChoice);
+    const auto& location = presetPatternChoices[(size_t) presetPatternChoice];
+    const String project = schlag::PresetManager::getProjectName (location.project);
+    presetPatternButton.setButtonText (
+        project + "  P" + String (location.slot + 1).paddedLeft ('0', 2)
+        + "  (" + String (presetPatternChoice + 1) + "/"
+        + String ((int) presetPatternChoices.size()) + ")");
+    presetPatternButton.setTooltip (
+        project + " pattern " + String (location.slot + 1)
+        + " - click for the next pattern of this preset ("
+        + String ((int) presetPatternChoices.size()) + " total)");
+    presetPatternButton.setVisible (true);
+}
+
+void PatternPage::loadPatternLocation (const schlag::PresetManager::PatternLocation& location,
+                                       bool suppressKitFollow)
+{
+    auto* model = activeModel();
+    if (model == nullptr || controller == nullptr)
+        return;
+    auto* pm = controller->getPresetManager();
+    if (pm == nullptr)
+        return;
+    bool ok = true;
+    if (model->loadedProject() != location.project)
+        ok = pm->loadProjectPatterns (location.project, *model);
+    if (ok)
+        showPattern (location.slot, suppressKitFollow);
+}
+
+void PatternPage::showPattern (int nr, bool suppressKitFollow)
+{
+    patternIndex = jlimit (0, schlag::kNumPatterns - 1, nr);
+    playhead = 0;
+    if (auto* model = activeModel())
+    {
+        model->requestPattern (patternIndex, true);
+        refreshFromModel();
+        const int active = model->activePattern() % schlag::kNumPatterns;
+        lastFollowedActive = active;
+        suppressKitFollowActive =
+            (suppressKitFollow && active != patternIndex) ? patternIndex : -1;
+    }
+    updatePatternLabel();
+    repaint();
+}
+
 void PatternPage::paint(Graphics& g)
 {
     g.fillAll(color::bg::saturnBlack);
 
-    const float cellW = (float) gridW / 64.0f;
+    // 32 steps fill the whole section width while every track fits into 32;
+    // the grid only expands to 64 columns when a track needs more than 32.
+    const int stepsShown = visibleSteps();
+    const int barCount = stepsShown / 16;
+    const float cellW = (float) gridW / (float) stepsShown;
 
     // Bar headings.
     g.setFont(Font(klangfont::options(9.0f)));
     g.setColour(color::text::mutedGray);
-    for (int bar = 0; bar < 4; ++bar)
+    for (int bar = 0; bar < barCount; ++bar)
         g.drawText("BAR " + String(bar + 1),
                    gridX + roundToInt(bar * 16 * cellW) + 2, 36, 60, 12,
                    Justification::centredLeft, false);
@@ -276,13 +492,13 @@ void PatternPage::paint(Graphics& g)
         g.drawText(String(lengthAt(t)), lenRect,
                    Justification::centred, false);
 
-        for (int s = 0; s < 64; ++s)
+        for (int s = 0; s < stepsShown; ++s)
         {
             const auto cell = Rectangle<float>(
                 gridX + s * cellW + 0.5f, y + 2.0f,
                 cellW - 1.0f, laneH - 4.0f);
-            const bool on = isOn(t, s);
             const bool inside = s < lengthAt(t);
+            const bool on = inside && isOn(t, s);
 
             if (on)
             {
@@ -313,7 +529,7 @@ void PatternPage::paint(Graphics& g)
 
     // Bar separators.
     g.setColour(color::border::hairline);
-    for (int bar = 1; bar < 4; ++bar)
+    for (int bar = 1; bar < barCount; ++bar)
     {
         const int x = gridX + roundToInt(bar * 16 * cellW);
         g.drawVerticalLine(x, (float) lanesY, (float) (lanesY + 7 * laneH));
@@ -335,14 +551,23 @@ void PatternPage::paint(Graphics& g)
                            geometry::strokeHairline);
 
     g.setColour(color::border::hairline);
-    for (int bar = 1; bar < 4; ++bar)
+    for (int bar = 1; bar < barCount; ++bar)
     {
         const int x = gridX + roundToInt(bar * 16 * cellW);
         g.drawVerticalLine(x, (float) detailY, (float) (detailY + detailH));
     }
 
+    // SHIFT is bipolar (-7..+7): zero sits in the middle of the lane.
+    if (detailTab == 4)
+    {
+        g.setColour(color::text::mutedGray.withAlpha(0.55f));
+        g.drawHorizontalLine(detailY + detailH / 2,
+                             (float) gridX + 1.0f,
+                             (float) (gridX + gridW) - 1.0f);
+    }
+
     const float maxBarH = (float) detailH - 16.0f;
-    for (int s = 0; s < 64; ++s)
+    for (int s = 0; s < stepsShown; ++s)
     {
         if (! isOn(selectedTrack, s)
             || s >= lengthAt(selectedTrack))
@@ -357,10 +582,27 @@ void PatternPage::paint(Graphics& g)
         g.setColour(color::indicator::ink.withAlpha(0.9f));
         g.fillRoundedRectangle(bar, 1.5f);
     }
+
+    // KIT FOLLOW / NOTE LOCK captions above their segment pairs.
+    g.setFont(Font(klangfont::options(9.0f, Font::bold)));
+    g.setColour(color::text::labelGray);
+    g.drawText("KIT FOLLOW", 112, 462, 104, 16,
+               Justification::centredLeft, false);
+    g.drawText("NOTE LOCK", 252, 462, 104, 16,
+               Justification::centredLeft, false);
+    if (presetPatternChoices.size() > 1)
+        g.drawText("PRESET PATTERN", 410, 462, 180, 16,
+                   Justification::centredLeft, false);
 }
 
 void PatternPage::mouseDown(const MouseEvent& e)
 {
+    dragMode = DragMode::None;
+    gestureUndoPushed = false;
+    paintValue = -1;
+    detailDragTrack = -1;
+    detailDragLastStep = -1;
+
     const int track = trackAt(e.y);
     if (track >= 0)
     {
@@ -378,6 +620,44 @@ void PatternPage::mouseDown(const MouseEvent& e)
             repaint();
             return;
         }
+        if (e.x >= 90 && e.x < 110)
+        {
+            selectedTrack = track;
+            if (e.getNumberOfClicks() >= 2)
+            {
+                // Double click resets the track length to the loaded preset's
+                // original value (16 for a custom/empty pattern).
+                const int resetLength = defaultTrackLength(track);
+                if (resetLength != lengthAt(track))
+                {
+                    ensureGestureUndo();
+                    if (auto* model = activeModel())
+                    {
+                        {
+                            std::lock_guard<std::mutex> lock(model->getMutex());
+                            auto& pat = model->pattern(patternIndex);
+                            schlag::setTrackLength(pat, track, (uint8_t) resetLength);
+                            cached = pat;
+                        }
+                        model->markDirty(patternIndex);
+                    }
+                    else
+                    {
+                        trackLength[(size_t) track] = (uint8_t) resetLength;
+                    }
+                }
+                dragMode = DragMode::None;
+                gestureUndoPushed = false;
+                repaint();
+                return;
+            }
+            dragMode = DragMode::Length;
+            lengthDragTrack = track;
+            lengthDragStartX = e.x;
+            lengthDragStartValue = lengthAt(track);
+            repaint();
+            return;
+        }
         if (e.x < gridX)
         {
             selectedTrack = track;
@@ -388,6 +668,7 @@ void PatternPage::mouseDown(const MouseEvent& e)
         if (step >= 0 && step < lengthAt(track))
         {
             selectedTrack = track;
+            dragMode = DragMode::Step;
             paintValue = isOn(track, step) ? 0 : 1;
             applyStep(track, step);
             repaint();
@@ -399,26 +680,14 @@ void PatternPage::mouseDown(const MouseEvent& e)
         && e.y >= detailY && e.y < detailY + detailH)
     {
         const int step = stepAt(e.x);
-        if (detailTab == 0 && step >= 0 && isOn(selectedTrack, step))
+        // Start anywhere in the detail lane (also on inactive steps); the
+        // whole gesture paints one value per step column.
+        if (step >= 0 && step < lengthAt(selectedTrack))
         {
-            const float v = jlimit(
-                1.0f, 127.0f,
-                ((float) (detailY + detailH - 8) - (float) e.y)
-                    / ((float) detailH - 16.0f) * 127.0f);
-            if (auto* model = activeModel())
-            {
-                std::lock_guard<std::mutex> lock(model->getMutex());
-                auto& pat = model->pattern(patternIndex);
-                schlag::StepData d = schlag::getStep(pat, selectedTrack, step);
-                d.velocity = (uint8_t) jlimit(1.0f, 127.0f, v);
-                schlag::setStep(pat, selectedTrack, step, d);
-                cached = pat;
-                model->markDirty(patternIndex);
-            }
-            else
-            {
-                velocities[(size_t) selectedTrack][(size_t) step] = (uint8_t) v;
-            }
+            dragMode = DragMode::Detail;
+            detailDragTrack = selectedTrack;
+            detailDragLastStep = step;
+            setDetailAt(selectedTrack, step, e.y);
             repaint();
         }
     }
@@ -426,20 +695,79 @@ void PatternPage::mouseDown(const MouseEvent& e)
 
 void PatternPage::mouseDrag(const MouseEvent& e)
 {
-    if (paintValue < 0)
-        return;
-    const int track = trackAt(e.y);
-    const int step = stepAt(e.x);
-    if (track >= 0 && step >= 0
-        && step < lengthAt(track))
+    if (dragMode == DragMode::Length)
     {
-        selectedTrack = track;
-        applyStep(track, step);
+        if (lengthDragTrack < 0)
+            return;
+        const int newLength = jlimit(
+            1, 64, lengthDragStartValue + (e.x - lengthDragStartX) / 2);
+        if (newLength == lengthAt(lengthDragTrack))
+            return;
+        ensureGestureUndo();
+        if (auto* model = activeModel())
+        {
+            {
+                std::lock_guard<std::mutex> lock(model->getMutex());
+                auto& pat = model->pattern(patternIndex);
+                schlag::setTrackLength(pat, lengthDragTrack, (uint8_t) newLength);
+                cached = pat;
+            }
+            model->markDirty(patternIndex);
+        }
+        else
+        {
+            trackLength[(size_t) lengthDragTrack] = (uint8_t) newLength;
+        }
+        repaint();
+        return;
+    }
+
+    if (dragMode == DragMode::Step)
+    {
+        if (paintValue < 0)
+            return;
+        const int track = trackAt(e.y);
+        const int step = stepAt(e.x);
+        if (track >= 0 && step >= 0 && step < lengthAt(track))
+        {
+            selectedTrack = track;
+            applyStep(track, step);
+            repaint();
+        }
+        return;
+    }
+
+    if (dragMode == DragMode::Detail)
+    {
+        if (detailDragTrack < 0)
+            return;
+        if (e.y < detailY || e.y >= detailY + detailH)
+            return;
+        int step = stepAt(e.x);
+        if (e.x < gridX)
+            step = 0;
+        else if (e.x >= gridX + gridW)
+            step = schlag::kSteps - 1;
+        step = jlimit (0, lengthAt (detailDragTrack) - 1, step);
+        const int last = detailDragLastStep < 0 ? step : detailDragLastStep;
+        const int firstStep = jmin (last, step);
+        const int lastStep = jmax (last, step);
+        for (int s = firstStep; s <= lastStep; ++s)
+            setDetailAt (detailDragTrack, s, e.y);
+        detailDragLastStep = step;
         repaint();
     }
 }
 
-void PatternPage::mouseUp(const MouseEvent&) { paintValue = -1; }
+void PatternPage::mouseUp(const MouseEvent&)
+{
+    dragMode = DragMode::None;
+    gestureUndoPushed = false;
+    paintValue = -1;
+    lengthDragTrack = -1;
+    detailDragTrack = -1;
+    detailDragLastStep = -1;
+}
 
 int PatternPage::trackAt(int y) const
 {
@@ -452,8 +780,42 @@ int PatternPage::stepAt(int x) const
 {
     if (x < gridX || x >= gridX + gridW)
         return -1;
-    const float cellW = (float) gridW / 64.0f;
-    return jlimit(0, 63, (int) ((float) (x - gridX) / cellW));
+    const int stepsShown = visibleSteps();
+    const float cellW = (float) gridW / (float) stepsShown;
+    return jlimit(0, stepsShown - 1, (int) ((float) (x - gridX) / cellW));
+}
+
+int PatternPage::visibleSteps() const
+{
+    int maxLength = 16;
+    if (activeModel() != nullptr)
+    {
+        for (int t = 0; t < 7; ++t)
+            maxLength = jmax (maxLength, (int) schlag::trackLength (cached, t));
+    }
+    else
+    {
+        for (int t = 0; t < 7; ++t)
+            maxLength = jmax (maxLength, (int) trackLength[(size_t) t]);
+    }
+    return maxLength > 32 ? 64 : 32;
+}
+
+int PatternPage::defaultTrackLength(int track) const
+{
+    auto* model = activeModel();
+    if (model != nullptr && controller != nullptr)
+    {
+        const int project = model->loadedProject();
+        if (project >= 0)
+            if (auto* pm = controller->getPresetManager())
+            {
+                const int length = pm->getProjectTrackLength (project, patternIndex, track);
+                if (length > 0)
+                    return length;
+            }
+    }
+    return 16;
 }
 
 schlag::PatternModel* PatternPage::activeModel() const
@@ -512,39 +874,54 @@ bool PatternPage::isOn(int track, int step) const
     return (stepBits[(size_t) track] & (1ULL << step)) != 0;
 }
 
+void PatternPage::ensureGestureUndo()
+{
+    if (gestureUndoPushed)
+        return;
+    if (auto* model = activeModel())
+        model->beginEdit(patternIndex);
+    gestureUndoPushed = true;
+}
+
 void PatternPage::applyStep(int track, int step)
 {
     if (auto* model = activeModel())
     {
-        std::lock_guard<std::mutex> lock(model->getMutex());
-        auto& pat = model->pattern(patternIndex);
-        bool changed = false;
-        if (paintValue > 0)
+        bool changing = false;
         {
-            if (! schlag::stepOn(pat, track, step))
+            std::lock_guard<std::mutex> lock(model->getMutex());
+            const auto& pat = model->pattern(patternIndex);
+            const bool on = schlag::stepOn(pat, track, step);
+            if (paintValue > 0)
+                changing = ! on || schlag::getStep(pat, track, step).velocity == 0;
+            else
+                changing = on;
+        }
+        if (! changing)
+            return;
+
+        ensureGestureUndo();
+        {
+            std::lock_guard<std::mutex> lock(model->getMutex());
+            auto& pat = model->pattern(patternIndex);
+            if (paintValue > 0)
+            {
+                if (! schlag::stepOn(pat, track, step))
+                    schlag::toggleStep(pat, track, step);
+                schlag::StepData d = schlag::getStep(pat, track, step);
+                if (d.velocity == 0)
+                {
+                    d.velocity = 108;
+                    schlag::setStep(pat, track, step, d);
+                }
+            }
+            else if (schlag::stepOn(pat, track, step))
             {
                 schlag::toggleStep(pat, track, step);
-                changed = true;
             }
-            schlag::StepData d = schlag::getStep(pat, track, step);
-            if (d.velocity == 0)
-            {
-                d.velocity = 108;
-                schlag::setStep(pat, track, step, d);
-                changed = true;
-            }
+            cached = pat;
         }
-        else
-        {
-            if (schlag::stepOn(pat, track, step))
-            {
-                schlag::toggleStep(pat, track, step);
-                changed = true;
-            }
-        }
-        cached = pat;
-        if (changed)
-            model->markDirty(patternIndex);
+        model->markDirty(patternIndex);
         return;
     }
 
@@ -558,6 +935,79 @@ void PatternPage::applyStep(int track, int step)
     {
         stepBits[(size_t) track] &= ~(1ULL << step);
     }
+}
+
+void PatternPage::setDetailAt(int track, int step, int y)
+{
+    const float v = jlimit(
+        0.0f, 1.0f,
+        ((float) (detailY + detailH - 8) - (float) y)
+            / ((float) detailH - 16.0f));
+
+    auto* model = activeModel();
+    if (model == nullptr)
+    {
+        if (detailTab == 0)
+            velocities[(size_t) track][(size_t) step] =
+                (uint8_t) jlimit(1, 127, (int) std::lround (v * 127.0f));
+        return;
+    }
+
+    schlag::StepData d;
+    {
+        std::lock_guard<std::mutex> lock(model->getMutex());
+        d = schlag::getStep(model->pattern(patternIndex), track, step);
+    }
+    const schlag::StepData before = d;
+
+    switch (detailTab)
+    {
+    case 0:
+        d.velocity = (uint8_t) jlimit(1, 127, (int) std::lround (v * 127.0f));
+        break;
+    case 1:
+        d.prob = (uint8_t) jlimit(0, 100, (int) std::lround (v * 100.0f));
+        break;
+    case 2:
+        d.note = (uint8_t) jlimit(0, 127, (int) std::lround (v * 127.0f));
+        break;
+    case 3:
+        d.flam = (uint8_t) jlimit(0, 5, (int) std::floor (v * 6.0f));
+        break;
+    case 4:
+        d.shift = (int8_t) jlimit(-7, 7, (int) std::lround (v * 14.0f) - 7);
+        break;
+    default:
+    {
+        const int lockIndex = (detailTab == 6) ? 1 : 0;
+        const char* id = lockIndex == 1 ? "lock2Dest" : "lock1Dest";
+        int choice = 0;
+        if (auto* p = apvts.getRawParameterValue(id))
+            choice = (int) std::lround ((double) p->load());
+        d.dest[(size_t) lockIndex] = schlag::lockTargetParamForChoice(choice);
+        d.value[(size_t) lockIndex] =
+            (uint8_t) jlimit(0, 127, (int) std::lround (v * 127.0f));
+        break;
+    }
+    }
+
+    if (d == before)
+        return;
+
+    ensureGestureUndo();
+    {
+        std::lock_guard<std::mutex> lock(model->getMutex());
+        auto& pat = model->pattern(patternIndex);
+        schlag::setStep(pat, track, step, d);
+        cached = pat;
+    }
+    if (detailTab == 2)
+    {
+        // Editing a step note must be audible: unlock the note from the kit pitch.
+        if (auto* noteLock = apvts.getParameter ("noteLock"))
+            noteLock->setValueNotifyingHost (noteLock->convertTo0to1 (0.0f));
+    }
+    model->markDirty(patternIndex);
 }
 
 float PatternPage::detailValue(int track, int step) const
@@ -591,6 +1041,16 @@ float PatternPage::detailValue(int track, int step) const
 
 void PatternPage::updatePatternLabel()
 {
+    if (auto* model = activeModel())
+    {
+        const int active = model->activePattern() % schlag::kNumPatterns;
+        const int pending = model->pendingPattern() % schlag::kNumPatterns;
+        String text = "PATTERN " + String(active + 1).paddedLeft('0', 2);
+        if (pending != active)
+            text += ">" + String(pending + 1).paddedLeft('0', 2);
+        patternLabel.setText(text, dontSendNotification);
+        return;
+    }
     patternLabel.setText("PATTERN " + String(patternIndex + 1).paddedLeft('0', 2),
                          dontSendNotification);
 }
@@ -603,16 +1063,54 @@ void PatternPage::updateLockChooser()
         lock2Choice->setVisible(activeLock == 1);
 }
 
+void PatternPage::maybeFollowKit(int activePattern)
+{
+    auto* kitFollow = apvts.getRawParameterValue ("kitFollow");
+    if (kitFollow == nullptr || kitFollow->load() <= 0.5f)
+        return;
+    auto* model = activeModel();
+    if (model == nullptr || controller == nullptr)
+        return;
+    auto* pm = controller->getPresetManager();
+    if (pm == nullptr)
+        return;
+    const int presetIndex = model->patternKitPreset (activePattern);
+    if (presetIndex < 0 || presetIndex >= (int) pm->getPresets().size())
+        return;
+    if (pm->loadPreset (presetIndex, apvts))
+    {
+        if (onPresetLoaded != nullptr)
+            onPresetLoaded (presetIndex);
+    }
+}
+
 void PatternPage::timerCallback()
 {
     if (auto* model = activeModel())
     {
+        refreshFromModel();
         const bool running = model->isRunning();
-        playing = controller->isTransportPlaying() || running;
-        playhead = running ? (int) model->stepIndex(selectedTrack) : 0;
+        playing = (controller != nullptr && controller->isTransportPlaying()) || running;
+        recording = controller != nullptr && controller->isRecording();
         playButton.setToggleState(playing, dontSendNotification);
-        if (! playing)
-            stopTimer();
+        recButton.setToggleState(recording, dontSendNotification);
+
+            const int active = model->activePattern() % schlag::kNumPatterns;
+        if (active != lastFollowedActive)
+        {
+            const bool first = lastFollowedActive == -2;
+            lastFollowedActive = active;
+            if (suppressKitFollowActive == active)
+                suppressKitFollowActive = -1;
+            else
+            {
+                suppressKitFollowActive = -1;
+                if (! first)
+                    maybeFollowKit(active);
+            }
+        }
+
+        playhead = running ? (int) model->stepIndex(selectedTrack) : 0;
         updatePatternLabel();
         repaint();
         return;

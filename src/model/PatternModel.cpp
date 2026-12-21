@@ -2,11 +2,14 @@
 
 #include <algorithm>
 #include <bit>
+#include <utility>
 
 namespace schlag
 {
 namespace
 {
+constexpr size_t kMaxPatternHistory = 32;
+
 constexpr int kMainStepsOffset = 8 + 6 + kNumTracks * kSteps * 8;
 constexpr int kShuffleOffset = kMainStepsOffset + kNumTracks * 4 * 2;
 constexpr int kLengthOffset = kShuffleOffset + 1;
@@ -18,12 +21,15 @@ int stepAt (int track, int step) { return 14 + track * kTrackBytes + step * kSte
 int timingAt (int track, int step) { return 14 + track * kTrackBytes + kSteps * kStepBytes + step; }
 
 // The sequencer stores automation targets in its own numbering: front panel
-// parameter numbers below 128 are one higher there.
+// parameter numbers below 128 are one higher there (CortexParser FRONT_SET_P1_DEST);
+// raw 128 is the first CC2 target (firmware parameter 128, MIDI data1 0).
 int destFromSeq (uint8_t n)
 {
     if (n == kNoAutomation || n == 0)
         return -1;
-    return n <= 128 ? (int) n - 1 : (int) n;
+    if (n == 128)
+        return 128;
+    return n < 128 ? (int) n - 1 : (int) n;
 }
 
 uint8_t destToSeq (int p)
@@ -335,9 +341,169 @@ PatternModel::PatternModel()
 {
     for (auto& p : patterns)
         p = emptyPattern();
+    kitPresets.fill (-1);
+    loadedProjectIndex = -1;
     for (auto& s : step)
         s.store (0, std::memory_order_relaxed);
     dirty.store (0, std::memory_order_relaxed);
+}
+
+void PatternModel::pushUndoLocked (HistoryEntry&& entry)
+{
+    if (undoStack.size() >= kMaxPatternHistory)
+        undoStack.erase (undoStack.begin());
+    undoStack.push_back (std::move (entry));
+    redoStack.clear();
+}
+
+void PatternModel::beginEdit (int nr)
+{
+    if (nr < 0 || nr >= kNumPatterns)
+        return;
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    HistoryEntry entry;
+    entry.slots.emplace_back (nr, patterns[(size_t) nr]);
+    pushUndoLocked (std::move (entry));
+}
+
+void PatternModel::beginEditAll()
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    HistoryEntry entry;
+    entry.all = true;
+    entry.kits = kitPresets;
+    entry.project = loadedProjectIndex;
+    entry.slots.reserve (kNumPatterns);
+    for (int nr = 0; nr < kNumPatterns; ++nr)
+        entry.slots.emplace_back (nr, patterns[(size_t) nr]);
+    pushUndoLocked (std::move (entry));
+}
+
+void PatternModel::clearHistory()
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    undoStack.clear();
+    redoStack.clear();
+}
+
+bool PatternModel::canUndo() const
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    return ! undoStack.empty();
+}
+
+bool PatternModel::canRedo() const
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    return ! redoStack.empty();
+}
+
+bool PatternModel::undo()
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    if (undoStack.empty())
+        return false;
+    HistoryEntry action = std::move (undoStack.back());
+    undoStack.pop_back();
+    HistoryEntry inverse;
+    inverse.all = action.all;
+    inverse.kits = kitPresets;
+    inverse.project = loadedProjectIndex;
+    inverse.slots.reserve (action.slots.size());
+    for (const auto& slot : action.slots)
+    {
+        inverse.slots.emplace_back (slot.first, patterns[(size_t) slot.first]);
+        patterns[(size_t) slot.first] = slot.second;
+    }
+    if (action.all)
+    {
+        kitPresets = action.kits;
+        loadedProjectIndex = action.project;
+        markAllDirty();
+    }
+    else
+    {
+        for (const auto& slot : action.slots)
+            markDirty (slot.first);
+    }
+    if (redoStack.size() >= kMaxPatternHistory)
+        redoStack.erase (redoStack.begin());
+    redoStack.push_back (std::move (inverse));
+    return true;
+}
+
+bool PatternModel::redo()
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    if (redoStack.empty())
+        return false;
+    HistoryEntry action = std::move (redoStack.back());
+    redoStack.pop_back();
+    HistoryEntry inverse;
+    inverse.all = action.all;
+    inverse.kits = kitPresets;
+    inverse.project = loadedProjectIndex;
+    inverse.slots.reserve (action.slots.size());
+    for (const auto& slot : action.slots)
+    {
+        inverse.slots.emplace_back (slot.first, patterns[(size_t) slot.first]);
+        patterns[(size_t) slot.first] = slot.second;
+    }
+    if (action.all)
+    {
+        kitPresets = action.kits;
+        loadedProjectIndex = action.project;
+        markAllDirty();
+    }
+    else
+    {
+        for (const auto& slot : action.slots)
+            markDirty (slot.first);
+    }
+    if (undoStack.size() >= kMaxPatternHistory)
+        undoStack.erase (undoStack.begin());
+    undoStack.push_back (std::move (inverse));
+    return true;
+}
+
+void PatternModel::setPatternKitPreset (int nr, int presetIndex)
+{
+    if (nr < 0 || nr >= kNumPatterns)
+        return;
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    kitPresets[(size_t) nr] = presetIndex;
+}
+
+void PatternModel::setPatternKitPresets (const std::array<int, kNumPatterns>& presets)
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    kitPresets = presets;
+}
+
+int PatternModel::patternKitPreset (int nr) const
+{
+    if (nr < 0 || nr >= kNumPatterns)
+        return -1;
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    return kitPresets[(size_t) nr];
+}
+
+std::array<int, kNumPatterns> PatternModel::getPatternKitPresets() const
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    return kitPresets;
+}
+
+int PatternModel::loadedProject() const
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    return loadedProjectIndex;
+}
+
+void PatternModel::setLoadedProject (int project)
+{
+    std::lock_guard<std::mutex> lock (patternsMutex);
+    loadedProjectIndex = project;
 }
 
 void PatternModel::markDirty (int nr)
@@ -356,14 +522,31 @@ void PatternModel::markAllDirty()
     dirty.store (~(uint64_t) 0, std::memory_order_release);
 }
 
-void PatternModel::requestPattern (int nr)
+void PatternModel::requestPattern (int nr, bool immediate)
 {
-    select.store ((uint8_t) nr, std::memory_order_release);
+    // Low 6 bits: pattern 0..63; bit 7: switch immediately while running.
+    uint8_t value = (uint8_t) (nr & 0x3f);
+    if (immediate && nr >= 0 && nr < kNumPatterns)
+        value |= 0x80;
+    select.store (value, std::memory_order_release);
 }
 
 uint8_t PatternModel::takeRequest()
 {
-    return select.exchange (kNoSelect, std::memory_order_acq_rel);
+    const uint8_t value = select.exchange (kNoSelect, std::memory_order_acq_rel);
+    return value == kNoSelect ? kNoSelect : (uint8_t) (value & 0x3f);
+}
+
+uint8_t PatternModel::takeRequestWithMode (bool& immediate)
+{
+    const uint8_t value = select.exchange (kNoSelect, std::memory_order_acq_rel);
+    if (value == kNoSelect)
+    {
+        immediate = false;
+        return kNoSelect;
+    }
+    immediate = (value & 0x80) != 0;
+    return (uint8_t) (value & 0x3f);
 }
 
 uint8_t PatternModel::firedTriggers()

@@ -13,3 +13,6 @@
 *.pdb
 *.ilk
 *.log
+
+# Local render output from SCHLAGRender --logo
+/schlag_logo.png

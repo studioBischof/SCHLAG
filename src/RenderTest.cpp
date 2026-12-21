@@ -10,18 +10,51 @@
 //       Programs a simple four-on-the-floor plus hi-hat pattern, starts the
 //       internal transport and renders two bars; checks that the sequencer
 //       fired triggers.
+//   SCHLAGRender --multiinstance
+//       Multi-instance isolation: two engines/processors in one process have
+//       separate DLL copies, globals, sound and parameters.
+//   SCHLAGRender --seqedit
+//       Sequencer full expansion: full mod-target lock list, editable detail
+//       fields, track length, pattern undo/redo, pattern set load undo,
+//       kit-follow mapping, REC capture, voice Copy/Paste buttons/tooltips,
+//       Save/Save As PresetNameDialog with description and the master
+//       sample-rate knob minimum (1, still audible).
 //   SCHLAGRender --state
 //       getStateInformation -> setStateInformation roundtrip (parameters +
 //       patterns) between two processor instances.
+//   SCHLAGRender --fx
+//       FX sends: 18 send parameters (defaults), delay tail with sendDelay3=127
+//       vs. no send, and the interactive send matrix click in the FX page.
+//   SCHLAGRender --resize
+//       Plugin editor window: start size, resize limits, fixed aspect ratio,
+//       proportional content transform at 0.75x / 1.5x / 2.0x.
+//   SCHLAGRender --morph
+//       Morph page model: embedded kit choices, A->B interpolation changes the
+//       rendered sound, save-morph bakes into a user preset, Kit A loads a kit.
+//   SCHLAGRender --voiceclip
+//       Copy/paste voice: same-kind rule, group transfer, undo.
+//   SCHLAGRender --midiinput
+//       MIDI input mapping: channel 1 pad start note C1..C4 and white/black pad
+//       key layout (note -> voice), plus unchanged channels 2..8.
+//   SCHLAGRender --morphdisplay
+//       Voice page morph preview: controls show morphed values without
+//       touching APVTS base values (knob, choice, labeled toggle, voice solo).
 //   SCHLAGRender --snapshot <prefix>
 //       Renders the editor snapshots (Dark + Cream) like the mockup does.
 //   SCHLAGRender --logo <out.png> [scale]
 //       Renders the vectorised SCHLAG logo on the template canvas (261 x 129).
 
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include "SchlagData.h"
+#include "SchlagParameters.h"
+#include "model/LockTargets.h"
+#include "model/Morph.h"
+#include "model/PresetManager.h"
+#include "model/VoiceGroups.h"
 #include "engine/LxrEngine.h"
 #include "ui/BrowserPopup.h"
+#include "ui/PresetDialog.h"
 #include "ui/SchlagEditorComponent.h"
 #include "ui/SchlagLogo.h"
 #include "ui/Snapshot.h"
@@ -29,10 +62,13 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_graphics/juce_graphics.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -73,6 +109,20 @@ bool writeWav (const juce::String& path, const std::vector<float>& interleaved, 
     return true;
 }
 
+template <typename T, typename Pred>
+T* findComponentIf (juce::Component& root, Pred&& pred)
+{
+    for (auto* child : root.getChildren())
+    {
+        if (auto* t = dynamic_cast<T*> (child))
+            if (pred (t))
+                return t;
+        if (auto* nested = findComponentIf<T> (*child, pred))
+            return nested;
+    }
+    return nullptr;
+}
+
 // ---------------------------------------------------------------------------
 int runEngineSmoke()
 {
@@ -107,6 +157,82 @@ int runEngineSmoke()
     std::cout << "total peak=" << totalPeak << "\n";
     std::cout << "SCHLAGRender: " << (ok ? "OK" : "FAILED") << "\n";
     return ok ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// Multi-instance isolation: every LxrEngine loads its own private DLL copy,
+// so two engines/processors in one process must not share sound or state.
+int runMultiInstance()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "multiinstance: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    {
+        LxrEngine a;
+        LxrEngine b;
+        a.init();
+        b.init();
+        check (a.getParam (8) == b.getParam (8), "two engines start with the same init kit");
+        a.noteOn (0, 60, 127);
+        std::array<float, LxrEngine::kBlockFrames> al {}, ar {}, al2 {}, ar2 {};
+        std::array<float, LxrEngine::kBlockFrames> bl {}, br {}, bl2 {}, br2 {};
+        float peakA = 0.0f;
+        float peakB = 0.0f;
+        for (int block = 0; block < 20; ++block)
+        {
+            a.render (al.data(), ar.data(), al2.data(), ar2.data());
+            b.render (bl.data(), br.data(), bl2.data(), br2.data());
+            for (size_t i = 0; i < al.size(); ++i)
+            {
+                peakA = std::max (peakA, std::abs (al[i]));
+                peakB = std::max (peakB, std::abs (bl[i]));
+            }
+        }
+        check (peakA > 0.05f, "first engine plays its triggered voice");
+        check (peakB == 0.0f, "second engine stays silent (separate globals)");
+
+        const uint8_t beforeB = b.getParam (8);
+        const uint8_t beforeA = a.getParam (8);
+        a.setParam (8, (uint8_t) ((beforeA + 12) % 128));
+        check (a.getParam (8) != beforeA && b.getParam (8) == beforeB,
+               "parameter change stays in the first engine");
+    }
+
+    {
+        auto p1 = std::make_unique<SchlagAudioProcessor>();
+        auto p2 = std::make_unique<SchlagAudioProcessor>();
+        p1->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        p2->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        p1->prepareToPlay (kSampleRate, kBlockSize);
+        p2->prepareToPlay (kSampleRate, kBlockSize);
+        juce::AudioBuffer<float> buf1 (2, kBlockSize), buf2 (2, kBlockSize);
+        juce::MidiBuffer m1, m2;
+        float peak1 = 0.0f;
+        float peak2 = 0.0f;
+        for (int block = 0; block < 20; ++block)
+        {
+            m1.clear();
+            m2.clear();
+            if (block == 0)
+                m1.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0);
+            buf1.clear();
+            buf2.clear();
+            p1->processBlock (buf1, m1);
+            p2->processBlock (buf2, m2);
+            peak1 = std::max (peak1, buf1.getMagnitude (0, 0, kBlockSize));
+            peak2 = std::max (peak2, buf2.getMagnitude (0, 0, kBlockSize));
+        }
+        check (peak1 > 0.01f, "first processor renders its triggered note");
+        check (peak2 == 0.0f, "second processor is silent (no shared engine)");
+    }
+
+    std::cout << "multiinstance: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,11 +359,19 @@ int runStateTest()
         if (auto* p = a->getAPVTS().getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
     };
+    // Kit A selection loads kit 2; the p8/p50 values below are set after it
+    // and must survive the state roundtrip (restore must not reload Kit A).
+    setParamNormalized ("morphKitA", 2);
+    setParamNormalized ("morphKitB", 4);
     setParamNormalized ("p8", 47);    // Drum 1 Coarse (raw 0..67 + 60)
     setParamNormalized ("p50", 90);   // Drum 1 Decay
     setParamNormalized ("masterVolume", 55);
     setParamNormalized ("fxDelayReturn", 100);
     setParamNormalized ("fxVerbDecay", 33);
+    setParamNormalized ("sendDelay1", 111);
+    setParamNormalized ("sendVerb6", 77);
+    setParamNormalized ("midiStartNote", 2);
+    setParamNormalized ("midiPadKeyLayout", 1);
 
     {
         auto& model = *a->getPatternModel();
@@ -254,6 +388,7 @@ int runStateTest()
         schlag::setStep (pat, 4, 41, d);
         model.markDirty (3);
     }
+    a->getPatternModel()->setPatternKitPreset (7, 42);
 
     juce::MemoryBlock state;
     a->getStateInformation (state);
@@ -262,7 +397,9 @@ int runStateTest()
     b->setStateInformation (state.getData(), (int) state.getSize());
 
     int mismatches = 0;
-    for (const char* id : { "p8", "p50", "masterVolume", "fxDelayReturn", "fxVerbDecay" })
+    for (const char* id : { "p8", "p50", "masterVolume", "fxDelayReturn", "fxVerbDecay",
+                            "sendDelay1", "sendVerb6", "morphKitA", "morphKitB",
+                            "midiStartNote", "midiPadKeyLayout" })
     {
         auto* pa = a->getAPVTS().getRawParameterValue (id);
         auto* pb = b->getAPVTS().getRawParameterValue (id);
@@ -287,9 +424,916 @@ int runStateTest()
             ++mismatches;
         }
     }
+    if (a->getPatternModel()->patternKitPreset (7) != b->getPatternModel()->patternKitPreset (7))
+    {
+        std::cout << "kit map mismatch: nr 7\n";
+        ++mismatches;
+    }
 
     std::cout << "state bytes=" << state.getSize() << " mismatches=" << mismatches << "\n";
     return mismatches == 0 ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// Sequencer full expansion (ROADMAP C) + small UI fixes.
+int runSeqEditTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "seqedit: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    // ---- parameters: full lock list, kit follow / note lock, p114 >= 1
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        auto* lock1 = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("lock1Dest"));
+        auto* lock2 = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("lock2Dest"));
+        check (lock1 != nullptr && lock2 != nullptr
+               && lock1->choices.size() == schlag::kLockTargetCount
+               && lock2->choices.size() == schlag::kLockTargetCount,
+               "Lock 1/2 use the full firmware mod-target list");
+        check (lock1 != nullptr && lock1->choices[0] == "Off"
+               && lock1->choices[2] == "D1 Coarse",
+               "lock choices start Off, D1 Coarse");
+        check (schlag::lockTargetParamForChoice (0) == -1,
+               "Off maps to dest -1");
+        check (schlag::lockTargetParamForChoice (2) == 8
+               && schlag::lockTargetParamForChoice (3) == 9,
+               "D1 Coarse/Fine map to params 8/9");
+        bool anyHigh = false;
+        for (const auto& target : schlag::kLockTargets)
+            if (target.param >= 128)
+                anyHigh = true;
+        check (anyHigh, "lock list includes extended (>127) params");
+
+        auto* kitFollow = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("kitFollow"));
+        auto* noteLock = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("noteLock"));
+        check (kitFollow != nullptr && kitFollow->choices.size() == 2
+               && kitFollow->choices[0] == "OFF" && kitFollow->choices[1] == "ON"
+               && kitFollow->getIndex() == 1,
+               "kitFollow OFF/ON default ON");
+        check (noteLock != nullptr && noteLock->choices.size() == 2
+               && noteLock->choices[0] == "OFF" && noteLock->choices[1] == "ON"
+               && noteLock->getIndex() == 0,
+               "noteLock OFF/ON default OFF (note pitch works)");
+
+        auto* p114 = dynamic_cast<juce::AudioParameterInt*> (st.getParameter ("p114"));
+        check (p114 != nullptr, "p114 master sample rate parameter exists");
+        if (p114 != nullptr)
+        {
+            check (p114->getNormalisableRange().start >= 1.0f,
+                   "p114 range starts at 1");
+            check (std::abs (p114->convertFrom0to1 (0.0f) - 1.0f) < 0.001f,
+                   "p114 left end is 1");
+            p114->setValueNotifyingHost (p114->convertTo0to1 (0.0f));
+            st.copyState();
+            const float raw = st.getRawParameterValue ("p114")->load();
+            check (std::abs (raw - 1.0f) < 0.01f, "p114 clamps 0 to 1");
+        }
+    }
+
+    // ---- pattern detail fields, length, undo/redo
+    auto processor = std::make_unique<SchlagAudioProcessor>();
+    auto* model = processor->getPatternModel();
+    {
+        std::lock_guard<std::mutex> lock (model->getMutex());
+        auto& pat = model->pattern (0);
+        schlag::toggleStep (pat, 0, 0);
+        schlag::StepData d = schlag::getStep (pat, 0, 0);
+        d.velocity = 91;
+        d.prob = 37;
+        d.note = 66;
+        d.flam = 4;
+        d.shift = -5;
+        d.dest[0] = schlag::lockTargetParamForChoice (2);
+        d.dest[1] = 128;
+        d.value[0] = 88;
+        d.value[1] = 45;
+        schlag::setStep (pat, 0, 0, d);
+        schlag::setTrackLength (pat, 0, 37);
+    }
+    model->markDirty (0);
+    {
+        std::lock_guard<std::mutex> lock (model->getMutex());
+        const auto d = schlag::getStep (model->pattern (0), 0, 0);
+        check (d.velocity == 91 && d.prob == 37 && d.note == 66
+               && d.flam == 4 && d.shift == -5
+               && d.dest[0] == 8 && d.dest[1] == 128 && d.value[0] == 88
+               && d.value[1] == 45,
+               "detail fields (velocity/prob/note/ratchet/shift/lock) roundtrip");
+        check (schlag::trackLength (model->pattern (0), 0) == 37,
+               "track length 37 stored");
+    }
+
+    model->clearHistory();
+    check (! model->canUndo() && ! model->canRedo(), "fresh history empty");
+    model->beginEdit (0);
+    {
+        std::lock_guard<std::mutex> lock (model->getMutex());
+        auto& pat = model->pattern (0);
+        schlag::StepData d = schlag::getStep (pat, 0, 0);
+        d.prob = 11;
+        schlag::setStep (pat, 0, 0, d);
+        schlag::setTrackLength (pat, 0, 12);
+    }
+    model->markDirty (0);
+    check (model->undo(), "pattern undo succeeds");
+    {
+        std::lock_guard<std::mutex> lock (model->getMutex());
+        check (schlag::getStep (model->pattern (0), 0, 0).prob == 37
+               && schlag::trackLength (model->pattern (0), 0) == 37,
+               "undo restores prob and track length");
+    }
+    check (model->redo(), "pattern redo succeeds");
+    {
+        std::lock_guard<std::mutex> lock (model->getMutex());
+        check (schlag::getStep (model->pattern (0), 0, 0).prob == 11
+               && schlag::trackLength (model->pattern (0), 0) == 12,
+               "redo re-applies prob and track length");
+    }
+
+    // ---- pattern set load -> kit-follow mapping + undo/redo + kit load
+    {
+        const auto tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                    .getChildFile ("schlag_seqedit_test");
+        tempFolder.deleteRecursively();
+        schlag::PresetManager pm (tempFolder);
+
+        model->clearHistory();
+        schlag::PatternBytes old0;
+        {
+            std::lock_guard<std::mutex> lock (model->getMutex());
+            old0 = model->pattern (0);
+        }
+        const int brownie = pm.findPresetIndexByName ("Brownie");
+        check (brownie >= 0, "findPresetIndexByName Brownie");
+        check (pm.findPresetIndexByName ("BROWNIE") == brownie,
+               "findPresetIndexByName is case-insensitive");
+        check (pm.findPresetIndexByName ("No Such Kit") == -1,
+               "findPresetIndexByName unknown -> -1");
+
+        check (pm.loadProjectPatterns (0, *model), "load project pattern set 0");
+        const int kit0 = model->patternKitPreset (0);
+        check (kit0 == brownie && kit0 >= 0, "project 0 slot 0 maps to Brownie kit");
+        check (model->patternKitPreset (1) == pm.findPresetIndexByName ("Brownie2"),
+               "project 0 slot 1 maps to Brownie2 kit");
+
+        auto& st = processor->getAPVTS();
+        if (auto* p = st.getParameter ("p50"))
+            p->setValueNotifyingHost (p->convertTo0to1 (5.0f));
+        st.copyState();
+        const float beforeP50 = st.getRawParameterValue ("p50")->load();
+        check (pm.loadPatternKit (0, *model, st), "loadPatternKit slot 0");
+        const float afterP50 = st.getRawParameterValue ("p50")->load();
+        check (std::abs (afterP50 - beforeP50) > 0.5f,
+               "kit follow loaded the mapped kit (p50 changed)");
+
+        check (model->undo(), "undo pattern set load");
+        {
+            std::lock_guard<std::mutex> lock (model->getMutex());
+            check (model->pattern (0) == old0, "undo restores previous pattern 0");
+            check (! schlag::isEmpty (model->pattern (0)), "restored pattern has the marker step");
+        }
+        check (model->patternKitPreset (0) == -1, "undo restores previous kit map (-1)");
+        check (model->redo(), "redo pattern set load");
+        check (model->patternKitPreset (0) == kit0, "redo restores kit map");
+        {
+            std::lock_guard<std::mutex> lock (model->getMutex());
+            check (! schlag::isEmpty (model->pattern (0)), "project 0 pattern 0 non-empty");
+        }
+        tempFolder.deleteRecursively();
+    }
+
+    // ---- REC captures a played MIDI note into the active pattern
+    {
+        auto recProcessor = std::make_unique<SchlagAudioProcessor>();
+        recProcessor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        recProcessor->prepareToPlay (kSampleRate, kBlockSize);
+        recProcessor->selectPattern (0);
+        recProcessor->setRecording (true);
+        recProcessor->setTransportPlaying (true);
+
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 3; ++b)
+        {
+            midi.clear();
+            buffer.clear();
+            if (b == 1)
+                midi.addEvent (juce::MidiMessage::noteOn (2, 60, (juce::uint8) 100), 0);
+            recProcessor->processBlock (buffer, midi);
+        }
+        bool recordedNote = false;
+        {
+            std::lock_guard<std::mutex> lock (recProcessor->getPatternModel()->getMutex());
+            const auto& pat = recProcessor->getPatternModel()->pattern (0);
+            for (int s = 0; s < 64; ++s)
+                if (schlag::stepOn (pat, 0, s))
+                    recordedNote = true;
+        }
+        check (recordedNote, "REC captures a MIDI note into pattern 0");
+        recProcessor->setRecording (false);
+    }
+
+    // ---- step velocity controls the loudness of that step in playback
+    {
+        auto renderStepPeak = [] (int velocity) -> float
+        {
+            auto p = std::make_unique<SchlagAudioProcessor>();
+            p->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            p->prepareToPlay (kSampleRate, kBlockSize);
+            {
+                auto* m = p->getPatternModel();
+                std::lock_guard<std::mutex> lock (m->getMutex());
+                auto& pat = m->pattern (0);
+                schlag::toggleStep (pat, 0, 0);
+                schlag::StepData d = schlag::getStep (pat, 0, 0);
+                d.velocity = (uint8_t) velocity;
+                schlag::setStep (pat, 0, 0, d);
+                m->markDirty (0);
+            }
+            p->selectPattern (0);
+            p->setTransportPlaying (true);
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            float peak = 0.0f;
+            // Two bars at 120 bpm: the first kick on step 0 has decayed well
+            // before the second bar, so the maximum is the step's own peak.
+            for (int b = 0; b < 200; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                p->processBlock (buffer, midi);
+                peak = std::max (peak, buffer.getMagnitude (0, 0, kBlockSize));
+            }
+            return peak;
+        };
+        const float lowPeak = renderStepPeak (24);
+        const float highPeak = renderStepPeak (127);
+        std::cout << "seqedit: velocity 24 peak=" << lowPeak
+                  << " velocity 127 peak=" << highPeak << "\n";
+        check (lowPeak > 0.0005f && highPeak > lowPeak * 2.0f,
+               "step velocity changes the rendered loudness");
+    }
+
+    // ---- loading a preset pattern set shows its steps in the SEQ page
+    {
+        auto seqProcessor = std::make_unique<SchlagAudioProcessor>();
+        schlag::PresetManager pm;
+        auto* m = seqProcessor->getPatternModel();
+        check (pm.loadProjectPatterns (0, *m), "load project 0 for SEQ display");
+        PatternPage page (seqProcessor->getAPVTS(), seqProcessor.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        const auto image = page.createComponentSnapshot (
+            juce::Rectangle<int> (0, 0, 720, 560));
+        auto pixel = [&image] (int x, int y)
+        {
+            return image.getPixelAt (x, y).getARGB();
+        };
+        // Track 0 step 0 is active in project 0 slot 0 (project 1 has other
+        // steps); the cell is drawn with the accent ink, while track 1 step 0
+        // stays empty and darker.
+        const int activeX = 112 + 4;
+        const int activeY = 52 + 12;
+        const int emptyY = 52 + 24 + 12;
+        const int activePixel = pixel (activeX, activeY);
+        const int emptyPixel = pixel (activeX, emptyY);
+        std::cout << "seqedit: project 0 slot 0 step0 pixel=" << activePixel
+                  << " empty cell=" << emptyPixel << "\n";
+        check (activePixel != emptyPixel,
+               "loaded pattern set renders its active steps in SEQ");
+    }
+
+    // ---- built-in ELABS/ENTROPIA pattern sets + preset -> pattern auto display
+    {
+        auto presetProc = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (presetProc->getAPVTS(), 0, presetProc.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        auto* combo = findComponentIf<polyui::PresetComboBox> (
+            component, [] (polyui::PresetComboBox*) { return true; });
+        polyui::BrowserPopup* browser = nullptr;
+        if (combo != nullptr && combo->onShowPopup != nullptr)
+        {
+            combo->onShowPopup();
+            browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+        }
+        auto* model = presetProc->getPatternModel();
+        auto* pm = presetProc->getPresetManager();
+        check (browser != nullptr && browser->onEntryChosen != nullptr,
+               "preset browser available for preset->pattern test");
+        check (schlag::PresetManager::getProjectCount() == 9
+               && schlag::PresetManager::getProjectName (7) == "ELABS"
+               && schlag::PresetManager::getProjectNonEmptyPatterns (7) == 6
+               && schlag::PresetManager::getProjectName (8) == "ENTROPIA"
+               && schlag::PresetManager::getProjectNonEmptyPatterns (8) == 1,
+               "built-in ELABS (6) and ENTROPIA (1) pattern sets present");
+        if (browser != nullptr && browser->onEntryChosen != nullptr)
+        {
+            const auto& presets = pm->getPresets();
+            check ((int) presets.size() > 7 && presets[1].name == "TEKKNO"
+                   && presets[2].name == "BOOM808" && presets[7].name == "NTRPBT1",
+                   "preset list starts with the ELABS kits (TEKKNO, BOOM808, ..., NTRPBT1)");
+
+            browser->onEntryChosen (1); // TEKKNO -> ELABS slot 0
+            check (model->loadedProject() == 7, "preset TEKKNO loads the ELABS pattern set");
+            check (model->takeRequest() == 0, "preset TEKKNO shows ELABS pattern 0");
+            {
+                std::lock_guard<std::mutex> lock (model->getMutex());
+                check (! schlag::isEmpty (model->pattern (0)), "ELABS pattern 0 non-empty");
+                schlag::toggleStep (model->pattern (0), 6, 63); // marker edit
+            }
+            const float tekknoP50 = presetProc->getAPVTS().getRawParameterValue ("p50")->load();
+            check (std::abs (tekknoP50 - 42.0f) < 0.5f, "TEKKNO kit loaded (p50=42)");
+
+            browser->onEntryChosen (2); // BOOM808 -> same set, ELABS slot 1 (no reload)
+            check (model->loadedProject() == 7, "BOOM808 keeps the loaded ELABS set");
+            check (model->takeRequest() == 1, "BOOM808 shows ELABS pattern 1");
+            {
+                std::lock_guard<std::mutex> lock (model->getMutex());
+                check (schlag::stepOn (model->pattern (0), 6, 63),
+                       "switching within ELABS keeps edits in pattern 0");
+            }
+
+            browser->onEntryChosen (7); // NTRPBT1 -> ENTROPIA slot 0
+            check (model->loadedProject() == 8, "preset NTRPBT1 loads the ENTROPIA pattern set");
+            check (model->takeRequest() == 0, "preset NTRPBT1 shows ENTROPIA pattern 0");
+            check (! schlag::isEmpty (model->pattern (0)), "ENTROPIA pattern 0 non-empty");
+
+            check (model->undo(), "undo preset->pattern project switch");
+            check (model->loadedProject() == 7, "undo restores ELABS project");
+            check (schlag::stepOn (model->pattern (0), 6, 63),
+                   "undo restores ELABS edits");
+            check (model->redo(), "redo preset->pattern project switch");
+            check (model->loadedProject() == 8, "redo restores ENTROPIA project");
+
+            // A kit used by several patterns (Badonka: FACTORY 3/4/5) gets a
+            // selector button that cycles through all of them.
+            int badonkaIndex = -1;
+            for (int i = 0; i < (int) presets.size(); ++i)
+                if (presets[(size_t) i].name.equalsIgnoreCase ("Badonka"))
+                {
+                    badonkaIndex = i;
+                    break;
+                }
+            check (badonkaIndex >= 0, "Badonka preset present");
+            if (badonkaIndex >= 0)
+            {
+                const auto locations = pm->getPatternLocationsForPreset (badonkaIndex);
+                check (locations.size() == 3, "Badonka maps to 3 patterns");
+                browser->onEntryChosen (badonkaIndex);
+                check (model->loadedProject() == locations[0].project
+                       && model->takeRequest() == locations[0].slot,
+                       "Badonka shows its first pattern (FACTORY 3 slot 4)");
+                auto* selector = findComponentIf<polyui::MacroSixPushButton> (
+                    component, [] (polyui::MacroSixPushButton* b)
+                               { return b->getButtonText().contains ("(1/3)"); });
+                check (selector != nullptr && selector->onClick != nullptr,
+                       "multi-pattern preset shows the pattern selector (1/3)");
+                if (selector != nullptr && selector->onClick != nullptr)
+                {
+                    selector->onClick();
+                    check (model->loadedProject() == locations[1].project
+                           && model->takeRequest() == locations[1].slot
+                           && selector->getButtonText().contains ("(2/3)"),
+                           "selector cycles to Badonka pattern 2 (FACTORY 4 slot 2)");
+                    selector->onClick();
+                    check (model->loadedProject() == locations[2].project
+                           && model->takeRequest() == locations[2].slot
+                           && selector->getButtonText().contains ("(3/3)"),
+                           "selector cycles to Badonka pattern 3 (FACTORY 5 slot 13)");
+                    selector->onClick();
+                    check (model->loadedProject() == locations[0].project
+                           && model->takeRequest() == locations[0].slot
+                           && selector->getButtonText().contains ("(1/3)"),
+                           "selector wraps back to Badonka pattern 1");
+                }
+            }
+        }
+    }
+
+    // ---- preset switch while playing switches the running pattern immediately
+    {
+        auto runProc = std::make_unique<SchlagAudioProcessor>();
+        runProc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        runProc->prepareToPlay (kSampleRate, kBlockSize);
+        SchlagEditorComponent component (runProc->getAPVTS(), 0, runProc.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        auto* combo = findComponentIf<polyui::PresetComboBox> (
+            component, [] (polyui::PresetComboBox*) { return true; });
+        polyui::BrowserPopup* browser = nullptr;
+        if (combo != nullptr && combo->onShowPopup != nullptr)
+        {
+            combo->onShowPopup();
+            browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+        }
+        auto* model = runProc->getPatternModel();
+        check (browser != nullptr && browser->onEntryChosen != nullptr,
+               "preset browser available for live preset switch test");
+        if (browser != nullptr && browser->onEntryChosen != nullptr)
+        {
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            auto pump = [&] (int blocks)
+            {
+                for (int b = 0; b < blocks; ++b)
+                {
+                    midi.clear();
+                    buffer.clear();
+                    runProc->processBlock (buffer, midi);
+                }
+            };
+            browser->onEntryChosen (1); // TEKKNO -> ELABS slot 0
+            runProc->setTransportPlaying (true);
+            pump (30);
+            check (model->isRunning() && model->activePattern() == 0,
+                   "playing ELABS pattern 0 before the live preset switch");
+
+            browser->onEntryChosen (2); // BOOM808 -> ELABS slot 1
+            pump (1);
+            check (model->isRunning() && model->activePattern() == 1,
+                   "live preset switch activates ELABS pattern 1 immediately");
+
+            const int brownie = runProc->getPresetManager()->findPresetIndexByName ("Brownie");
+            browser->onEntryChosen (brownie); // project 0 slot 0
+            pump (1);
+            check (model->loadedProject() == 0 && model->isRunning()
+                   && model->activePattern() == 0,
+                   "live preset switch to another project activates its slot immediately");
+
+            model->requestPattern (5, true);
+            pump (1);
+            check (model->activePattern() == 5,
+                   "immediate pattern request switches the running engine");
+        }
+    }
+
+    // ---- loaded preset pattern set plays audibly
+    {
+        auto playProc = std::make_unique<SchlagAudioProcessor>();
+        playProc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        playProc->prepareToPlay (kSampleRate, kBlockSize);
+        playProc->getPresetManager()->rescan();
+        check (playProc->getPresetManager()->loadProjectPatterns (0, *playProc->getPatternModel()),
+               "load project 0 into processor for playback");
+        playProc->selectPattern (0);
+        playProc->setTransportPlaying (true);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        float peak = 0.0f;
+        int triggered = 0;
+        for (int b = 0; b < 190; ++b)
+        {
+            midi.clear();
+            buffer.clear();
+            playProc->processBlock (buffer, midi);
+            peak = std::max (peak, buffer.getMagnitude (0, 0, kBlockSize));
+            if (playProc->getPatternModel()->firedTriggers() != 0)
+                ++triggered;
+        }
+        std::cout << "seqedit: preset pattern 0 playback peak=" << peak
+                  << " triggeredBlocks=" << triggered << "\n";
+        check (peak > 0.005f && triggered > 0,
+               "preset pattern set 0 plays audibly");
+    }
+
+    // ---- loading a preset pattern set through the header browser shows it in SEQ
+    {
+        auto uiProcessor = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (uiProcessor->getAPVTS(), 0, uiProcessor.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        auto* combo = findComponentIf<polyui::PresetComboBox> (
+            component, [] (polyui::PresetComboBox*) { return true; });
+        check (combo != nullptr && combo->onShowPopup != nullptr,
+               "header preset combo opens the preset browser");
+        polyui::BrowserPopup* browser = nullptr;
+        if (combo != nullptr && combo->onShowPopup != nullptr)
+        {
+            combo->onShowPopup();
+            browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+        }
+        check (browser != nullptr && browser->onEntryChosen != nullptr,
+               "preset browser has an entry callback");
+        if (browser != nullptr && browser->onEntryChosen != nullptr)
+        {
+            browser->onEntryChosen (1000); // kPatternSetIdBase + project 0
+            browser->setVisible (false);
+        }
+        const int brownieIndex = uiProcessor->getPresetManager()->findPresetIndexByName ("Brownie");
+        check (brownieIndex >= 0 && combo != nullptr
+               && combo->getSelectedId() == brownieIndex + 1,
+               "kit follow updates the header preset dropdown");
+        component.setPage (2);
+        const auto image = component.createComponentSnapshot (component.getLocalBounds());
+        const int x = designtokens::edgeMargin + 112 + 4;
+        const int activeY = schlagui::kBodyTop + 52 + 12;
+        const int emptyY = schlagui::kBodyTop + 52 + 24 + 12;
+        const int activePixel = image.getPixelAt (x, activeY).getARGB();
+        const int emptyPixel = image.getPixelAt (x, emptyY).getARGB();
+        std::cout << "seqedit: browser pattern set active=" << activePixel
+                  << " empty=" << emptyPixel << "\n";
+        check (activePixel != emptyPixel,
+               "preset pattern set loaded via browser renders active steps in SEQ");
+    }
+
+    // ---- Save As uses the KLANG PresetNameDialog (name + description + folder)
+    {
+        struct TempPresetController : public SchlagController
+        {
+            explicit TempPresetController (juce::File folder) : manager (folder) {}
+            schlag::PresetManager* getPresetManager() override { return &manager; }
+            schlag::PresetManager manager;
+        };
+
+        const auto tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                    .getChildFile ("schlag_dialog_test");
+        tempFolder.deleteRecursively();
+        TempPresetController tempController (tempFolder);
+        auto dialogProcessor = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (dialogProcessor->getAPVTS(), 0, &tempController);
+        component.setSize (component.getWidth(), component.getHeight());
+        component.setPage (0);
+
+        auto* saveAsBtn = findComponentIf<polyui::MacroSixPushButton> (
+            component, [] (polyui::MacroSixPushButton* b) { return b->getButtonText() == "Save As"; });
+        check (saveAsBtn != nullptr && saveAsBtn->onClick != nullptr, "Save As button present");
+        polyui::PresetNameDialog* dialog = nullptr;
+        if (saveAsBtn != nullptr && saveAsBtn->onClick != nullptr)
+        {
+            saveAsBtn->onClick();
+            dialog = findComponentIf<polyui::PresetNameDialog> (
+                component, [] (polyui::PresetNameDialog*) { return true; });
+        }
+        check (dialog != nullptr && dialog->isVisible()
+               && dialog->onAccept != nullptr,
+               "Save As opens the KLANG PresetNameDialog");
+        if (dialog != nullptr && dialog->onAccept != nullptr)
+        {
+            polyui::PresetNameDialog::State state;
+            state.nameText = "Dialog Test";
+            state.descriptionText = "Dialog description";
+            state.folderKey = "";
+            dialog->restoreState (state);
+            const auto restored = dialog->getState();
+            check (restored.nameText == "Dialog Test"
+                   && restored.descriptionText == "Dialog description",
+                   "dialog keeps name and description fields");
+            dialog->onAccept ("Dialog Test", "", "Dialog description");
+        }
+        check (dialog != nullptr && ! dialog->isVisible(), "dialog hides after accepting");
+        const auto& tempList = tempController.manager.getPresets();
+        int dialogPreset = -1;
+        for (int i = 0; i < (int) tempList.size(); ++i)
+            if (tempList[(size_t) i].kind == schlag::PresetInfo::Kind::UserPreset
+                && tempList[(size_t) i].name == "Dialog Test")
+                dialogPreset = i;
+        check (dialogPreset >= 0
+               && tempList[(size_t) dialogPreset].description == "Dialog description",
+               "dialog accepts a named preset with description");
+        check (tempFolder.getChildFile ("Dialog Test.xml").existsAsFile(),
+               "dialog wrote the preset XML to the user folder");
+
+        // Save (on the now selected user preset) edits the description in place.
+        auto* saveBtn = findComponentIf<polyui::MacroSixPushButton> (
+            component, [] (polyui::MacroSixPushButton* b) { return b->getButtonText() == "Save"; });
+        check (saveBtn != nullptr && saveBtn->onClick != nullptr, "Save button present");
+        if (saveBtn != nullptr && saveBtn->onClick != nullptr)
+        {
+            saveBtn->onClick();
+            dialog = findComponentIf<polyui::PresetNameDialog> (
+                component, [] (polyui::PresetNameDialog*) { return true; });
+            check (dialog != nullptr && dialog->isVisible()
+                   && dialog->getState().descriptionText == "Dialog description",
+                   "Save dialog shows the stored description");
+            if (dialog != nullptr && dialog->onAccept != nullptr)
+                dialog->onAccept ("", "", "Updated via Save");
+            const auto& updatedList = tempController.manager.getPresets();
+            int updatedIndex = -1;
+            for (int i = 0; i < (int) updatedList.size(); ++i)
+                if (updatedList[(size_t) i].kind == schlag::PresetInfo::Kind::UserPreset
+                    && updatedList[(size_t) i].name == "Dialog Test")
+                    updatedIndex = i;
+            check (updatedIndex >= 0
+                   && updatedList[(size_t) updatedIndex].description == "Updated via Save",
+                   "Save dialog updates the description in place");
+        }
+        tempFolder.deleteRecursively();
+    }
+
+    // ---- editing VELOCITY in the SEQ detail lane writes the step velocity
+    {
+        auto dragProcessor = std::make_unique<SchlagAudioProcessor>();
+        auto* dragModel = dragProcessor->getPatternModel();
+        {
+            std::lock_guard<std::mutex> lock (dragModel->getMutex());
+            auto& pat = dragModel->pattern (0);
+            schlag::toggleStep (pat, 0, 0);
+            schlag::StepData d = schlag::getStep (pat, 0, 0);
+            d.velocity = 127;
+            schlag::setStep (pat, 0, 0, d);
+        }
+        PatternPage page (dragProcessor->getAPVTS(), dragProcessor.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const float cellW = 588.0f / 64.0f;
+        const juce::Point<float> at (112.0f + 0.5f * cellW, 232.0f + 168.0f - 12.0f);
+        const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
+                                     0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                     now, at, now, 1, false);
+        page.mouseDown (down);
+        page.mouseUp (down);
+        int velocityAfter = -1;
+        {
+            std::lock_guard<std::mutex> lock (dragModel->getMutex());
+            velocityAfter = (int) schlag::getStep (dragModel->pattern (0), 0, 0).velocity;
+        }
+        std::cout << "seqedit: velocity lane drag after=" << velocityAfter << "\n";
+        check (velocityAfter >= 1 && velocityAfter < 20,
+               "VELOCITY detail drag lowers that step's velocity");
+    }
+
+    // ---- VELOCITY painting starts on an inactive step and fills all crossed steps
+    {
+        auto paintProcessor = std::make_unique<SchlagAudioProcessor>();
+        auto* paintModel = paintProcessor->getPatternModel();
+        {
+            std::lock_guard<std::mutex> lock (paintModel->getMutex());
+            auto& pat = paintModel->pattern (0);
+            schlag::toggleStep (pat, 0, 2); // active steps 2 and 4; 1,3,5 inactive
+            schlag::toggleStep (pat, 0, 4);
+        }
+        PatternPage page (paintProcessor->getAPVTS(), paintProcessor.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        // All tracks have length <= 32 here, so 32 steps fill the grid width.
+        const float cellW = 588.0f / 32.0f;
+        const float y = 232.0f + 168.0f - 8.0f - 0.35f * 152.0f; // ~35% velocity
+        const juce::Point<float> start (112.0f + 1.5f * cellW, y);
+        const juce::Point<float> end (112.0f + 5.5f * cellW, y);
+        const juce::MouseEvent down (source, start, juce::ModifierKeys(), 1.0f,
+                                     0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                     now, start, now, 1, false);
+        const juce::MouseEvent drag (source, end, juce::ModifierKeys(), 1.0f,
+                                     0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                     now, start, now, 1, true);
+        page.mouseDown (down);
+        page.mouseDrag (drag);
+        page.mouseUp (drag);
+        std::array<int, 6> paintVel {};
+        {
+            std::lock_guard<std::mutex> lock (paintModel->getMutex());
+            for (int s = 1; s <= 5; ++s)
+                paintVel[(size_t) s] = (int) schlag::getStep (paintModel->pattern (0), 0, s).velocity;
+        }
+        std::cout << "seqedit: paint velocities 1..5 ="
+                  << paintVel[1] << "," << paintVel[2] << "," << paintVel[3] << ","
+                  << paintVel[4] << "," << paintVel[5] << "\n";
+        check (paintVel[1] > 20 && paintVel[1] < 70
+               && paintVel[1] == paintVel[2] && paintVel[2] == paintVel[3]
+               && paintVel[3] == paintVel[4] && paintVel[4] == paintVel[5],
+               "VELOCITY drag started on an inactive step paints every crossed step");
+        check (paintModel->undo(), "paint gesture is one undo step");
+        {
+            std::lock_guard<std::mutex> lock (paintModel->getMutex());
+            check ((int) schlag::getStep (paintModel->pattern (0), 0, 1).velocity == 127
+                   && (int) schlag::getStep (paintModel->pattern (0), 0, 2).velocity == 127,
+                   "one undo restores all painted velocities");
+        }
+    }
+
+    // ---- 32 steps fill the full width; grid expands to 64 only past 32
+    {
+        auto zoomProcessor = std::make_unique<SchlagAudioProcessor>();
+        auto* zoomModel = zoomProcessor->getPatternModel();
+        {
+            std::lock_guard<std::mutex> lock (zoomModel->getMutex());
+            auto& pat = zoomModel->pattern (0);
+            for (int t = 0; t < schlag::kNumTracks; ++t)
+                schlag::setTrackLength (pat, t, 32);
+        }
+        PatternPage page (zoomProcessor->getAPVTS(), zoomProcessor.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const float cellW32 = 588.0f / 32.0f;
+        const juce::Point<float> at (112.0f + 10.5f * cellW32, 52.0f + 12.0f);
+        const juce::MouseEvent click (source, at, juce::ModifierKeys(), 1.0f,
+                                      0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                      now, at, now, 1, false);
+        page.mouseDown (click);
+        page.mouseUp (click);
+        {
+            std::lock_guard<std::mutex> lock (zoomModel->getMutex());
+            check (schlag::stepOn (zoomModel->pattern (0), 0, 10),
+                   "<=32 steps: 32 columns fill the width (click at step 10)");
+            schlag::setTrackLength (zoomModel->pattern (0), 0, 33);
+        }
+        page.patternSetLoaded(); // refresh cached with length 33 -> 64 columns
+        page.mouseDown (click);
+        page.mouseUp (click);
+        {
+            std::lock_guard<std::mutex> lock (zoomModel->getMutex());
+            check (schlag::stepOn (zoomModel->pattern (0), 0, 21)
+                   && schlag::stepOn (zoomModel->pattern (0), 0, 10),
+                   ">32 steps: grid expands to 64 columns (same x hits step 21)");
+        }
+    }
+
+    // ---- double click on the length box resets to the preset's original length
+    {
+        auto lenProcessor = std::make_unique<SchlagAudioProcessor>();
+        auto* lenModel = lenProcessor->getPatternModel();
+        const auto& pm = *lenProcessor->getPresetManager();
+        check (pm.loadProjectPatterns (0, *lenModel), "load project for length reset");
+        const int originalLength = pm.getProjectTrackLength (0, 0, 0);
+        {
+            std::lock_guard<std::mutex> lock (lenModel->getMutex());
+            schlag::setTrackLength (lenModel->pattern (0), 0, 37);
+        }
+        PatternPage page (lenProcessor->getAPVTS(), lenProcessor.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const juce::Point<float> at (95.0f, 52.0f + 12.0f);
+        const juce::MouseEvent dbl (source, at, juce::ModifierKeys(), 1.0f,
+                                    0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                    now, at, now, 2, false);
+        page.mouseDown (dbl);
+        page.mouseUp (dbl);
+        int afterReset = 0;
+        {
+            std::lock_guard<std::mutex> lock (lenModel->getMutex());
+            afterReset = (int) schlag::trackLength (lenModel->pattern (0), 0);
+        }
+        std::cout << "seqedit: length double-click reset=" << afterReset
+                  << " preset=" << originalLength << "\n";
+        check (originalLength > 0 && afterReset == originalLength,
+               "double click resets track length to the preset default");
+        check (lenModel->undo(), "length double-click is undoable");
+        {
+            std::lock_guard<std::mutex> lock (lenModel->getMutex());
+            check ((int) schlag::trackLength (lenModel->pattern (0), 0) == 37,
+                   "undo restores the edited track length");
+        }
+    }
+
+    // ---- NOTE lane edits the step note and turns NOTE LOCK off
+    {
+        auto noteProcessor = std::make_unique<SchlagAudioProcessor>();
+        auto* noteModel = noteProcessor->getPatternModel();
+        {
+            std::lock_guard<std::mutex> lock (noteModel->getMutex());
+            auto& pat = noteModel->pattern (0);
+            schlag::toggleStep (pat, 0, 0);
+            schlag::StepData d = schlag::getStep (pat, 0, 0);
+            d.note = 60;
+            schlag::setStep (pat, 0, 0, d);
+        }
+        if (auto* p = noteProcessor->getAPVTS().getParameter ("noteLock"))
+            p->setValueNotifyingHost (p->convertTo0to1 (1.0f)); // force ON
+        PatternPage page (noteProcessor->getAPVTS(), noteProcessor.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        auto* noteTab = findComponentIf<polyui::MacroSixPushButton> (
+            page, [] (polyui::MacroSixPushButton* b) { return b->getButtonText() == "NOTE"; });
+        check (noteTab != nullptr && noteTab->onClick != nullptr, "NOTE detail tab present");
+        if (noteTab != nullptr && noteTab->onClick != nullptr)
+        {
+            noteTab->onClick();
+            const auto source = juce::Desktop::getInstance().getMainMouseSource();
+            const auto now = juce::Time::getCurrentTime();
+            const float cellW = 588.0f / 32.0f;
+            const float topY = 232.0f + 168.0f - 8.0f - 0.9f * 152.0f; // high note
+            const juce::Point<float> at (112.0f + 0.5f * cellW, topY);
+            const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
+                                         0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                         now, at, now, 1, false);
+            page.mouseDown (down);
+            page.mouseUp (down);
+            int noteAfter = 0;
+            {
+                std::lock_guard<std::mutex> lock (noteModel->getMutex());
+                noteAfter = (int) schlag::getStep (noteModel->pattern (0), 0, 0).note;
+            }
+            const float lock = noteProcessor->getAPVTS().getRawParameterValue ("noteLock")->load();
+            std::cout << "seqedit: NOTE lane edit note=" << noteAfter
+                      << " noteLock=" << lock << "\n";
+            check (noteAfter > 100, "NOTE lane drag changes the step note");
+            check (lock < 0.5f, "NOTE lane edit turns NOTE LOCK off");
+        }
+    }
+
+    // ---- VELOCITY edit while the sequencer is playing reaches the engine
+    {
+        auto liveProc = std::make_unique<SchlagAudioProcessor>();
+        liveProc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        liveProc->prepareToPlay (kSampleRate, kBlockSize);
+        auto* liveModel = liveProc->getPatternModel();
+        {
+            std::lock_guard<std::mutex> lock (liveModel->getMutex());
+            auto& pat = liveModel->pattern (0);
+            schlag::toggleStep (pat, 0, 0);
+            schlag::setTrackLength (pat, 0, 1); // step 0 repeats every 16th
+            schlag::StepData d = schlag::getStep (pat, 0, 0);
+            d.velocity = 127;
+            schlag::setStep (pat, 0, 0, d);
+            liveModel->markDirty (0);
+        }
+        liveProc->selectPattern (0);
+        liveProc->setTransportPlaying (true);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        auto peakFor = [&] (int blocks)
+        {
+            float peak = 0.0f;
+            for (int b = 0; b < blocks; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                liveProc->processBlock (buffer, midi);
+                peak = std::max (peak, buffer.getMagnitude (0, 0, kBlockSize));
+            }
+            return peak;
+        };
+        const float before = peakFor (24);
+        PatternPage page (liveProc->getAPVTS(), liveProc.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const float cellW = 588.0f / 64.0f;
+        const juce::Point<float> at (112.0f + 0.5f * cellW, 232.0f + 168.0f - 12.0f);
+        const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
+                                     0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                     now, at, now, 1, false);
+        page.mouseDown (down);
+        page.mouseUp (down);
+        const float editedVelocity = (float) schlag::getStep (liveModel->pattern (0), 0, 0).velocity;
+        peakFor (40); // let the previous loud steps decay
+        const float after = peakFor (24);
+        std::cout << "seqedit: live velocity edit after=" << editedVelocity
+                  << " beforePeak=" << before << " afterPeak=" << after << "\n";
+        check (before > 0.01f && after > 0.0005f && after < before * 0.5f,
+               "velocity edit during playback changes the sound immediately");
+    }
+
+    // ---- master sample rate at 1 is still audible
+    {
+        auto srProcessor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = srProcessor->getAPVTS();
+        if (auto* p = st.getParameter ("p114"))
+            p->setValueNotifyingHost (0.0f); // normalized minimum = 1
+        srProcessor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        srProcessor->prepareToPlay (kSampleRate, kBlockSize);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        float peak = 0.0f;
+        for (int b = 0; b < 20; ++b)
+        {
+            midi.clear();
+            buffer.clear();
+            if (b == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0);
+            srProcessor->processBlock (buffer, midi);
+            peak = std::max (peak, buffer.getMagnitude (0, 0, kBlockSize));
+        }
+        std::cout << "seqedit: p114=1 peak=" << peak << "\n";
+        check (peak > 0.001f, "master sample rate left end (1) still produces sound");
+    }
+
+    // ---- voice Copy/Paste buttons + tooltips (UI change)
+    {
+        auto uiProcessor = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (uiProcessor->getAPVTS(), 0, uiProcessor.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        auto* copyBtn = findComponentIf<polyui::MacroSixPushButton> (
+            component, [] (polyui::MacroSixPushButton* b)
+                       { return b->getButtonText() == "Copy Voice"; });
+        auto* pasteBtn = findComponentIf<polyui::MacroSixPushButton> (
+            component, [] (polyui::MacroSixPushButton* b)
+                       { return b->getButtonText() == "Paste Voice"; });
+        check (copyBtn != nullptr && pasteBtn != nullptr,
+               "voice buttons read Copy Voice / Paste Voice");
+        check (copyBtn != nullptr && copyBtn->getTooltip() == "Works for same Voice Type."
+               && pasteBtn != nullptr && pasteBtn->getTooltip() == "Works for same Voice Type.",
+               "Copy/Paste tooltips say Works for same Voice Type.");
+    }
+
+    std::cout << "seqedit: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -396,6 +1440,48 @@ int runMeter()
             ++failures;
     }
 
+    // Header output-level meter: idle 0, a triggered note raises the master
+    // output peak (after volume), and it releases over the following half second.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        processor->prepareToPlay (kSampleRate, kBlockSize);
+
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+
+        auto processBlocks = [&] (int count)
+        {
+            for (int b = 0; b < count; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                processor->processBlock (buffer, midi);
+            }
+        };
+
+        processBlocks (8);
+        const float idle = processor->getOutputLevel();
+
+        midi.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0);
+        buffer.clear();
+        processor->processBlock (buffer, midi);
+        midi.clear();
+        const float atHit = processor->getOutputLevel();
+
+        processBlocks (4);
+        const float after50 = processor->getOutputLevel();
+
+        processBlocks (43);
+        const float after550 = processor->getOutputLevel();
+
+        std::cout << "meter header output: idle=" << idle << " atHit=" << atHit
+                  << " after50ms=" << after50 << " after550ms=" << after550 << "\n";
+        if (idle > 0.0001f || atHit < 0.02f || after50 < 0.02f
+            || ! std::isfinite (atHit) || after550 >= after50)
+            ++failures;
+    }
+
     std::cout << "meter: " << (failures == 0 ? "OK" : "FAILED") << "\n";
     return failures == 0 ? 0 : 2;
 }
@@ -494,11 +1580,36 @@ int runPresetsTest()
                 found = true;
         check (found, "rescan lists saved user preset");
     }
+    // Save As folder + description round-trip (KLANG-style preset XML).
+    {
+        const int descIndex = manager.saveUserPreset ("Described Test", processor->getAPVTS(),
+                                                      "Warm sub bass", "Drums/Live");
+        check (descIndex >= 0, "save user preset with description/folder");
+        const auto& descList = manager.getPresets();
+        check (descIndex < (int) descList.size()
+               && descList[(size_t) descIndex].description == "Warm sub bass"
+               && descList[(size_t) descIndex].folderKey == "Drums/Live",
+               "description and folderKey survive rescan");
+        const auto descFile = tempFolder.getChildFile ("Drums").getChildFile ("Live")
+                                  .getChildFile ("Described Test.xml");
+        check (descFile.existsAsFile(), "Save As subfolder file written");
+        auto xml = juce::XmlDocument::parse (descFile);
+        check (xml != nullptr && xml->getStringAttribute ("description") == "Warm sub bass",
+               "description stored in preset XML");
+        const int updated = manager.saveUserPresetToFile (descFile, "Described Test",
+                                                         processor->getAPVTS(),
+                                                         "Updated description");
+        check (updated >= 0
+               && manager.getPresets()[(size_t) updated].description == "Updated description",
+               "Save updates description in place");
+        check (manager.getPresets()[(size_t) updated].folderKey == "Drums/Live",
+               "Save keeps the preset folder");
+    }
     tempFolder.deleteRecursively();
 
     // Pattern sets: load project 0 into the model, compare with the binary blob.
     auto* model = processor->getPatternModel();
-    check (schlag::PresetManager::getProjectCount() == 7, "project count");
+    check (schlag::PresetManager::getProjectCount() == 9, "project count");
     int nonEmptyAfterLoad = 0;
     if (manager.loadProjectPatterns (0, *model))
     {
@@ -651,6 +1762,1134 @@ int runHiHatTest()
 }
 
 // ---------------------------------------------------------------------------
+// FX sends: APVTS parameters, audible delay send tail and interactive matrix.
+int runFxTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "fx: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    const char* busIds[3] = { "sendDelay", "sendRing", "sendVerb" };
+
+    // 1) All 18 send parameters exist with range 0..127 and default 0.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        int found = 0, defaultsOk = 0, rangeOk = 0;
+        for (int bus = 0; bus < 3; ++bus)
+            for (int v = 0; v < 6; ++v)
+            {
+                const juce::String id = juce::String (busIds[bus]) + juce::String (v + 1);
+                auto* raw = processor->getAPVTS().getRawParameterValue (id);
+                auto* param = processor->getAPVTS().getParameter (id);
+                if (raw == nullptr || param == nullptr)
+                {
+                    std::cout << "fx: missing parameter " << id << "\n";
+                    continue;
+                }
+                ++found;
+                if (std::abs (raw->load()) < 1e-4f)
+                    ++defaultsOk;
+                else
+                    std::cout << "fx: non-zero default " << id << "=" << raw->load() << "\n";
+                const auto range = param->getNormalisableRange();
+                if (std::abs (range.start - 0.0f) < 1e-4f && std::abs (range.end - 127.0f) < 1e-4f)
+                    ++rangeOk;
+            }
+        std::cout << "fx: send params found=" << found << " defaultsZero=" << defaultsOk
+                  << " range0..127=" << rangeOk << "\n";
+        check (found == 18 && defaultsOk == 18 && rangeOk == 18, "18 send parameters, default 0, range 0..127");
+
+        // Removed dead FX controls (no engine counterpart): must be gone from the APVTS.
+        for (const char* id : { "fxVerbType", "fxDriveBias", "fxCompKnee" })
+        {
+            const bool absent = processor->getAPVTS().getParameter (id) == nullptr
+                                && processor->getAPVTS().getRawParameterValue (id) == nullptr;
+            std::cout << "fx: removed param " << id << "=" << (absent ? "absent" : "PRESENT") << "\n";
+            check (absent, "dead FX parameter removed from APVTS");
+        }
+    }
+
+    // 2) Delay send tail: scenario A (no sends) vs. B (sendDelay3=127).
+    struct TailResult
+    {
+        double tailPeak = 0.0;
+        double totalPeak = 0.0;
+        bool finite = true;
+    };
+    auto renderTail = [&] (int sendDelay3) -> TailResult
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto setP = [&processor] (const juce::String& id, int value)
+        {
+            if (auto* p = processor->getAPVTS().getParameter (id))
+                p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+        };
+        for (int bus = 0; bus < 3; ++bus)
+            for (int v = 0; v < 6; ++v)
+                setP (juce::String (busIds[bus]) + juce::String (v + 1), 0);
+        if (auto* p = processor->getAPVTS().getParameter ("fxOn"))
+            p->setValueNotifyingHost (1.0f);
+        // Engine quirk: Delay_setDelayTime scales the time by range (timeCv = time * range),
+        // and range=0 maps to the shortest delay (0.6 ms). Full range + full time gives the
+        // longest delay (~0.74 s at the engine rate), so the echoes land in the 0.6 s+ window.
+        setP ("fxDelayRange", 127);
+        setP ("fxDelayTime", 127);
+        setP ("fxDelayFeedback", 110);
+        setP ("fxDelayReturn", 127);
+        if (sendDelay3 > 0)
+            setP ("sendDelay3", sendDelay3);
+
+        processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        processor->prepareToPlay (kSampleRate, kBlockSize);
+
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        const int blocks = (int) std::lround (kSampleRate * 2.5 / kBlockSize);
+        const long long tailStart = (long long) std::lround (kSampleRate * 0.6);
+
+        TailResult result;
+        long long samplePos = 0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            midi.clear();
+            if (b == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (1, 38, (juce::uint8) 100), 0);
+            buffer.clear();
+            processor->processBlock (buffer, midi);
+
+            for (int i = 0; i < kBlockSize; ++i)
+            {
+                for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                {
+                    const float s = buffer.getSample (ch, i);
+                    if (! std::isfinite (s))
+                        result.finite = false;
+                    const double a = std::abs ((double) s);
+                    result.totalPeak = std::max (result.totalPeak, a);
+                    if (samplePos + i >= tailStart)
+                        result.tailPeak = std::max (result.tailPeak, a);
+                }
+            }
+            samplePos += kBlockSize;
+        }
+        return result;
+    };
+
+    const TailResult a = renderTail (0);
+    const TailResult b = renderTail (127);
+    std::cout << "fx tail A (no send): totalPeak=" << a.totalPeak << " tailPeak=" << a.tailPeak << "\n";
+    std::cout << "fx tail B (sendDelay3=127): totalPeak=" << b.totalPeak << " tailPeak=" << b.tailPeak << "\n";
+    check (a.finite && b.finite, "tail output finite");
+    check (b.totalPeak > 0.001, "scenario B audible");
+    check (b.tailPeak > 0.002 && b.tailPeak > 5.0 * a.tailPeak + 0.001,
+           "scenario B delay tail clearly above scenario A");
+    check (a.tailPeak <= 0.001, "scenario A tail near zero");
+
+    // 3) UI interaction: clicking the DLY/D1 cell at ~75% of the track width
+    // sets sendDelay1 to about 95.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (processor->getAPVTS(), 0, processor.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        component.setPage (1);
+
+        SendMatrixComponent* matrix = nullptr;
+        auto findMatrix = [&matrix] (juce::Component& c, auto&& self) -> void
+        {
+            for (auto* child : c.getChildren())
+            {
+                if (auto* m = dynamic_cast<SendMatrixComponent*> (child))
+                {
+                    matrix = m;
+                    return;
+                }
+                self (*child, self);
+            }
+        };
+        findMatrix (component, findMatrix);
+        if (matrix == nullptr)
+        {
+            check (false, "send matrix component found on FX page");
+        }
+        else
+        {
+            const int labelW = 30;
+            const int cellW = (matrix->getWidth() - labelW) / 6;
+            const int trackX = labelW + 0 * cellW + 3;
+            const int trackW = cellW - 6;
+            const int rowY = 16 + 0 * 56;
+            const juce::Point<float> pos ((float) trackX + 0.75f * (float) trackW,
+                                          (float) (rowY + 28));
+            auto makeEvent = [matrix, &pos] ()
+            {
+                const auto now = juce::Time::getCurrentTime();
+                return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), pos,
+                                         juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                         matrix, matrix, now, pos, now, 1, false);
+            };
+            auto down = makeEvent();
+            matrix->mouseDown (down);
+            auto up = makeEvent();
+            matrix->mouseUp (up);
+
+            auto* raw = processor->getAPVTS().getRawParameterValue ("sendDelay1");
+            const float value = raw != nullptr ? raw->load() : -1.0f;
+            std::cout << "fx ui click: matrix=" << matrix->getWidth() << "x" << matrix->getHeight()
+                      << " pos=(" << pos.x << "," << pos.y << ")"
+                      << " sendDelay1=" << value << " (expected ~95)\n";
+            check (value > 50.0f && std::abs (value - 95.0f) <= 1.5f,
+                   "send matrix click sets sendDelay1 (~95)");
+        }
+    }
+
+    std::cout << "fx: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// Plugin editor window: resizable with fixed aspect ratio, content scaled.
+int runResizeTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "resize: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    auto processor = std::make_unique<SchlagAudioProcessor>();
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor->createEditor());
+    check (editor != nullptr, "editor created");
+    if (editor == nullptr)
+    {
+        std::cout << "resize: FAILED\n";
+        return 2;
+    }
+
+    std::cout << "resize: start=" << editor->getWidth() << "x" << editor->getHeight() << "\n";
+    check (editor->getWidth() == schlagui::kEditorW && editor->getHeight() == schlagui::kEditorH,
+           "start size 740x696");
+
+    auto* constrainer = editor->getConstrainer();
+    check (constrainer != nullptr, "constrainer present");
+    if (constrainer != nullptr)
+    {
+        const double ratio = constrainer->getFixedAspectRatio();
+        const double expected = (double) schlagui::kEditorW / (double) schlagui::kEditorH;
+        std::cout << "resize: aspect=" << ratio << " expected=" << expected
+                  << " min=" << constrainer->getMinimumWidth() << "x" << constrainer->getMinimumHeight()
+                  << " max=" << constrainer->getMaximumWidth() << "x" << constrainer->getMaximumHeight() << "\n";
+        check (std::abs (ratio - expected) <= 1e-6, "fixed aspect ratio 740/696");
+        check (constrainer->getMinimumWidth() == 555 && constrainer->getMinimumHeight() == 522,
+               "minimum size 555x522");
+        check (constrainer->getMaximumWidth() == 1480 && constrainer->getMaximumHeight() == 1392,
+               "maximum size 1480x1392");
+    }
+
+    SchlagEditorComponent* content = nullptr;
+    for (auto* child : editor->getChildren())
+        if (auto* c = dynamic_cast<SchlagEditorComponent*> (child))
+        {
+            content = c;
+            break;
+        }
+    check (content != nullptr, "SchlagEditorComponent child found");
+    if (content == nullptr)
+    {
+        std::cout << "resize: FAILED\n";
+        return 2;
+    }
+
+    auto checkScale = [&] (int w, int h, float expectedScale, const char* what)
+    {
+        editor->setSize (w, h);
+        const auto t = content->getTransform();
+        const float sx = t.mat00; // affine scale components (no rotation/skew here)
+        const float sy = t.mat11;
+        std::cout << "resize: " << what << " editor=" << editor->getWidth() << "x" << editor->getHeight()
+                  << " content=" << content->getWidth() << "x" << content->getHeight()
+                  << " scale=" << sx << "," << sy << " (expected " << expectedScale << ")\n";
+        check (content->getWidth() == schlagui::kEditorW && content->getHeight() == schlagui::kEditorH,
+               "content keeps design size 740x696");
+        check (std::abs (sx - expectedScale) <= 1e-4f && std::abs (sy - expectedScale) <= 1e-4f,
+               what);
+    };
+    checkScale (555, 522, 0.75f, "scale 0.75x at 555x522");
+    checkScale (1110, 1044, 1.5f, "scale 1.5x at 1110x1044");
+    checkScale (1480, 1392, 2.0f, "scale 2.0x at 1480x1392");
+
+    if (constrainer != nullptr)
+    {
+        juce::Rectangle<int> b (0, 0, 1000, 500);
+        constrainer->checkBounds (b, editor->getBounds(), juce::Rectangle<int> (0, 0, 4000, 4000),
+                                  false, false, false, false);
+        const double ratio = (b.getHeight() > 0) ? (double) b.getWidth() / (double) b.getHeight() : 0.0;
+        const double expected = (double) schlagui::kEditorW / (double) schlagui::kEditorH;
+        std::cout << "resize: constrainer 1000x500 -> " << b.getWidth() << "x" << b.getHeight()
+                  << " ratio=" << ratio << " expected=" << expected << "\n";
+        check (std::abs (ratio - expected) <= 0.01, "constrainer keeps aspect ratio");
+    }
+
+    std::cout << "resize: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// Morph: embedded kit choices, real A->B interpolation of the engine
+// parameters, save-morph baking into a user preset, kit A loading.
+int runMorphTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "morph: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    const auto tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                .getChildFile ("schlag_morph_test");
+    tempFolder.deleteRecursively();
+    schlag::PresetManager pm (tempFolder);
+
+    auto setChoice = [] (juce::AudioProcessorValueTreeState& st, const char* id, int index)
+    {
+        if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id)))
+            c->setValueNotifyingHost (c->convertTo0to1 ((float) index));
+    };
+    auto setInt = [] (juce::AudioProcessorValueTreeState& st, const char* id, int value)
+    {
+        if (auto* p = st.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+    };
+    auto rawOf = [] (juce::AudioProcessorValueTreeState& st, const char* id) -> float
+    {
+        auto* raw = st.getRawParameterValue (id);
+        return raw != nullptr ? raw->load() : std::numeric_limits<float>::quiet_NaN();
+    };
+
+    // a) morphKitA/B are 167-entry choices matching PresetManager::getPresets().
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        auto* kitA = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("morphKitA"));
+        auto* kitB = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("morphKitB"));
+        const auto& presets = pm.getPresets();
+        bool match = kitA != nullptr && kitB != nullptr
+                     && kitA->choices.size() == 167 && kitB->choices.size() == 167
+                     && (int) presets.size() >= 167;
+        if (match)
+        {
+            match = kitA->choices[0] == "Init Kit" && kitB->choices[0] == "Init Kit";
+            for (int i = 0; i < 167 && match; ++i)
+                if (kitA->choices[i] != presets[(size_t) i].name
+                    || kitB->choices[i] != presets[(size_t) i].name)
+                    match = false;
+        }
+        std::cout << "morph: kitA choices=" << (kitA != nullptr ? kitA->choices.size() : -1)
+                  << " kitB choices=" << (kitB != nullptr ? kitB->choices.size() : -1)
+                  << " first=" << (kitA != nullptr && kitA->choices.size() > 0
+                                       ? kitA->choices[0].toStdString() : std::string ("-"))
+                  << " defaults=" << (kitA != nullptr ? kitA->getIndex() : -1) << "/"
+                  << (kitB != nullptr ? kitB->getIndex() : -1) << "\n";
+        check (match, "morphKitA/B choices = Init Kit + 166 embedded kits (same order as PresetManager)");
+        check (kitA != nullptr && kitB != nullptr && kitA->getIndex() == 0 && kitB->getIndex() == 1,
+               "morphKit defaults A=0 (Init Kit), B=1");
+
+        int voiceChoicesOk = 0;
+        for (int i = 1; i <= 6; ++i)
+        {
+            const auto id = juce::String ("morphVoice") + juce::String (i);
+            auto* choice = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id));
+            if (choice != nullptr && choice->choices.size() == 2
+                && choice->choices[0] == "OFF" && choice->choices[1] == "ON"
+                && choice->getIndex() == 1)
+                ++voiceChoicesOk;
+            else
+                std::cout << "morph: morphVoice param problem " << id << "\n";
+        }
+        std::cout << "morph: morphVoice1..6 OFF/ON default ON ok=" << voiceChoicesOk << "/6\n";
+        check (voiceChoicesOk == 6, "morphVoice1..6 choices OFF/ON, default ON");
+    }
+
+    // b) Interpolation changes the rendered sound; morphOn OFF / morph 0 = base.
+    struct MorphRender
+    {
+        std::vector<float> samples;
+        double rms = 0.0;
+        bool finite = true;
+    };
+    auto renderMorph = [&] (int morphPercent, bool morphOn, int kitBIndex,
+                            int midiNote = 36, uint8_t voiceMask = 0x3f,
+                            bool snareNoiseOff = false) -> MorphRender
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        pm.loadPreset (0, st); // Init Kit as base
+        setChoice (st, "morphKitB", kitBIndex);
+        if (auto* on = st.getParameter ("morphOn"))
+            on->setValueNotifyingHost (morphOn ? 1.0f : 0.0f);
+        setInt (st, "morph", morphPercent);
+        for (int i = 0; i < 6; ++i)
+            setChoice (st, ("morphVoice" + juce::String (i + 1)).toRawUTF8(),
+                       (voiceMask & (1u << i)) != 0 ? 1 : 0);
+        // The engine's noise RNG is a process-global xorshift that lxr_init does
+        // not reset, so Snare noise differs between two renders even with identical
+        // parameters. For the buffer-identity check, turn Snare noise off (p28=0).
+        if (snareNoiseOff)
+            setInt (st, "p28", 0);
+
+        processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        processor->prepareToPlay (kSampleRate, kBlockSize);
+
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        MorphRender out;
+        const int blocks = (int) std::lround (kSampleRate / kBlockSize);
+        out.samples.reserve ((size_t) blocks * (size_t) kBlockSize);
+        double sumSq = 0.0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            midi.clear();
+            if (b == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (1, midiNote, (juce::uint8) 100), 0);
+            buffer.clear();
+            processor->processBlock (buffer, midi);
+            for (int i = 0; i < kBlockSize; ++i)
+            {
+                const float l = buffer.getSample (0, i);
+                const float r = buffer.getSample (1, i);
+                if (! std::isfinite (l) || ! std::isfinite (r))
+                    out.finite = false;
+                const float m = 0.5f * (l + r);
+                out.samples.push_back (m);
+                sumSq += (double) m * (double) m;
+            }
+        }
+        out.rms = std::sqrt (sumSq / (double) std::max<size_t> (1, out.samples.size()));
+        return out;
+    };
+    auto diffStats = [] (const MorphRender& x, const MorphRender& y, double& rmsDiff, double& maxDiff)
+    {
+        rmsDiff = 0.0;
+        maxDiff = 0.0;
+        const size_t n = std::min (x.samples.size(), y.samples.size());
+        if (n == 0)
+            return;
+        double sumSq = 0.0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double d = (double) x.samples[i] - (double) y.samples[i];
+            sumSq += d * d;
+            maxDiff = std::max (maxDiff, std::abs (d));
+        }
+        rmsDiff = std::sqrt (sumSq / (double) n);
+    };
+
+    const MorphRender m0 = renderMorph (0, true, 1);
+    const MorphRender m100 = renderMorph (100, true, 1);
+    const MorphRender mOff = renderMorph (100, false, 1);
+    double rmsDiff0100 = 0.0, maxDiff0100 = 0.0, rmsDiff0off = 0.0, maxDiff0off = 0.0;
+    diffStats (m0, m100, rmsDiff0100, maxDiff0100);
+    diffStats (m0, mOff, rmsDiff0off, maxDiff0off);
+    std::cout << "morph: render morph=0 rms=" << m0.rms << " morph=100 rms=" << m100.rms
+              << " diffRms=" << rmsDiff0100 << " diffMax=" << maxDiff0100 << "\n";
+    std::cout << "morph: render morphOn=OFF+morph=100 vs morph=0 diffRms=" << rmsDiff0off
+              << " diffMax=" << maxDiff0off << "\n";
+    check (m0.finite && m100.finite && mOff.finite, "morph output finite");
+    check (m0.rms > 0.001 && m100.rms > 0.001, "morph output audible");
+    check (rmsDiff0100 > 0.002, "morph 0 -> 100 changes the sound measurably");
+    check (rmsDiff0off < 0.0001 && maxDiff0off < 0.0001, "morphOn OFF + morph=100 equals morph=0");
+
+    // b2) Selective morph: only voice 1 (Drum 1) selected.
+    {
+        const MorphRender d0 = renderMorph (0, true, 1, 36, 0x01);
+        const MorphRender d100 = renderMorph (100, true, 1, 36, 0x01);
+        double rmsDiff = 0.0, maxDiff = 0.0;
+        diffStats (d0, d100, rmsDiff, maxDiff);
+        std::cout << "morph: voice1-only note 36 (Drum 1): diffRms=" << rmsDiff
+                  << " diffMax=" << maxDiff << "\n";
+        check (d0.finite && d100.finite, "voice1-only Drum 1 output finite");
+        check (rmsDiff > 0.001, "voice1-only: morph 0 -> 100 changes Drum 1");
+
+        const MorphRender s0 = renderMorph (0, true, 1, 39, 0x01, true);
+        const MorphRender s100 = renderMorph (100, true, 1, 39, 0x01, true);
+        double rmsSnare = 0.0, maxSnare = 0.0;
+        diffStats (s0, s100, rmsSnare, maxSnare);
+        std::cout << "morph: voice1-only note 39 (Snare, noise off): diffRms=" << rmsSnare
+                  << " diffMax=" << maxSnare << "\n";
+        check (s0.finite && s100.finite && maxSnare < 1e-6,
+               "voice1-only: Snare unchanged by morph (and p114 not morphed)");
+
+        const MorphRender a0 = renderMorph (0, true, 1, 39, 0x3f, true);
+        const MorphRender a100 = renderMorph (100, true, 1, 39, 0x3f, true);
+        double rmsAll = 0.0, maxAll = 0.0;
+        diffStats (a0, a100, rmsAll, maxAll);
+        std::cout << "morph: all voices ON note 39 (Snare, noise off): diffRms=" << rmsAll
+                  << " diffMax=" << maxAll << "\n";
+        check (rmsAll > 0.001, "all voices ON: morph changes Snare");
+
+        // All six switches OFF behave like all ON.
+        const MorphRender off0 = renderMorph (0, true, 1, 36, 0x00);
+        const MorphRender off100 = renderMorph (100, true, 1, 36, 0x00);
+        const MorphRender all100 = renderMorph (100, true, 1, 36, 0x3f);
+        double rmsOff = 0.0, maxOff = 0.0, rmsSame = 0.0, maxSame = 0.0;
+        diffStats (off0, off100, rmsOff, maxOff);
+        diffStats (off100, all100, rmsSame, maxSame);
+        std::cout << "morph: all voices OFF note 36: diffRms=" << rmsOff << " diffMax=" << maxOff
+                  << "; vs all ON at morph=100 diffRms=" << rmsSame << " diffMax=" << maxSame << "\n";
+        check (rmsOff > 0.001, "all voices OFF: morph 0 -> 100 changes Drum 1");
+        check (maxSame < 1e-6, "all voices OFF behaves like all ON (morph=100)");
+
+        const MorphRender offSn0 = renderMorph (0, true, 1, 39, 0x00, true);
+        const MorphRender offSn100 = renderMorph (100, true, 1, 39, 0x00, true);
+        double rmsOffSn = 0.0, maxOffSn = 0.0;
+        diffStats (offSn0, offSn100, rmsOffSn, maxOffSn);
+        std::cout << "morph: all voices OFF note 39 (Snare, noise off): diffRms=" << rmsOffSn
+                  << " diffMax=" << maxOffSn << "\n";
+        check (rmsOffSn > 0.001, "all voices OFF: morph 0 -> 100 changes Snare");
+    }
+
+    // c) saveMorphPreset bakes the morphed values, resets morph to 0, saves a
+    // user preset that a fresh processor can load.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        pm.loadPreset (0, st);
+        setChoice (st, "morphKitB", 1);
+        if (auto* on = st.getParameter ("morphOn"))
+            on->setValueNotifyingHost (1.0f);
+        setInt (st, "morph", 100);
+
+        const int savedIndex = pm.saveMorphPreset ("Morph Test", st);
+        check (savedIndex >= 0, "saveMorphPreset returns index");
+        const bool fileOk = savedIndex >= 0 && savedIndex < (int) pm.getPresets().size()
+                            && pm.getPresets()[(size_t) savedIndex].file.existsAsFile();
+        check (fileOk, "saved morph preset file exists");
+        check (std::abs (rawOf (st, "morph")) < 1e-3f, "morph reset to 0 after save");
+
+        const uint8_t* kitB = schlag::embeddedPresetKitData (1);
+        const uint8_t* kitA = schlag::embeddedPresetKitData (0);
+        auto findDef = [] (int index) -> const MockParamDef*
+        {
+            for (const auto& d : mockParams())
+                if (d.index == index)
+                    return &d;
+            return nullptr;
+        };
+        auto expectedStored = [&] (int index) -> float
+        {
+            const auto* def = findDef (index);
+            if (def == nullptr)
+                return std::numeric_limits<float>::quiet_NaN();
+            const int offset = def->kind == 1 ? def->offset : 0;
+            const int base = kitA != nullptr ? (int) kitA[index] : 0;
+            const int v = schlag::morphedEngineValue (base, *def, kitB, 100);
+            return (float) (v - offset);
+        };
+
+        bool bakedOk = true;
+        for (int index : { 8, 50, 88 })
+        {
+            const float expected = expectedStored (index);
+            const float actual = rawOf (st, ("p" + juce::String (index)).toRawUTF8());
+            std::cout << "morph: baked p" << index << "=" << actual << " expected=" << expected << "\n";
+            if (std::abs (actual - expected) > 0.01f)
+                bakedOk = false;
+        }
+        check (bakedOk, "saveMorphPreset bakes morphed p values into APVTS");
+
+        auto loaded = std::make_unique<SchlagAudioProcessor>();
+        check (pm.loadPreset (savedIndex, loaded->getAPVTS()), "load saved morph preset");
+        bool roundTripOk = true;
+        for (int index : { 8, 50, 88 })
+        {
+            const float expected = expectedStored (index);
+            const float actual = rawOf (loaded->getAPVTS(), ("p" + juce::String (index)).toRawUTF8());
+            if (std::abs (actual - expected) > 0.01f)
+                roundTripOk = false;
+        }
+        check (roundTripOk, "saved morph preset restores the baked p values");
+        check (std::abs (rawOf (loaded->getAPVTS(), "morph")) < 1e-3f, "saved morph preset has morph=0");
+    }
+
+    // c2) Save with a partial voice selection: only Drum 1 parameters are
+    // baked, Drum 2 stays at its base values.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        pm.loadPreset (0, st);
+        setChoice (st, "morphKitB", 1);
+        if (auto* on = st.getParameter ("morphOn"))
+            on->setValueNotifyingHost (1.0f);
+        setInt (st, "morph", 100);
+        for (int i = 1; i <= 6; ++i)
+            setChoice (st, ("morphVoice" + juce::String (i)).toRawUTF8(), i == 1 ? 1 : 0);
+
+        const float baseP8 = rawOf (st, "p8");
+        const float baseP50 = rawOf (st, "p50");
+        const float baseP10 = rawOf (st, "p10");
+        const float baseP52 = rawOf (st, "p52");
+
+        const int savedIndex = pm.saveMorphPreset ("Morph Voice1 Test", st);
+        check (savedIndex >= 0, "saveMorphPreset (voice1 only) returns index");
+        const float bakedP8 = rawOf (st, "p8");
+        const float bakedP50 = rawOf (st, "p50");
+        const float bakedP10 = rawOf (st, "p10");
+        const float bakedP52 = rawOf (st, "p52");
+        std::cout << "morph: voice1-only save p8=" << bakedP8 << " (base " << baseP8 << ")"
+                  << " p50=" << bakedP50 << " (base " << baseP50 << ")"
+                  << " p10=" << bakedP10 << " (base " << baseP10 << ")"
+                  << " p52=" << bakedP52 << " (base " << baseP52 << ")\n";
+        check (std::abs (bakedP50 - baseP50) > 0.01f,
+               "voice1-only save bakes selected Drum 1 parameter");
+        check (std::abs (bakedP10 - baseP10) < 0.01f && std::abs (bakedP52 - baseP52) < 0.01f,
+               "voice1-only save leaves unselected Drum 2 parameters at base");
+        check (std::abs (rawOf (st, "morph")) < 1e-3f, "voice1-only save resets morph to 0");
+    }
+
+    // c3) All six voice switches OFF behave like all ON when saving too.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        pm.loadPreset (0, st);
+        setChoice (st, "morphKitB", 1);
+        if (auto* on = st.getParameter ("morphOn"))
+            on->setValueNotifyingHost (1.0f);
+        setInt (st, "morph", 100);
+        for (int i = 1; i <= 6; ++i)
+            setChoice (st, ("morphVoice" + juce::String (i)).toRawUTF8(), 0);
+
+        const uint8_t* kitB = schlag::embeddedPresetKitData (1);
+        const uint8_t* kitA = schlag::embeddedPresetKitData (0);
+        int changedByVoice[6] = {};
+        for (const auto& d : mockParams())
+        {
+            const int base = std::clamp (kitA != nullptr ? (int) kitA[d.index] : 0,
+                                         d.minValue, d.maxValue);
+            const int expected = schlag::morphedEngineValue (base, d, kitB, 100);
+            if (expected != base)
+            {
+                const int voice = schlag::voiceOfParam (d.index);
+                if (voice >= 0 && voice < 6)
+                    ++changedByVoice[voice];
+            }
+        }
+        const int savedIndex = pm.saveMorphPreset ("Morph AllOff Test", st);
+        check (savedIndex >= 0, "saveMorphPreset (all OFF) returns index");
+        bool allMatchAllOn = true;
+        for (const auto& d : mockParams())
+        {
+            const int offset = d.kind == 1 ? d.offset : 0;
+            const int base = std::clamp (kitA != nullptr ? (int) kitA[d.index] : 0,
+                                         d.minValue, d.maxValue);
+            const int expectedEngine = schlag::morphedEngineValue (base, d, kitB, 100);
+            const float expectedStored = (float) (expectedEngine - offset);
+            const float actual = rawOf (st, ("p" + juce::String (d.index)).toRawUTF8());
+            if (std::abs (actual - expectedStored) > 0.01f)
+                allMatchAllOn = false;
+        }
+        std::cout << "morph: all OFF save changedByVoice=" << changedByVoice[0] << ","
+                  << changedByVoice[1] << "," << changedByVoice[2] << ","
+                  << changedByVoice[3] << "," << changedByVoice[4] << ","
+                  << changedByVoice[5] << "\n";
+        check (allMatchAllOn, "all voices OFF save bakes the same values as all ON");
+        check (changedByVoice[0] > 0 && changedByVoice[1] > 0,
+               "all voices OFF save includes Drum 1 and Drum 2");
+        check (std::abs (rawOf (st, "morph")) < 1e-3f, "all voices OFF save resets morph to 0");
+    }
+
+    // d) morphKitA selection loads the chosen kit into the APVTS; state restore
+    // must not trigger that load over the restored p values.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        setInt (st, "p50", 5);
+        setInt (st, "p88", 7);
+        setChoice (st, "morphKitA", 2);
+
+        auto reference = std::make_unique<SchlagAudioProcessor>();
+        check (pm.loadPreset (2, reference->getAPVTS()), "reference kit 2 loaded");
+        bool kitLoaded = true;
+        for (int index : { 8, 50, 88 })
+        {
+            const float a = rawOf (st, ("p" + juce::String (index)).toRawUTF8());
+            const float b = rawOf (reference->getAPVTS(), ("p" + juce::String (index)).toRawUTF8());
+            if (std::abs (a - b) > 0.01f)
+                kitLoaded = false;
+        }
+        std::cout << "morph: kitA=2 p50=" << rawOf (st, "p50") << " p88=" << rawOf (st, "p88")
+                  << " (reference p50=" << rawOf (reference->getAPVTS(), "p50")
+                  << " p88=" << rawOf (reference->getAPVTS(), "p88") << ")\n";
+        check (kitLoaded, "morphKitA selection loads that kit preset");
+
+        setInt (st, "p50", 55);
+        setInt (st, "p8", 47);
+        juce::MemoryBlock state;
+        processor->getStateInformation (state);
+        auto restored = std::make_unique<SchlagAudioProcessor>();
+        restored->setStateInformation (state.getData(), (int) state.getSize());
+        auto& sr = restored->getAPVTS();
+        std::cout << "morph: state restore p50=" << rawOf (sr, "p50") << " p8=" << rawOf (sr, "p8")
+                  << " morphKitA=" << rawOf (sr, "morphKitA") << "\n";
+        check (std::abs (rawOf (sr, "p50") - 55.0f) < 0.01f
+               && std::abs (rawOf (sr, "p8") - 47.0f) < 0.01f,
+               "state restore keeps p values (no Kit A reload)");
+        check (std::abs (rawOf (sr, "morphKitA") - 2.0f) < 0.01f, "state restore keeps morphKitA");
+    }
+
+    tempFolder.deleteRecursively();
+
+    std::cout << "morph: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// Voice copy/paste: normalized sound parameter groups, same-kind rule, undo.
+int runVoiceClipTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "voiceclip: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    auto processor = std::make_unique<SchlagAudioProcessor>();
+    auto& st = processor->getAPVTS();
+    auto setInt = [&st] (const char* id, int value)
+    {
+        if (auto* p = st.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+    };
+    auto normOf = [&st] (int index) -> float
+    {
+        auto* p = st.getParameter ("p" + juce::String (index));
+        return p != nullptr ? p->getValue() : std::numeric_limits<float>::quiet_NaN();
+    };
+
+    // Group sizes and order (LXR-02 param table).
+    const auto& g0 = schlag::voiceGroupParams (0);
+    const auto& g1 = schlag::voiceGroupParams (1);
+    const auto& g2 = schlag::voiceGroupParams (2);
+    const auto& g3 = schlag::voiceGroupParams (3);
+    const auto& g4 = schlag::voiceGroupParams (4);
+    const auto& g5 = schlag::voiceGroupParams (5);
+    std::cout << "voiceclip: groups=" << g0.size() << "," << g1.size() << "," << g2.size()
+              << "," << g3.size() << "," << g4.size() << "," << g5.size() << "\n";
+    check (g0.size() == 37 && g1.size() == 37 && g2.size() == 37
+           && g3.size() == 36 && g4.size() == 37 && g5.size() == 37,
+           "voice group sizes (37,37,37,36,37,37)");
+    check (schlag::sameVoiceKind (0, 2) && ! schlag::sameVoiceKind (0, 3)
+           && ! schlag::sameVoiceKind (3, 4) && ! schlag::sameVoiceKind (4, 5)
+           && schlag::sameVoiceKind (4, 4),
+           "sameVoiceKind rules");
+
+    // Distinct Drum 1 values.
+    if (auto* p1 = st.getParameter ("p1"))
+        p1->setValueNotifyingHost (p1->convertTo0to1 (3.0f)); // choice index 3
+    setInt ("p8", -20);
+    setInt ("p50", 77);
+    setInt ("p88", 90);
+    // Distinct Snare values that must stay untouched.
+    setInt ("p4", 2);
+    setInt ("p40", 33);
+
+    std::vector<float> drum1Values;
+    for (int index : g0)
+        drum1Values.push_back (normOf (index));
+    std::vector<float> drum2Before;
+    for (int index : g1)
+        drum2Before.push_back (normOf (index));
+    std::vector<float> snareBefore;
+    for (int index : g3)
+        snareBefore.push_back (normOf (index));
+
+    processor->copyVoice (0);
+    check (processor->canPasteVoice (1) && processor->canPasteVoice (2),
+           "canPasteVoice true for same-kind drum voices");
+    check (! processor->canPasteVoice (3) && ! processor->canPasteVoice (4)
+           && ! processor->canPasteVoice (5),
+           "canPasteVoice false for snare/cymbal/hihat");
+    check (! processor->pasteVoice (3), "pasteVoice(3) refused");
+    bool snareUntouched = true;
+    for (size_t i = 0; i < g3.size(); ++i)
+        if (std::abs (normOf (g3[i]) - snareBefore[i]) > 1e-6f)
+            snareUntouched = false;
+    check (snareUntouched, "snare values unchanged after refused paste");
+
+    check (processor->pasteVoice (1), "pasteVoice(1) succeeds");
+    bool drum2Matches = true;
+    float maxDelta = 0.0f;
+    for (size_t i = 0; i < g1.size(); ++i)
+    {
+        const float delta = std::abs (normOf (g1[i]) - drum1Values[i]);
+        maxDelta = std::max (maxDelta, delta);
+        if (delta > 1e-4f)
+            drum2Matches = false;
+    }
+    std::cout << "voiceclip: drum2 vs drum1 maxDelta=" << maxDelta << " (p1=" << normOf (2)
+              << " p8=" << normOf (10) << " p50=" << normOf (52) << " p88=" << normOf (89) << ")\n";
+    check (drum2Matches, "Drum 2 group equals Drum 1 group by ordinal");
+
+    processor->undo();
+    bool undoOk = true;
+    float undoTolerance = 0.0f;
+    for (size_t i = 0; i < g1.size(); ++i)
+    {
+        const float delta = std::abs (normOf (g1[i]) - drum2Before[i]);
+        undoTolerance = std::max (undoTolerance, delta);
+        if (delta > 1e-4f)
+            undoOk = false;
+    }
+    std::cout << "voiceclip: undo maxDelta=" << undoTolerance << "\n";
+    check (undoOk, "undo restores Drum 2 values");
+
+    std::cout << "voiceclip: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// MIDI input mapping: channel 1 pads start note C1..C4 and pad key layout.
+int runMidiInputTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "midiinput: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    // Parameters.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        auto* start = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("midiStartNote"));
+        auto* layout = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("midiPadKeyLayout"));
+        const bool startOk = start != nullptr && start->choices.size() == 4
+                             && start->choices[0] == "C1" && start->choices[1] == "C2"
+                             && start->choices[2] == "C3" && start->choices[3] == "C4"
+                             && start->getIndex() == 0;
+        const bool layoutOk = layout != nullptr && layout->choices.size() == 2
+                              && layout->choices[0] == "White + Black"
+                              && layout->choices[1] == "White only"
+                              && layout->getIndex() == 0;
+        std::cout << "midiinput: start choices=" << (start != nullptr ? start->choices.size() : -1)
+                  << " default=" << (start != nullptr ? start->getIndex() : -1)
+                  << " layout choices=" << (layout != nullptr ? layout->choices.size() : -1)
+                  << " default=" << (layout != nullptr ? layout->getIndex() : -1) << "\n";
+        check (startOk, "midiStartNote C1..C4 default C1");
+        check (layoutOk, "midiPadKeyLayout White + Black / White only, default White + Black");
+    }
+
+    // Trigger one MIDI note through processBlock (1 block with note + 19 blocks
+    // without) and return the peak meter level of all six mixer voices.
+    // startChoice: 0..3 (C1..C4), layoutChoice: 0 white+black, 1 white notes only.
+    auto peaksForNote = [&] (int channel, int note, int startChoice, int layoutChoice)
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        auto setChoice = [&st] (const char* id, int index)
+        {
+            if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id)))
+                c->setValueNotifyingHost (c->convertTo0to1 ((float) index));
+        };
+        setChoice ("midiStartNote", startChoice);
+        setChoice ("midiPadKeyLayout", layoutChoice);
+
+        processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        processor->prepareToPlay (kSampleRate, kBlockSize);
+
+        std::array<float, 6> peak {};
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 20; ++b)
+        {
+            midi.clear();
+            if (b == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (channel, note, (juce::uint8) 100), 0);
+            buffer.clear();
+            processor->processBlock (buffer, midi);
+            for (int v = 0; v < 6; ++v)
+                peak[(size_t) v] = std::max (peak[(size_t) v], processor->getVoiceLevel (v));
+        }
+        return peak;
+    };
+
+    // expectedVoice: engine trigger voice 0..6 (6 = open hihat, metered on mixer
+    // voice 5), or -1 for no voice.
+    auto expectVoice = [&] (const char* what, int channel, int note,
+                            int startChoice, int layoutChoice, int expectedVoice)
+    {
+        const auto peak = peaksForNote (channel, note, startChoice, layoutChoice);
+        const int meterVoice = expectedVoice == 6 ? 5 : expectedVoice;
+        float wanted = 0.0f, otherMax = 0.0f, overall = 0.0f;
+        for (int v = 0; v < 6; ++v)
+        {
+            overall = std::max (overall, peak[(size_t) v]);
+            if (v == meterVoice)
+                wanted = peak[(size_t) v];
+            else
+                otherMax = std::max (otherMax, peak[(size_t) v]);
+        }
+        const bool ok = expectedVoice >= 0 ? (wanted > 0.02f && otherMax <= 0.005f)
+                                           : (overall <= 0.005f);
+        std::cout << "midiinput: " << what << " ch=" << channel << " note=" << note
+                  << " start=" << startChoice << " layout=" << layoutChoice
+                  << " expectedVoice=" << expectedVoice
+                  << " level=" << wanted << " maxOther=" << otherMax
+                  << (ok ? " ok" : " FAIL") << "\n";
+        check (ok, what);
+    };
+
+    // Default C1 + White + Black: notes 36..42 -> voices 0..6, 43 -> none.
+    expectVoice ("C1 white+black note 36 -> voice 0", 1, 36, 0, 0, 0);
+    expectVoice ("C1 white+black note 42 -> voice 6", 1, 42, 0, 0, 6);
+    expectVoice ("C1 white+black note 43 -> no voice", 1, 43, 0, 0, -1);
+
+    // Start note C2 / C3 / C4 with White + Black.
+    expectVoice ("C2 white+black note 36 -> no voice", 1, 36, 1, 0, -1);
+    expectVoice ("C2 white+black note 48 -> voice 0", 1, 48, 1, 0, 0);
+    expectVoice ("C3 white+black note 60 -> voice 0", 1, 60, 2, 0, 0);
+    expectVoice ("C4 white+black note 72 -> voice 0", 1, 72, 3, 0, 0);
+
+    // White Notes Only from C1: white keys -> voices 0..6, black keys -> none.
+    const int whiteC1[7] = { 36, 38, 40, 41, 43, 45, 47 };
+    for (int v = 0; v < 7; ++v)
+    {
+        const std::string label = "C1 white notes: note " + std::to_string (whiteC1[v])
+                                  + " -> voice " + std::to_string (v);
+        expectVoice (label.c_str(), 1, whiteC1[v], 0, 1, v);
+    }
+    for (int note : { 37, 39, 42, 44, 46 })
+    {
+        const std::string label = "C1 white notes: black note " + std::to_string (note)
+                                  + " -> no voice";
+        expectVoice (label.c_str(), 1, note, 0, 1, -1);
+    }
+
+    // White Notes Only from C2.
+    const int whiteC2[7] = { 48, 50, 52, 53, 55, 57, 59 };
+    for (int v = 0; v < 7; ++v)
+    {
+        const std::string label = "C2 white notes: note " + std::to_string (whiteC2[v])
+                                  + " -> voice " + std::to_string (v);
+        expectVoice (label.c_str(), 1, whiteC2[v], 1, 1, v);
+    }
+    expectVoice ("C2 white notes: black note 49 -> no voice", 1, 49, 1, 1, -1);
+
+    // Channels 2..8 stay chromatic per voice: channel 3 = voice 1, any note.
+    expectVoice ("ch3 note 60 -> voice 1 (C4 white notes)", 3, 60, 3, 1, 1);
+
+    std::cout << "midiinput: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// Morph preview in the voice page: controls display morphed values while
+// morphOn && morph > 0, without changing any APVTS base value.
+int runMorphDisplayTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "morphdisplay: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    const auto tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                .getChildFile ("schlag_morph_display_test");
+    tempFolder.deleteRecursively();
+    schlag::PresetManager pm (tempFolder);
+
+    auto processor = std::make_unique<SchlagAudioProcessor>();
+    auto& st = processor->getAPVTS();
+    pm.loadPreset (0, st); // Init Kit base
+
+    auto setChoice = [&st] (const char* id, int index)
+    {
+        if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id)))
+            c->setValueNotifyingHost (c->convertTo0to1 ((float) index));
+    };
+    auto setInt = [&st] (const char* id, int value)
+    {
+        if (auto* p = st.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+    };
+    auto rawOf = [&st] (const char* id) -> float
+    {
+        auto* raw = st.getRawParameterValue (id);
+        return raw != nullptr ? raw->load() : std::numeric_limits<float>::quiet_NaN();
+    };
+    auto findDef = [] (int index) -> const MockParamDef*
+    {
+        for (const auto& d : mockParams())
+            if (d.index == index)
+                return &d;
+        return nullptr;
+    };
+
+    // Morph setup: Kit A = Init Kit (0), Kit B = first kit (1), morph 100,
+    // only morphVoice1 ON (Drum 1).
+    setChoice ("morphKitB", 1);
+    setChoice ("morphOn", 1);
+    for (int i = 1; i <= 6; ++i)
+        setChoice (("morphVoice" + juce::String (i)).toRawUTF8(), i == 1 ? 1 : 0);
+    setInt ("morph", 100);
+
+    SchlagEditorComponent component (st, 0, processor.get());
+    component.setSize (component.getWidth(), component.getHeight());
+    component.setVoice (0);
+    component.refreshMorphPreview();
+
+    auto findKnob = [&] (const juce::String& paramId) -> polyui::MacroSixKnob*
+    {
+        return findComponentIf<polyui::MacroSixKnob> (
+            component, [&paramId] (polyui::MacroSixKnob* knob)
+                       { return knob->getParameterId() == paramId; });
+    };
+    auto sliderValueOf = [] (juce::Component* comp) -> double
+    {
+        if (comp == nullptr)
+            return std::numeric_limits<double>::quiet_NaN();
+        auto* slider = findComponentIf<juce::Slider> (*comp, [] (juce::Slider*) { return true; });
+        return slider != nullptr ? slider->getValue()
+                                 : std::numeric_limits<double>::quiet_NaN();
+    };
+    auto findLabeled = [&] (const juce::String& paramId) -> LabeledToggle*
+    {
+        return findComponentIf<LabeledToggle> (
+            component, [&paramId] (LabeledToggle* lt)
+                       { return lt->getParameterId() == paramId; });
+    };
+    auto findChoice = [&] (int itemCount, const juce::String& firstItem) -> polyui::MacroSixChoice*
+    {
+        return findComponentIf<polyui::MacroSixChoice> (
+            component, [itemCount, &firstItem] (polyui::MacroSixChoice* choice)
+            {
+                auto* combo = dynamic_cast<juce::ComboBox*> (&choice->comboBox());
+                return combo != nullptr && combo->getNumItems() == itemCount
+                       && combo->getItemText (0) == firstItem;
+            });
+    };
+
+    // 1) Drum 1 Decay (p50): morphed display, APVTS base untouched.
+    const uint8_t* kitB = schlag::embeddedPresetKitData (1);
+    const int base50 = (int) std::lround ((double) rawOf ("p50"));
+    const int expected50 = schlag::morphedEngineValue (base50, *findDef (50), kitB, 100, 0x01);
+    {
+        auto* knob = findKnob ("p50");
+        const double displayed = sliderValueOf (knob);
+        std::cout << "morphdisplay: p50 (Drum 1 Decay) base=" << base50
+                  << " displayed=" << displayed << " expected=" << expected50
+                  << " apvts=" << rawOf ("p50") << "\n";
+        check (knob != nullptr, "p50 knob found on Drum 1 page");
+        check (base50 == 21 && expected50 != base50, "p50 base 21, morph target differs");
+        check (std::abs (displayed - (double) expected50) < 0.01,
+               "p50 knob shows the morphed value");
+        check (std::abs (rawOf ("p50") - (float) base50) < 0.01f,
+               "p50 APVTS base value unchanged");
+    }
+
+    // 2) Snare Decay (p56): voice 3 not selected -> base value stays visible.
+    component.setVoice (3);
+    component.refreshMorphPreview();
+    {
+        auto* knob = findKnob ("p56");
+        const double displayed = sliderValueOf (knob);
+        const int base56 = (int) std::lround ((double) rawOf ("p56"));
+        std::cout << "morphdisplay: p56 (Snare Decay) base=" << base56
+                  << " displayed=" << displayed << "\n";
+        check (knob != nullptr, "p56 knob found on Snare page");
+        check (std::abs (displayed - (double) base56) < 0.01,
+               "p56 keeps base value (voice 3 not selected for morph)");
+        check (std::abs (rawOf ("p56") - (float) base56) < 0.01f,
+               "p56 APVTS base value unchanged");
+    }
+
+    // 3) Back on Drum 1: morph=0 and morphOn OFF both show the base value again.
+    component.setVoice (0);
+    setInt ("morph", 0);
+    component.refreshMorphPreview();
+    {
+        const double displayed = sliderValueOf (findKnob ("p50"));
+        std::cout << "morphdisplay: morph=0 p50 displayed=" << displayed << "\n";
+        check (std::abs (displayed - (double) base50) < 0.01,
+               "morph=0 restores p50 base display (21)");
+    }
+    setInt ("morph", 100);
+    setChoice ("morphOn", 0);
+    component.refreshMorphPreview();
+    {
+        const double displayed = sliderValueOf (findKnob ("p50"));
+        std::cout << "morphdisplay: morphOn=OFF p50 displayed=" << displayed << "\n";
+        check (std::abs (displayed - (double) base50) < 0.01,
+               "morphOn OFF restores p50 base display (21)");
+    }
+
+    // 4) Choice control (p203 Drum 1 Click Wave, 14 choices: base 0 -> 5).
+    setChoice ("morphOn", 1);
+    component.refreshMorphPreview();
+    {
+        auto* choice = findChoice (14, "Snp");
+        auto* combo = choice != nullptr
+                          ? dynamic_cast<juce::ComboBox*> (&choice->comboBox())
+                          : nullptr;
+        const int base203 = (int) std::lround ((double) rawOf ("p203"));
+        const int expected203 = schlag::morphedEngineValue (base203, *findDef (203), kitB, 100, 0x01);
+        const int displayed = combo != nullptr ? combo->getSelectedItemIndex() : -999;
+        std::cout << "morphdisplay: p203 choice base=" << base203
+                  << " displayed=" << displayed << " expected=" << expected203 << "\n";
+        check (combo != nullptr, "p203 MacroSixChoice found on Drum 1 page");
+        check (expected203 != base203 && displayed == expected203,
+               "p203 combo shows the morphed choice index");
+        check (std::abs (rawOf ("p203") - (float) base203) < 0.01f,
+               "p203 APVTS base value unchanged");
+
+        setInt ("morph", 0);
+        component.refreshMorphPreview();
+        const int backIndex = combo != nullptr ? combo->getSelectedItemIndex() : -999;
+        std::cout << "morphdisplay: morph=0 p203 displayed=" << backIndex << "\n";
+        check (backIndex == base203, "morph=0 restores p203 base choice");
+        setInt ("morph", 100);
+        component.refreshMorphPreview();
+    }
+
+    // 5) LabeledToggle (2-choice): p137 Velo>Vol (base 0 -> 1) overlay override.
+    {
+        auto* labeled = findLabeled ("p137");
+        const int base137 = (int) std::lround ((double) rawOf ("p137"));
+        const int expected137 = schlag::morphedEngineValue (base137, *findDef (137), kitB, 100, 0x01);
+        const int display = labeled != nullptr ? labeled->getDisplayIndex() : -999;
+        std::cout << "morphdisplay: p137 labeled toggle base=" << base137
+                  << " displayIndex=" << display << " expected=" << expected137 << "\n";
+        check (labeled != nullptr, "p137 LabeledToggle found on Drum 1 page");
+        check (expected137 != base137 && display == expected137,
+               "p137 LabeledToggle overlay shows the morphed choice");
+        check (std::abs (rawOf ("p137") - (float) base137) < 0.01f,
+               "p137 APVTS base value unchanged");
+
+        setInt ("morph", 0);
+        component.refreshMorphPreview();
+        const int backDisplay = labeled != nullptr ? labeled->getDisplayIndex() : -999;
+        std::cout << "morphdisplay: morph=0 p137 displayIndex=" << backDisplay << "\n";
+        check (backDisplay == -1, "morph=0 clears the LabeledToggle override");
+    }
+
+    tempFolder.deleteRecursively();
+    std::cout << "morphdisplay: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
 // Idle (no trigger) noise regression check. One scenario per process, because
 // the C engine keeps its state in process-wide globals. Fails (exit 2) when the
 // engine hums, ticks or outputs DC without any note being played.
@@ -701,6 +2940,25 @@ int runIdle (const juce::String& scenario)
             schlag::toggleStep (model->pattern (0), 0, s);
         model->markDirty (0);
         processor->setTransportPlaying (true);
+    }
+    else if (scenario == "processor-fx-sends")
+    {
+        auto setP = [&processor] (const char* id, int value)
+        {
+            if (auto* p = processor->getAPVTS().getParameter (id))
+                p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+        };
+        if (auto* p = processor->getAPVTS().getParameter ("fxOn"))
+            p->setValueNotifyingHost (1.0f);
+        setP ("sendDelay1", 127);
+        setP ("sendDelay3", 127);
+        setP ("sendVerb1", 127);
+        setP ("sendRing2", 127);
+        setP ("fxDelayTime", 127);
+        setP ("fxDelayRange", 127);
+        setP ("fxDelayFeedback", 127);
+        setP ("fxDelayReturn", 127);
+        setP ("fxVerbReturn", 127);
     }
 
     processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
@@ -792,6 +3050,9 @@ int main (int argc, char** argv)
         return runSmoke (out, note);
     }
 
+    if (mode == "--multiinstance")
+        return runMultiInstance();
+
     if (mode == "--seq")
     {
         const juce::String out = argc > 2 ? juce::String (argv[2]) : juce::String ("-");
@@ -802,11 +3063,32 @@ int main (int argc, char** argv)
     if (mode == "--state")
         return runStateTest();
 
+    if (mode == "--seqedit")
+        return runSeqEditTest();
+
     if (mode == "--meter")
         return runMeter();
 
     if (mode == "--hihat")
         return runHiHatTest();
+
+    if (mode == "--fx")
+        return runFxTest();
+
+    if (mode == "--resize")
+        return runResizeTest();
+
+    if (mode == "--morph")
+        return runMorphTest();
+
+    if (mode == "--voiceclip")
+        return runVoiceClipTest();
+
+    if (mode == "--midiinput")
+        return runMidiInputTest();
+
+    if (mode == "--morphdisplay")
+        return runMorphDisplayTest();
 
     if (mode == "--presets")
         return runPresetsTest();
