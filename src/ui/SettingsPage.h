@@ -20,6 +20,7 @@ public:
 
 private:
     juce::StringArray lines;
+    juce::StringArray licenseLines;
 };
 
 // Settings page: theme switch, per-voice output routing, MIDI input mapping,

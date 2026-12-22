@@ -157,7 +157,8 @@ darunter warnungsfrei bauen (Risiko 3).
 **Konsequenzen dieser Wahl:**
 
 - **Aufwand:** gering (Kopieren + CMake-Target + Facade). **Build-Risiko:** mittel (Compiler s. o.).
-  **Lizenz:** GPL-3.0-only wirkt auf das gesamte Plugin (Abschnitt 6). **Determinismus:** gegeben
+  **Lizenz:** Das Plugin als Ganzes steht unter AGPL-3.0 (JUCE + KLANG-UI-Kit
+  AGPL-3.0, Engine GPL-3.0-only; Abschnitt 6, `LICENSE`, `NOTICE.md`). **Determinismus:** gegeben
   (fester LCG-Seed `lfo_seed=0x2545f491`, feste Rate/Blockgröße, `lxr_entropia.c:41`).
 - **Thread-Safety:** die Facade erzwingt „nur Audio-Thread“; keine Locks in der Engine selbst.
 - **Stimmen:** 6 Klang-Voices (`voiceArray[3]`+`snareVoice`+`cymbalVoice`+`hatVoice`) + 7 Trigger
@@ -511,9 +512,9 @@ juce_add_console_app(SCHLAGRender ...)            # src/RenderTest.cpp + PluginP
 
 1. **LNK1104/MSB6003:** laufende DAW hält die DLL → Deploy-Skript benennt die geladene DLL um
    (`deploy-vst3.ps1`); HANDOFF §12.
-2. **GPL-Notices:** `engine/firmware/NOTICE.md` + `LICENSE` mit ausliefern; Credits im Settings-Tab
-   exakt wie HANDOFF §8 („Erica Synths — LXR-02 firmware (GPL-3.0)“, „ELABS RLX / EntropiaLabs —
-   original LXR-02 port“). Keine Fremd-Links.
+2. **Lizenz-/GPL-Notices:** Root-`LICENSE` + `NOTICE.md` sowie `engine/firmware/NOTICE.md` +
+   `LICENSE` mit ausliefern; Credits im Settings-Tab wie HANDOFF §8 (zweispaltige `CREDITS`-Karte
+   inkl. Lizenzspalte).
 3. **`vendor/clap-juce-extensions` ist nicht versioniert** (`.gitignore`) und hat **uncommittete
    Windows-DPI-Patches** im Wrapper (`src/wrapper/clap-juce-wrapper.cpp`, +19/−12) — beim Neu-Clone
    verloren; Patch dokumentieren/kopieren.
@@ -544,9 +545,11 @@ juce_add_console_app(SCHLAGRender ...)            # src/RenderTest.cpp + PluginP
 **Risiken**
 - **MSVC/C-Kompilierbarkeit** der 48 `.c` (höchstes Risiko): `__fp16`, `__attribute__((used))`,
   `-include`, `__builtin_clz`. Mitigation: `clang-cl`; Smoke-Build früh (Paket 1).
-- **GPL-3.0-Verbreitungspflicht:** Plugin muss unter GPL-3.0 ausgeliefert werden; Markenrechte
-  („Erica Synths/LXR“) und „modified version“-Kennzeichnung beachten (`NOTICE.md` §7). Rechtlich vor
-  Veröffentlichung klären.
+- **AGPL-3.0-/GPL-3.0-Verbreitungspflicht:** Plugin wird als Ganzes unter AGPL-3.0 ausgeliefert
+  (JUCE + KLANG-UI-Kit AGPL-3.0; Engine GPL-3.0-only mit Zusatzbedingungen). Root-`LICENSE` +
+  `NOTICE.md` und `engine/firmware/NOTICE.md` + `LICENSE` beilegen; Markenrechte („Erica
+  Synths/LXR“) und „modified version“-Kennzeichnung beachten (`engine/firmware/NOTICE.md` §7).
+  Rechtlich vor Veröffentlichung klären.
 - **CLAP-Wrapper-Fragilität** (unversionierter Vendor + DPI-Patches).
 - **Pattern-State-Größe** (64×3663 B = 234 KB, wenn alles gespeichert) → nur dirty/aktive Patterns
   persistieren.

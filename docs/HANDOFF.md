@@ -43,7 +43,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Momentary-Buttons (z. B. Copy/Paste, Save, Reset) blitzen beim Klick invertiert auf (wie KLANG KILL).
 - Fremde/leere Sektionen werden ausgeblendet und die Spalten fließen neu; kürzere Sektionen schrumpfen dynamisch.
 - Kein äußerer Rahmen/kein Extra-Margin um die Seiten FX, Sequencer, Morph, Settings.
-- Keine dauerhafte Fremd-Lizenz-/Rechtsbeilage; Credits siehe Settings.
+- Keine dauerhafte Fremd-Lizenz-/Rechtsbeilage im UI; Credits/Lizenzhinweis siehe Settings (`CREDITS`).
 
 ---
 
@@ -337,15 +337,21 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - `PAD KEY LAYOUT` mit Segment-Toggle `White + Black` / `White only` (White only: weiße
     Tasten-Offsets 0,2,4,5,7,9,11 für Voices 0–6; Kanäle 2–8 bleiben chromatisch pro Voice)
   - Hinweiszeile: `Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP   White only: C D E F G A B`
-- `CREDITS`:
-  - `SCHLAG v0.1.0`
-  - `https://github.com/studioBischof/SCHLAG` (eigene Projektseite; Landing Page `docs/index.html`)
-  - `THANKS TO THE OPEN SOURCE FROM`
-  - `Erica Synths - LXR-02 firmware (GPL-3.0)`
-  - `ELABS RLX / EntropiaLabs - original LXR-02 port`
-  - `CLATTER - random kit archetype recipes for "I feel lucky" (GPL-3.0)`
-  - `https://github.com/clickysteve/clatter`
-  - keine weiteren rechtlichen Angaben
+- `CREDITS` (zweispaltig, 680 px breit):
+  - linke Spalte:
+    - `SCHLAG v0.1.0`
+    - `https://github.com/studioBischof/SCHLAG` (eigene Projektseite; Landing Page `docs/index.html`)
+    - `THANKS TO THE OPEN SOURCE FROM`
+    - `Erica Synths - LXR-02 firmware (GPL-3.0)`
+    - `ELABS RLX / EntropiaLabs - original LXR-02 port`
+    - `CLATTER - random kit archetype recipes (GPL-3.0)`
+    - `https://github.com/clickysteve/clatter`
+  - rechte Spalte (`LICENSE`-Überschrift):
+    - `AGPL-3.0 - free and open source`
+    - `Engine: GPL-3.0-only (Erica Synths terms)`
+    - `JUCE: AGPL-3.0 or commercial`
+    - `KLANG UI kit: AGPL-3.0`
+    - `Full terms: LICENSE + NOTICE.md in the repository`
 - Theme + Settings-Auswahl (`midiStartNote`, `midiPadKeyLayout`, `voiceOut1..6`) persistieren in
   `Documents/SCHLAG/ui/gui-state.json` (unbekannte JSON-Properties bleiben erhalten); ein vom Host
   geladener Projekt-State gewinnt danach

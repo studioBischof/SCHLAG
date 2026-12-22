@@ -142,7 +142,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   holds the vector logo paths (red burst outline + Roboto Black wordmark)
 - `src/Main.cpp` — standalone mockup app (`MockProcessor` + `SCHLAGMockup`)
 - `src/RenderTest.cpp` — `SCHLAGRender` harness
-- `engine/` — LXR-02 engine copy (GPL-3.0, see `engine/firmware/LICENSE`,
+- `LICENSE`, `NOTICE.md` - overall licence (AGPL-3.0) and third-party notices
+- `engine/` - LXR-02 engine copy (GPL-3.0, see `engine/firmware/LICENSE`,
   `NOTICE.md`), patches applied as in `../LXR-02`
 - `tests/PatternModelTest.cpp` — unit tests for the sequencer model
 - `presets/` — embedded kit/pattern data: `lxr_kits.bin` (11 ELABS kits),
@@ -165,8 +166,12 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   `docs/ROADMAP.md` - current open points / next-session plan;
   `docs/FIRMWARE-IDEAS.md` - notes on firmware-side ideas
 
-## Licence note
+## Licence
 
-The LXR-02 firmware sources in `engine/` are GPL-3.0-only (plus the terms in
-`engine/firmware/NOTICE.md`); this affects distribution of the built plugin.
-The credits in the Settings tab list Erica Synths and EntropiaLabs as required.
+SCHLAG is free and open source software, released under the GNU Affero General
+Public License v3.0 (AGPL-3.0) - see `LICENSE` and `NOTICE.md`. The plugin
+links JUCE and the KLANG UI kit (`external/KLANG`, both AGPL-3.0); the LXR-02
+firmware engine in `engine/` is GPL-3.0-only with the additional terms in
+`engine/firmware/NOTICE.md`, which continue to apply to the engine part.
+Third-party components, preset credits and trademarks are listed in
+`NOTICE.md` and in the Settings tab's CREDITS card.

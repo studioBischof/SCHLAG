@@ -244,6 +244,14 @@ Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge�
   auf GitHub `studioBischof/SCHLAG` (README/Releases/Architecture/Handoff/Roadmap,
   engine/firmware/LICENSE+NOTICE.md). Repo wird auf `https://github.com/studioBischof/SCHLAG`
   gepusht (erster Push).
+- **Lizenz & Landing Page (22.12.2026):** Landingpage-Hero: Zeile
+  `Free and open source · AGPL-3.0 · Presets and themes included` (`.license-note`) unter den
+  Download-Buttons, alte Engine-Notiz-Zeile darunter entfernt; Specs-Tabelle
+  `AGPL-3.0 (LXR-02 engine: GPL-3.0)`, Footer auf AGPL-3.0, Footer-Link `License` → Root-`LICENSE`,
+  neuer Link `Notices` → `NOTICE.md`. Root-`LICENSE` (AGPL-3.0) und `NOTICE.md` angelegt (Engine
+  GPL-3.0-only + Erica-Terms, JUCE/KLANG-UI-Kit AGPL-3.0, clap-juce-extensions MIT, CLATTER
+  GPL-3.0, ELABS/ENTROPIA-Credits); `CREDITS` im Settings-Tab zweispaltig mit Lizenzspalte
+  (HANDOFF §8).
 - **User-Entscheidungen (22.12.2026):** Verifikationspunkt 2 (dedizierte Tests für Multi-Out/Dice/
   Save/Persistenz/Pan-Dimmen) ist als „im Stand so ok und abgenommen“ akzeptiert — keine
   zusätzlichen Tests nötig. C.7 (Song/PERF/Copy-Clear/Maestro/großer Browser) kommt evtl. später =
@@ -548,8 +556,9 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    (Parameteränderung isoliert, B still) und zwei SchlagAudioProcessor gleichzeitig; Temp-Kopien
    entfernt.
 2. **Release-Paketierung:** POST_BUILD-Deploy für VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3`
-   und `../CLAP/SCHLAG.clap`); offen: `LICENSE` und `NOTICE.md` (GPL-3.0) nicht in den Artefakten,
-   kein `pluginval`-Lauf, Version v0.1.0 und Manual/README für Endnutzer; Deploy-Skript liegt in
+   und `../CLAP/SCHLAG.clap`); Root-`LICENSE` + `NOTICE.md` liegen im Repo, müssen aber noch in
+   den Release-Zip (Artefakte) mit; offen: kein `pluginval`-Lauf, Version v0.1.0 und
+   Manual/README für Endnutzer; Deploy-Skript liegt in
    `../KLANG/cmake/deploy-vst3.ps1` (optional ins Projekt `cmake/` kopieren).
 3. **CLAP:** Basis-Build vorhanden; polyphone Modulation/CLAP-Parameter (wie KLANG) optional später.
 4. Tests/CI-Denken: bestehende `SCHLAGRender`-Modi als Gate nutzen; neue Features mit eigenem
@@ -587,8 +596,8 @@ Repo-Push auf `https://github.com/studioBischof/SCHLAG`. Übrige Punkte sind **o
    (Preset → Pattern, 9 Pattern-Sets, Mehrfach-Pattern-Auswahl per `PRESET PATTERN`-Button) sowie
    die UI-/Seq-Fixes sind erledigt, s. §C.)
 2. **Paket B-Rest — MixerCurveOverlay (B.3), Levelmeter-Position (B.4)** (Entscheidung mit User).
-3. **Paket E.2 — Release-Paketierung** (`LICENSE`/`NOTICE.md` in Artefakten, `pluginval`,
-   Manual/README für Endnutzer; Deploy-Skript optional ins Projekt kopieren).
+3. **Paket E.2 — Release-Paketierung** (`LICENSE`/`NOTICE.md` in die Release-Artefakte packen,
+   `pluginval`, Manual/README für Endnutzer; Deploy-Skript optional ins Projekt kopieren).
 4. **Paket D — Factory-Presets kuratieren** (D.1) nach User-Entscheidung; Preset-Umfang (D.2)
    klären; Preset-Verwaltung (D.3 Umbenennen), ELABS-Live-Import (D.4).
 5. **Optionale Erweiterungen aus `FIRMWARE-IDEAS.md`:** F2 (Reverb aktivieren `USE_REVERB`,

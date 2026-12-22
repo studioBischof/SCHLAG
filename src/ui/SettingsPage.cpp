@@ -16,29 +16,44 @@ CreditsText::CreditsText()
         "THANKS TO THE OPEN SOURCE FROM",
         "Erica Synths - LXR-02 firmware (GPL-3.0)",
         "ELABS RLX / EntropiaLabs - original LXR-02 port",
-        "CLATTER - random kit archetype recipes for \"I feel lucky\" (GPL-3.0)",
+        "CLATTER - random kit archetype recipes (GPL-3.0)",
         "https://github.com/clickysteve/clatter"
+    };
+    licenseLines = {
+        "LICENSE",
+        "AGPL-3.0 - free and open source",
+        "Engine: GPL-3.0-only (Erica Synths terms)",
+        "JUCE: AGPL-3.0 or commercial",
+        "KLANG UI kit: AGPL-3.0",
+        "",
+        "Full terms: LICENSE + NOTICE.md in the repository"
     };
 }
 
 void CreditsText::paint(Graphics& g)
 {
-    int y = 0;
-    for (int i = 0; i < lines.size(); ++i)
+    const auto paintColumn = [&g](const StringArray& text, int x, int width)
     {
-        const auto& line = lines[i];
-        const bool heading = line.isNotEmpty() && line == line.toUpperCase();
-        const bool first = i == 0;
-        g.setFont(Font(klangfont::options(first ? 11.5f : 10.5f,
-                                          (first || heading) ? Font::bold
-                                                             : Font::plain)));
-        g.setColour(first ? color::text::primaryWhite
-                          : (heading ? color::text::labelGray
-                                     : color::text::mutedGray));
-        g.drawText(line, 0, y, getWidth(), 16,
-                   Justification::centredLeft, false);
-        y += line.isEmpty() ? 8 : 17;
-    }
+        int y = 0;
+        for (int i = 0; i < text.size(); ++i)
+        {
+            const auto& line = text[i];
+            const bool heading = line.isNotEmpty() && line == line.toUpperCase();
+            const bool first = i == 0;
+            g.setFont(Font(klangfont::options(first ? 11.5f : 10.5f,
+                                              (first || heading) ? Font::bold
+                                                                 : Font::plain)));
+            g.setColour(first ? color::text::primaryWhite
+                              : (heading ? color::text::labelGray
+                                         : color::text::mutedGray));
+            g.drawText(line, x, y, width, 16,
+                       Justification::centredLeft, false);
+            y += line.isEmpty() ? 8 : 17;
+        }
+    };
+
+    paintColumn(lines, 0, 332);
+    paintColumn(licenseLines, 348, 332);
 }
 
 SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
