@@ -8,7 +8,8 @@ SCHLAG is a drum synthesizer plugin (VST3 + CLAP, plus Standalone) built with
 JUCE around the LXR-02 firmware DSP engine. The UI follows the KLANG design
 system (`../KLANG/shared`) and the design decisions in
 [`docs/HANDOFF.md`](docs/HANDOFF.md); the port architecture is documented in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The full reference manual is
+[`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md).
 
 Current release: **v0.2.0-alpha** - Windows x64 download
 [`SCHLAG-0.2.0-alpha-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v0.2.0-alpha/SCHLAG-0.2.0-alpha-win64.zip)
@@ -52,8 +53,10 @@ MVP (Phase 1) implemented and verified:
   Attack / Dec CL / Slope / Dec OP, Dec OP red; FILTER / MIX / VOICE MIXER in
   column 3).
 - **Host metadata & robustness:** reported tail length **8 s** and latency
-  **1 sample**; global kit follow runs in the processor (also headless and
-  without an editor); track mutes are stored in the state with payload
+  **1 sample**; Kit Follow is evaluated on the main preset dropdown only
+  (ON also loads the preset's associated pattern, OFF keeps the current
+  pattern; pattern loads/switches in the SEQ never change the kit);
+  reported MIDI output for the sequencer; track mutes are stored in the state with payload
   validation (unknown state versions and malformed payloads are rejected
   before touching live state); CLAP block-split compensation for repeated PPQ
   positions; threading/preset fixes and performance optimisations (applyKit
@@ -82,10 +85,16 @@ as preset-dropdown tooltip; `description` stored as XML attribute), Settings
 rescan, theme persistence, KLANG theme update (Dark, Mid-Dark default, Cream),
 FX sends matrix + dead FX knobs removed, Morph page (I feel lucky / selected
 voices / Save Morph to Kit A), Copy/Paste voice, sequencer detail lanes/locks/
-undo/kit-follow/note-lock (9 sets, `PRESET PATTERN` selector, live pattern
-switching), multi-out (6 optional mono buses + stereo main), editor scaling,
-MIDI INPUT settings, multi-instance isolation (embedded `lxr_engine.dll`, one
-private copy per instance) and the landing page (`docs/index.html`). See
+undo/detail lanes/locks/note-lock (9 factory pattern sets plus imported and
+saved User Patterns in the SEQ `LOAD` browser, `SAVE` for user pattern sets,
+pattern `COPY`/`PASTE`, `PRESET PATTERN` selector, live pattern switching),
+multi-out (6 optional mono buses + stereo main), editor scaling,
+MIDI INPUT settings and MIDI output, preset import (`.xml`/`.snd`, folder
+import incl. `.pat` projects, and **IMPORT LXR-01** for LXR-01/Catalyst SD
+folders with kit import and converted `.PAT`/`.ALL`/`.PRF` pattern sets;
+LXR user-sample oscillator waves fall back to Sine),
+multi-instance isolation (embedded `lxr_engine.dll`, one private copy per
+instance) and the landing page (`docs/index.html`). See
 [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 **Still open (optional / later): see
@@ -147,6 +156,7 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 & $r --meter                  # voice-mixer level meters: idle = 0, each MIDI note lights its voice
 & $r --hihat                  # HI-HAT CLOSED/OPEN title toggle (title click / rule click)
 & $r --presets                # preset manager: kits, user preset save/load + description/folder round-trip, 9 pattern sets
+& $r --import-lxr01 <folder> [subfolder]  # import an LXR-01/Catalyst SD folder into Documents/SCHLAG/presets
 & $r --presetbrowser          # preset dropdown opens the KLANG BrowserPopup
 & $r --seqedit                # sequencer edits/locks/undo/kit-follow/preset patterns + PresetNameDialog save flow
 & $r --multiinstance          # two LxrEngine + two processors isolated in one process
@@ -200,6 +210,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   `SCHLAG_burst_vector.svg`) and JUCE-rendered PNG previews
 - `docs/index.html` - landing page (GitHub Pages, Mid-Dark look, theme switch,
   screenshots `docs/screenshot-{dark,middark,cream}.png`)
+- `docs/SCHLAG-Manual.md` - full reference manual (voices, sequencer, FX,
+  morph, settings, MIDI, engine notes and sources)
 - `docs/HANDOFF.md` - design/interaction decisions and backlog;
   `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
   `docs/ARCHITECTURE.md` - architecture spec, decisions and status;

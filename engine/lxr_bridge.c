@@ -26,6 +26,52 @@ extern float lxr_faderVolume[6];
 void lxr_fx_init(void);
 void lxr_fx_render(int16_t *dac1, int16_t *dac2);
 
+// ---- outgoing sequencer MIDI queue ----------------------------------------
+#define LXR_MIDI_OUT_QUEUE_SIZE 256
+typedef struct {
+	uint8_t status;
+	uint8_t data1;
+	uint8_t data2;
+} LxrMidiOutEvent;
+static LxrMidiOutEvent lxr_midi_out_queue[LXR_MIDI_OUT_QUEUE_SIZE];
+static uint32_t lxr_midi_out_head = 0;
+static uint32_t lxr_midi_out_tail = 0;
+static uint8_t lxr_seq_midi_capture = 0;
+
+void lxr_midi_out_reset(void)
+{
+	lxr_midi_out_head = 0;
+	lxr_midi_out_tail = 0;
+}
+
+void lxr_midi_out_push(uint8_t status, uint8_t data1, uint8_t data2)
+{
+	if (!lxr_seq_midi_capture)
+		return;
+	const uint8_t type = status & 0xF0;
+	if (type != 0x80 && type != 0x90)
+		return;
+	const uint32_t next = (lxr_midi_out_head + 1u) % LXR_MIDI_OUT_QUEUE_SIZE;
+	if (next == lxr_midi_out_tail)
+		return; // full: drop rather than overwrite queued notes
+	lxr_midi_out_queue[lxr_midi_out_head].status = status;
+	lxr_midi_out_queue[lxr_midi_out_head].data1 = data1;
+	lxr_midi_out_queue[lxr_midi_out_head].data2 = data2;
+	lxr_midi_out_head = next;
+}
+
+uint8_t lxr_midi_out_pop(uint8_t *status, uint8_t *data1, uint8_t *data2)
+{
+	if (lxr_midi_out_tail == lxr_midi_out_head)
+		return 0;
+	const LxrMidiOutEvent e = lxr_midi_out_queue[lxr_midi_out_tail];
+	lxr_midi_out_tail = (lxr_midi_out_tail + 1u) % LXR_MIDI_OUT_QUEUE_SIZE;
+	if (status != NULL) *status = e.status;
+	if (data1 != NULL) *data1 = e.data1;
+	if (data2 != NULL) *data2 = e.data2;
+	return 1;
+}
+
 // Parameters that are not sent to the engine as values:
 // - PAR_BANK_CHANGE arrives at midiParser_ccHandler as CC 0, where paramNr = data1 - 1 wraps to
 //   0xffff and midiParser_originalCcValues is written 64 KB out of bounds (crashes on macOS);
@@ -156,6 +202,8 @@ void lxr_init(void)
 	memset(lxr_direct_block, 0, sizeof lxr_direct_block);
 	memset(lxr_pre_block, 0, sizeof lxr_pre_block);
 	lxr_direct_mask = 0;
+	lxr_midi_out_reset();
+	lxr_seq_midi_capture = 0;
 	mixer_init();
 	parameterArray_init();
 	// On the STM32 address 0 is readable (ITCM), and the modulation code reads through the NULL
@@ -336,25 +384,31 @@ void lxr_seq_write_pattern(uint8_t nr, uint8_t *out)
 
 void lxr_seq_start(void)
 {
+	lxr_seq_midi_capture = 1;
 	seq_resetPosition();
 	seq_setRunning(1);
+	lxr_seq_midi_capture = 0;
 }
 
 void lxr_seq_stop(void)
 {
+	lxr_seq_midi_capture = 1;
 	seq_setRunning(0);
 	seq_resetPosition();
+	lxr_seq_midi_capture = 0;
 }
 
 // One tick of the 96 PPQ clock (seq_tick() with the internal clock): a step every 24 ticks, the
 // flam/sub-step/shift processing on every tick.
 void lxr_seq_tick(void)
 {
+	lxr_seq_midi_capture = 1;
 	if (seq_prescaleCounter == 0)
 		seq_nextStep();
 	seq_processFlam(seq_prescaleCounter);
 	if (++seq_prescaleCounter >= 24)
 		seq_prescaleCounter = 0;
+	lxr_seq_midi_capture = 0;
 }
 
 // Advance whole steps without playing them, to line up with a host position after a start or jump.

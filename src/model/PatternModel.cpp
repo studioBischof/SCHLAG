@@ -522,7 +522,7 @@ void PatternModel::markAllDirty()
     dirty.fetch_or (~(uint64_t) 0, std::memory_order_acq_rel);
 }
 
-void PatternModel::requestPattern (int nr, bool immediate, bool suppressKitFollow)
+void PatternModel::requestPattern (int nr, bool immediate)
 {
     if (nr < 0 || nr >= kNumPatterns)
         return;
@@ -530,15 +530,7 @@ void PatternModel::requestPattern (int nr, bool immediate, bool suppressKitFollo
     uint8_t value = (uint8_t) nr;
     if (immediate)
         value |= 0x80;
-    // Store the one-shot kit-follow suppression before publishing the request
-    // so the audio thread sees it when it consumes `select`.
-    kitFollowSuppressPattern.store (suppressKitFollow ? nr : -1, std::memory_order_release);
     select.store (value, std::memory_order_release);
-}
-
-int PatternModel::takeKitFollowSuppressPattern()
-{
-    return kitFollowSuppressPattern.exchange (-1, std::memory_order_acq_rel);
 }
 
 uint8_t PatternModel::takeRequest()

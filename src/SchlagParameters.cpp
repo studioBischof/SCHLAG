@@ -88,6 +88,8 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                     { "C1", "C2", "C3", "C4" }, 0);
     addChoiceParam (layout, "midiPadKeyLayout", "MIDI Pad Key Layout",
                     { "White + Black", "White only" }, 0);
+    addChoiceParam (layout, "midiOut", "MIDI Output",
+                    { "OFF", "ON" }, 0);
 
     addChoiceParam (layout, "morphKitA", "Kit A", morphPresetNames(), 0);
     addChoiceParam (layout, "morphKitB", "Kit B", morphPresetNames(), 1);
@@ -140,12 +142,15 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addIntParam (layout, "fxVerbVariation", "Reverb Variation", 0, 127, 40);
     addIntParam (layout, "fxVerbReturn", "Reverb Return", 0, 127, 72);
 
+    // Ring mod defaults follow the ENTROPIA reference: rect carrier, 0.3
+    // frequency (264 Hz), full return, LFO rate 0.4 (0.33 Hz) and LFO depth 0,
+    // i.e. a static classic ring modulator until the LFO is dialled in.
     addChoiceParam (layout, "fxRingWave", "Ring Wave",
-                    { "SIN", "TRI", "SAW", "RECT" }, 0);
-    addIntParam (layout, "fxRingFreq", "Ring Freq", 0, 127, 48);
-    addIntParam (layout, "fxRingReturn", "Ring Return", 0, 127, 64);
-    addIntParam (layout, "fxRingLfoRate", "LFO Rate", 0, 127, 40);
-    addIntParam (layout, "fxRingLfoDepth", "LFO Depth", 0, 127, 30);
+                    { "SIN", "TRI", "SAW", "RECT" }, 3);
+    addIntParam (layout, "fxRingFreq", "Ring Freq", 0, 127, 38);
+    addIntParam (layout, "fxRingReturn", "Ring Return", 0, 127, 127);
+    addIntParam (layout, "fxRingLfoRate", "LFO Rate", 0, 127, 51);
+    addIntParam (layout, "fxRingLfoDepth", "LFO Depth", 0, 127, 0);
     addChoiceParam (layout, "fxRingLfoWave", "LFO Wave",
                     { "SINE", "TRI", "SAW", "SQUARE", "RANDOM" }, 0);
     addChoiceParam (layout, "fxRingLfoSync", "LFO Sync",

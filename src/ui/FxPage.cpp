@@ -84,13 +84,26 @@ void SendMatrixComponent::paint(Graphics& g)
             g.fillRoundedRectangle((float) x, (float) trackY - 1.0f,
                                    (float) trackW, 2.0f, 1.0f);
             const float fillW = (float) trackW * (float) valueAt(row, v) / 127.0f;
-            if (fillW > 0.5f)
+            const bool active = fillW > 0.5f;
+            if (active)
             {
                 g.setColour(color::indicator::ink);
                 g.fillRoundedRectangle((float) x, (float) trackY - 1.0f,
                                        fillW, 2.0f, 1.0f);
-                g.fillRoundedRectangle((float) x + fillW - 1.5f,
-                                       (float) trackY - 4.0f, 3.0f, 8.0f, 1.0f);
+            }
+            // The vertical handle is always visible: dimmed/greyed out at 0 so
+            // every cell reads as a control, full ink once a send is dialled in.
+            g.setColour(active ? color::indicator::ink
+                               : color::text::mutedGray.withAlpha(0.65f));
+            g.fillRoundedRectangle(active ? (float) x + fillW - 1.5f : (float) x,
+                                   (float) trackY - 4.0f, 3.0f, 8.0f, 1.0f);
+
+            if (row == activeBus && v == activeVoice)
+            {
+                g.setFont(Font(klangfont::options(8.5f, Font::bold)));
+                g.setColour(color::indicator::ink);
+                g.drawText(String(valueAt(row, v)), x - 3, trackY - 22,
+                           trackW + 6, 14, Justification::centred, false);
             }
         }
     }
@@ -143,6 +156,7 @@ void SendMatrixComponent::mouseDown(const MouseEvent& e)
     if (auto* param = parameters[(size_t) (bus * 6 + voice)])
         param->beginChangeGesture();
     applyDrag(e);
+    repaint();
 }
 
 void SendMatrixComponent::mouseDrag(const MouseEvent& e)
@@ -153,6 +167,28 @@ void SendMatrixComponent::mouseDrag(const MouseEvent& e)
 void SendMatrixComponent::mouseUp(const MouseEvent&)
 {
     endGesture();
+    repaint();
+}
+
+void SendMatrixComponent::mouseDoubleClick(const MouseEvent& e)
+{
+    int bus = -1, voice = -1;
+    if (! cellAt(e, bus, voice))
+        return;
+    auto* param = parameters[(size_t) (bus * 6 + voice)];
+    if (param == nullptr)
+        return;
+    if (activeBus == bus && activeVoice == voice)
+    {
+        param->setValueNotifyingHost(param->getDefaultValue());
+    }
+    else
+    {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost(param->getDefaultValue());
+        param->endChangeGesture();
+    }
+    repaint();
 }
 
 void SendMatrixComponent::endGesture()
@@ -287,6 +323,7 @@ void FxOverlay::addChoice(MacroSixSectionFrame* frame, const String& id,
                           const String& caption, int x, int y, int w)
 {
     auto c = std::make_unique<MacroSixChoice>(apvts, id, caption);
+    c->setSortedItems(true);
     frame->addAndMakeVisible(*c);
     c->setBounds(x, y, w, 46);
     controls.push_back(std::move(c));

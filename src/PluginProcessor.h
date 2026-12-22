@@ -38,7 +38,7 @@ public:
 
     const juce::String getName() const override { return "SCHLAG"; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return kTailLengthSeconds; }
 
@@ -75,11 +75,6 @@ public:
     bool isRecording() const override { return recordingRequested.load (std::memory_order_acquire); }
     void undo() override { undoManager.undo(); }
     void redo() override { undoManager.redo(); }
-
-    // Global Kit Follow (works headless / without an open editor).
-    int followKitForPattern (int patternNr) override;
-    int takeKitFollowPreset() override;
-    void cancelPendingKitFollow() override;
 
     // MIDI Solo (controller + keyboard note pitch/velocity on the selected voice).
     void setMidiSolo (bool active) override;
@@ -149,8 +144,6 @@ private:
     void trigger (uint8_t voice, uint8_t note, uint8_t velocity);
     void publishSequencer();
     void applyMorphKitA (int index);
-    int applyKitFollowForPattern (int patternNr);
-    void updateKitFollow (uint8_t activePattern);
     void captureScopeBlock();
     void pushScopeSamples (const float* samples, int count);
     void handleAsyncUpdate() override;
@@ -181,13 +174,13 @@ private:
     std::vector<FxPtr> fxPtrs;
     std::atomic<float>* fxOnPtr = nullptr;
     std::atomic<float>* seqOnPtr = nullptr;
-    std::atomic<float>* kitFollowPtr = nullptr;
     std::atomic<float>* noteLockPtr = nullptr;
     std::atomic<float>* morphOnPtr = nullptr;
     std::atomic<float>* morphKitBPtr = nullptr;
     std::array<std::atomic<float>*, 6> morphVoicePtrs {};
     std::atomic<float>* midiStartNotePtr = nullptr;
     std::atomic<float>* midiPadKeyLayoutPtr = nullptr;
+    std::atomic<float>* midiOutPtr = nullptr;
     std::array<std::atomic<float>*, 6> voiceOutPtrs {};
     std::atomic<bool> loadingState { false };
 
@@ -203,16 +196,22 @@ private:
     // load safely on the message thread instead of inside parameterChanged().
     std::atomic<int> pendingMorphKitA { -1 };
 
-    // Global kit follow: audio thread detects active-pattern changes and hands
-    // them to the message thread; the UI drains the loaded preset index.
-    std::atomic<int> pendingKitFollowPattern { -1 };
-    std::atomic<int> pendingUiKitFollowPreset { -1 };
-    std::atomic<int> kitFollowHandledPattern { -1 };
-    int observedKitFollowActive = -1; // audio thread only
-
     // MIDI Solo (channel 1): selected engine voice (0..6, Hi-Hat open = 6).
     std::atomic<bool> midiSoloEnabled { false };
     std::atomic<int> midiSoloVoice { 0 };
+
+    // Sequencer MIDI output: note events drained from the engine queue and
+    // written to the host's MIDI output buffer once per processBlock.
+    struct PendingMidiOut
+    {
+        uint8_t status = 0;
+        uint8_t data1 = 0;
+        uint8_t data2 = 0;
+        int samplePosition = 0;
+    };
+    std::array<PendingMidiOut, 256> pendingMidiOut {};
+    int pendingMidiOutCount = 0;
+    bool lastMidiOutputEnabled = false;
 
     // Scope history: captured on the audio thread for the selected voice/mode.
     std::array<std::atomic<float>, kScopeBufferSize> scopeRing {};

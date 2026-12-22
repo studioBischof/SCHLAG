@@ -21,6 +21,7 @@ public:
 private:
     juce::StringArray lines;
     juce::StringArray licenseLines;
+    polyui::MacroSixLinkLabel githubLink;
 };
 
 // Settings page: theme switch, per-voice output routing, MIDI input mapping,
@@ -30,7 +31,10 @@ class SettingsPage : public juce::Component
 public:
     SettingsPage(juce::AudioProcessorValueTreeState& apvts,
                  std::function<void(int)> onThemeSelected, int initialTheme,
-                 std::function<void()> onRescanFolder = {});
+                 std::function<void()> onRescanFolder = {},
+                 std::function<void()> onImportPresetIn = {},
+                 std::function<void()> onImportFolderIn = {},
+                 std::function<void()> onImportLxr01In = {});
 
     void setThemeIndex(int index);
     void paint(juce::Graphics& g) override;
@@ -46,11 +50,17 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
     std::function<void(int)> onTheme;
     std::function<void()> onRescan;
+    std::function<void()> onImportPreset;
+    std::function<void()> onImportFolder;
+    std::function<void()> onImportLxr01;
     polyui::MacroSixPushButton darkButton { "DARK" };
     polyui::MacroSixPushButton midDarkButton { "MID-DARK" };
     polyui::MacroSixPushButton creamButton { "CREAM" };
     polyui::MacroSixPushButton openFolderButton { "OPEN FOLDER" };
     polyui::MacroSixPushButton rescanButton { "RESCAN FOLDER" };
+    polyui::MacroSixPushButton importPresetButton { "IMPORT PRESET" };
+    polyui::MacroSixPushButton importFolderButton { "IMPORT FOLDER" };
+    polyui::MacroSixPushButton importLxr01Button { "IMPORT LXR-01" };
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceStereoButtons;
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceAltButtons;
     std::array<std::unique_ptr<juce::Label>, 6> voiceRowLabels;
@@ -61,8 +71,11 @@ private:
     polyui::MacroSixPushButton startC4Button { "C4" };
     polyui::MacroSixPushButton whiteBlackButton { "White + Black" };
     polyui::MacroSixPushButton whiteOnlyButton { "White Notes Only" };
-    juce::Label themeLabel, folderLabel;
-    juce::Label midiStartLabel, midiLayoutLabel, midiNote;
+    juce::Label themeLabel, folderLabel, importLabel;
+    juce::Label midiStartLabel, midiLayoutLabel, midiNote, midiLayoutNote;
+    juce::Label midiOutLabel;
+    std::unique_ptr<polyui::MacroSixToggle> midiOutToggle;
+    juce::Label importNote;
     std::unique_ptr<juce::ParameterAttachment> startNoteAttachment;
     std::unique_ptr<juce::ParameterAttachment> padLayoutAttachment;
     CreditsText credits;

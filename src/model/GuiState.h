@@ -131,7 +131,7 @@ inline void writeGuiStateProperty (const juce::String& key, const juce::var& val
 inline const char* const* savedSettingIds()
 {
     static const char* const ids[] = {
-        "midiStartNote", "midiPadKeyLayout",
+        "midiStartNote", "midiPadKeyLayout", "midiOut",
         "voiceOut1", "voiceOut2", "voiceOut3",
         "voiceOut4", "voiceOut5", "voiceOut6"
     };
@@ -140,7 +140,7 @@ inline const char* const* savedSettingIds()
 
 inline int savedSettingCount()
 {
-    return 8;
+    return 9;
 }
 
 // Applies the Settings-page choices remembered in gui-state.json to the APVTS.

@@ -960,27 +960,17 @@ int runSeqEditTest()
         tempFolder.deleteRecursively();
     }
 
-    // ---- global kit follow: the processor (not the editor timer) loads the
-    // mapped kit on pattern switches, including headless/no editor operation.
+    // ---- Kit Follow only applies from the main preset dropdown: loading or
+    // switching patterns in SEQ (and headless pattern changes) never loads a
+    // kit on its own.
     {
         auto proc = std::make_unique<SchlagAudioProcessor>();
         auto& st = proc->getAPVTS();
         auto* pm = proc->getPresetManager();
         auto* model = proc->getPatternModel();
         const int brownie = pm->findPresetIndexByName ("Brownie");
-        check (brownie >= 0, "global kit follow: Brownie preset present");
+        check (brownie >= 0, "kit follow gating: Brownie preset present");
 
-        auto reference = std::make_unique<SchlagAudioProcessor>();
-        check (pm->loadPreset (brownie, reference->getAPVTS()),
-               "global kit follow: reference Brownie load");
-        const float brownieP50 =
-            reference->getAPVTS().getRawParameterValue ("p50")->load();
-
-        auto setChoice = [&st] (const char* id, int index)
-        {
-            if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id)))
-                c->setValueNotifyingHost (c->convertTo0to1 ((float) index));
-        };
         auto setP50 = [&st] (float value)
         {
             if (auto* p = st.getParameter ("p50"))
@@ -1001,44 +991,20 @@ int runSeqEditTest()
         };
 
         setP50 (5.0f);
-        blockAndPump(); // first block: remember active pattern, no follow
-        check (std::abs (p50() - 5.0f) < 0.01f && proc->takeKitFollowPreset() == -1,
-               "global kit follow: no load on first observation");
-
+        blockAndPump();
         model->setPatternKitPreset (5, brownie);
         proc->selectPattern (5);
         blockAndPump();
-        check (std::abs (p50() - brownieP50) < 0.01f,
-               "global kit follow loads the mapped kit without an editor");
-        check (proc->takeKitFollowPreset() == brownie,
-               "global kit follow publishes the loaded preset to the UI");
+        check (std::abs (p50() - 5.0f) < 0.01f,
+               "switching patterns does not load a kit (headless)");
 
-        // OFF: pattern switches leave the kit untouched.
-        setChoice ("kitFollow", 0);
-        setP50 (5.0f);
         model->setPatternKitPreset (6, brownie);
         proc->selectPattern (6);
         blockAndPump();
-        check (std::abs (p50() - 5.0f) < 0.01f && proc->takeKitFollowPreset() == -1,
-               "global kit follow OFF does not load a kit");
+        check (std::abs (p50() - 5.0f) < 0.01f,
+               "another pattern switch keeps the current kit");
 
-        // Suppressed switch (preset -> pattern display): one follow is skipped.
-        setChoice ("kitFollow", 1);
-        model->setPatternKitPreset (7, brownie);
-        model->requestPattern (7, true, true);
-        blockAndPump();
-        check (std::abs (p50() - 5.0f) < 0.01f && proc->takeKitFollowPreset() == -1,
-               "suppressed pattern switch keeps the current kit");
-
-        // The next normal switch follows again.
-        model->setPatternKitPreset (8, brownie);
-        proc->selectPattern (8);
-        blockAndPump();
-        check (std::abs (p50() - brownieP50) < 0.01f
-               && proc->takeKitFollowPreset() == brownie,
-               "global kit follow resumes after a suppressed switch");
-
-        // State restore must not trigger a follow over the restored values.
+        // State restore must keep the saved kit (no kit-follow override).
         setP50 (7.0f);
         juce::MemoryBlock state;
         proc->getStateInformation (state);
@@ -1047,15 +1013,14 @@ int runSeqEditTest()
         restore->prepareToPlay (kSampleRate, kBlockSize);
         juce::AudioBuffer<float> restoreBuffer (2, kBlockSize);
         juce::MidiBuffer restoreMidi;
-        restore->processBlock (restoreBuffer, restoreMidi); // observe initial pattern 0
+        restore->processBlock (restoreBuffer, restoreMidi);
         restore->setStateInformation (state.getData(), (int) state.getSize());
         restoreBuffer.clear();
         restoreMidi.clear();
         restore->processBlock (restoreBuffer, restoreMidi);
         restore->flushPendingAsyncUpdates();
-        check (std::abs (restore->getAPVTS().getRawParameterValue ("p50")->load() - 7.0f) < 0.01f
-               && restore->takeKitFollowPreset() == -1,
-               "state restore keeps the saved kit (no kit-follow override)");
+        check (std::abs (restore->getAPVTS().getRawParameterValue ("p50")->load() - 7.0f) < 0.01f,
+               "state restore keeps the saved kit");
     }
 
     // ---- REC captures a played MIDI note into the active pattern
@@ -1149,8 +1114,8 @@ int runSeqEditTest()
         // steps); the cell is drawn with the accent ink, while track 1 step 0
         // stays empty and darker.
         const int activeX = 112 + 4;
-        const int activeY = 52 + 12;
-        const int emptyY = 52 + 24 + 12;
+        const int activeY = 52 + 46 + 12;
+        const int emptyY = 52 + 46 + 24 + 12;
         const int activePixel = pixel (activeX, activeY);
         const int emptyPixel = pixel (activeX, emptyY);
         std::cout << "seqedit: project 0 slot 0 step0 pixel=" << activePixel
@@ -1353,7 +1318,9 @@ int runSeqEditTest()
                "preset pattern set 0 plays audibly");
     }
 
-    // ---- loading a preset pattern set through the header browser shows it in SEQ
+    // ---- choosing a preset in the header browser loads its associated
+    // pattern set and shows it in SEQ (normal preset dropdown, no Pattern Sets
+    // folder needed).
     {
         auto uiProcessor = std::make_unique<SchlagAudioProcessor>();
         SchlagEditorComponent component (uiProcessor->getAPVTS(), 0, uiProcessor.get());
@@ -1371,26 +1338,78 @@ int runSeqEditTest()
         }
         check (browser != nullptr && browser->onEntryChosen != nullptr,
                "preset browser has an entry callback");
-        if (browser != nullptr && browser->onEntryChosen != nullptr)
+        const int brownieIndex = uiProcessor->getPresetManager()->findPresetIndexByName ("Brownie");
+        if (browser != nullptr && browser->onEntryChosen != nullptr && brownieIndex >= 0)
         {
-            browser->onEntryChosen (1000); // kPatternSetIdBase + project 0
+            browser->onEntryChosen (brownieIndex);
             browser->setVisible (false);
         }
-        const int brownieIndex = uiProcessor->getPresetManager()->findPresetIndexByName ("Brownie");
         check (brownieIndex >= 0 && combo != nullptr
                && combo->getSelectedId() == brownieIndex + 1,
-               "kit follow updates the header preset dropdown");
+               "selecting the preset updates the header preset dropdown");
         component.setPage (2);
         const auto image = component.createComponentSnapshot (component.getLocalBounds());
         const int x = designtokens::edgeMargin + 112 + 4;
-        const int activeY = schlagui::kBodyTop + 52 + 12;
-        const int emptyY = schlagui::kBodyTop + 52 + 24 + 12;
+        const int activeY = schlagui::kBodyTop + 52 + 46 + 12;
+        const int emptyY = schlagui::kBodyTop + 52 + 46 + 24 + 12;
         const int activePixel = image.getPixelAt (x, activeY).getARGB();
         const int emptyPixel = image.getPixelAt (x, emptyY).getARGB();
-        std::cout << "seqedit: browser pattern set active=" << activePixel
+        std::cout << "seqedit: preset-associated pattern active=" << activePixel
                   << " empty=" << emptyPixel << "\n";
         check (activePixel != emptyPixel,
-               "preset pattern set loaded via browser renders active steps in SEQ");
+               "preset selection loads its associated pattern and renders active steps in SEQ");
+    }
+
+    // ---- KIT FOLLOW gates preset -> pattern association from the main
+    // preset dropdown; OFF loads only the kit and leaves the pattern alone.
+    {
+        auto gateProc = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent gateEditor (gateProc->getAPVTS(), 0, gateProc.get());
+        gateEditor.setSize (gateEditor.getWidth(), gateEditor.getHeight());
+        auto* gateCombo = findComponentIf<polyui::PresetComboBox> (
+            gateEditor, [] (polyui::PresetComboBox*) { return true; });
+        auto* gateModel = gateProc->getPatternModel();
+        auto* gatePm = gateProc->getPresetManager();
+        auto* kitFollow = dynamic_cast<juce::AudioParameterChoice*> (
+            gateProc->getAPVTS().getParameter ("kitFollow"));
+        const int brownie = gatePm->findPresetIndexByName ("Brownie");
+        const int brownie2 = gatePm->findPresetIndexByName ("Brownie2");
+        check (gateCombo != nullptr && gateCombo->onShowPopup != nullptr
+               && kitFollow != nullptr && brownie >= 0 && brownie2 >= 0,
+               "kit follow gating controls available");
+        if (gateCombo != nullptr && gateCombo->onShowPopup != nullptr
+            && kitFollow != nullptr && brownie >= 0 && brownie2 >= 0)
+        {
+            gateCombo->onShowPopup();
+            auto* gateBrowser = findComponentIf<polyui::BrowserPopup> (
+                gateEditor, [] (polyui::BrowserPopup*) { return true; });
+            if (gateBrowser != nullptr && gateBrowser->onEntryChosen != nullptr)
+            {
+                kitFollow->setValueNotifyingHost (kitFollow->convertTo0to1 (0.0f));
+                if (auto* p = gateProc->getAPVTS().getParameter ("p50"))
+                    p->setValueNotifyingHost (p->convertTo0to1 (5.0f));
+                while (gateModel->takeRequest() != schlag::PatternModel::kNoSelect) {}
+                gateBrowser->onEntryChosen (brownie);
+                gateBrowser->close();
+                const float p50AfterOff =
+                    gateProc->getAPVTS().getRawParameterValue ("p50")->load();
+                check (std::abs (p50AfterOff - 5.0f) > 0.5f,
+                       "KIT FOLLOW OFF loads the preset kit from the main dropdown");
+                check (gateModel->takeRequest() == schlag::PatternModel::kNoSelect,
+                       "KIT FOLLOW OFF keeps the current pattern from the main dropdown");
+                gateCombo->onShowPopup();
+                gateBrowser = findComponentIf<polyui::BrowserPopup> (
+                    gateEditor, [] (polyui::BrowserPopup*) { return true; });
+                if (gateBrowser != nullptr && gateBrowser->onEntryChosen != nullptr)
+                {
+                    kitFollow->setValueNotifyingHost (kitFollow->convertTo0to1 (1.0f));
+                    gateBrowser->onEntryChosen (brownie2);
+                    gateBrowser->close();
+                    check (gateModel->takeRequest() == 1,
+                           "KIT FOLLOW ON loads the associated pattern from the main dropdown");
+                }
+            }
+        }
     }
 
     // ---- Save As uses the KLANG PresetNameDialog (name + description + folder)
@@ -1495,7 +1514,7 @@ int runSeqEditTest()
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
         const float cellW = 588.0f / 64.0f;
-        const juce::Point<float> at (112.0f + 0.5f * cellW, 232.0f + 168.0f - 12.0f);
+        const juce::Point<float> at (112.0f + 0.5f * cellW, 278.0f + 168.0f - 12.0f);
         const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
                                      0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                      now, at, now, 1, false);
@@ -1528,7 +1547,7 @@ int runSeqEditTest()
         const auto now = juce::Time::getCurrentTime();
         // All tracks have length <= 32 here, so 32 steps fill the grid width.
         const float cellW = 588.0f / 32.0f;
-        const float y = 232.0f + 168.0f - 8.0f - 0.35f * 152.0f; // ~35% velocity
+        const float y = 278.0f + 168.0f - 8.0f - 0.35f * 152.0f; // ~35% velocity
         const juce::Point<float> start (112.0f + 1.5f * cellW, y);
         const juce::Point<float> end (112.0f + 5.5f * cellW, y);
         const juce::MouseEvent down (source, start, juce::ModifierKeys(), 1.0f,
@@ -1578,7 +1597,7 @@ int runSeqEditTest()
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
         const float cellW32 = 588.0f / 32.0f;
-        const juce::Point<float> at (112.0f + 10.5f * cellW32, 52.0f + 12.0f);
+        const juce::Point<float> at (112.0f + 10.5f * cellW32, 98.0f + 12.0f);
         const juce::MouseEvent click (source, at, juce::ModifierKeys(), 1.0f,
                                       0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                       now, at, now, 1, false);
@@ -1617,7 +1636,7 @@ int runSeqEditTest()
         page.patternSetLoaded();
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
-        const juce::Point<float> at (95.0f, 52.0f + 12.0f);
+        const juce::Point<float> at (95.0f, 98.0f + 12.0f);
         const juce::MouseEvent dbl (source, at, juce::ModifierKeys(), 1.0f,
                                     0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                     now, at, now, 2, false);
@@ -1666,7 +1685,7 @@ int runSeqEditTest()
             const auto source = juce::Desktop::getInstance().getMainMouseSource();
             const auto now = juce::Time::getCurrentTime();
             const float cellW = 588.0f / 32.0f;
-            const float topY = 232.0f + 168.0f - 8.0f - 0.9f * 152.0f; // high note
+            const float topY = 278.0f + 168.0f - 8.0f - 0.9f * 152.0f; // high note
             const juce::Point<float> at (112.0f + 0.5f * cellW, topY);
             const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
                                          0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
@@ -1725,7 +1744,7 @@ int runSeqEditTest()
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
         const float cellW = 588.0f / 64.0f;
-        const juce::Point<float> at (112.0f + 0.5f * cellW, 232.0f + 168.0f - 12.0f);
+        const juce::Point<float> at (112.0f + 0.5f * cellW, 278.0f + 168.0f - 12.0f);
         const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
                                      0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                      now, at, now, 1, false);
@@ -1780,6 +1799,264 @@ int runSeqEditTest()
         check (copyBtn != nullptr && copyBtn->getTooltip() == "Works for same Voice Type."
                && pasteBtn != nullptr && pasteBtn->getTooltip() == "Works for same Voice Type.",
                "Copy/Paste tooltips say Works for same Voice Type.");
+    }
+
+    // ---- LFO Sync is an Off/On switch; Freq selects the division when on
+    {
+        auto lfoProcessor = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (lfoProcessor->getAPVTS(), 0, lfoProcessor.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        auto* syncToggle = findComponentIf<LfoSyncToggle> (
+            component, [] (LfoSyncToggle*) { return true; });
+        auto* freqKnob = findComponentIf<polyui::MacroSixKnob> (
+            component, [] (polyui::MacroSixKnob* k)
+                       { return k->getParameterId() == "p115"; });
+        auto* divisionKnob = findComponentIf<polyui::MacroSixKnob> (
+            component, [] (polyui::MacroSixKnob* k)
+                       { return k->getParameterId() == "p179"; });
+        check (syncToggle != nullptr && freqKnob != nullptr && divisionKnob != nullptr,
+               "LFO Sync switch and division knob exist");
+        std::function<bool (juce::Component&, const juce::String&)> hasLabelText;
+        hasLabelText = [&hasLabelText] (juce::Component& root, const juce::String& wanted)
+        {
+            if (auto* label = dynamic_cast<juce::Label*> (&root))
+                if (label->getText().equalsIgnoreCase (wanted))
+                    return true;
+            for (auto* child : root.getChildren())
+                if (child != nullptr && hasLabelText (*child, wanted))
+                    return true;
+            return false;
+        };
+        if (syncToggle != nullptr && freqKnob != nullptr && divisionKnob != nullptr)
+        {
+            check (! syncToggle->isSyncOn() && freqKnob->isVisible()
+                   && ! divisionKnob->isVisible()
+                   && hasLabelText (*freqKnob, "FREQ"),
+                   "LFO Sync starts Off and shows the free Freq knob");
+            const auto source = juce::Desktop::getInstance().getMainMouseSource();
+            const auto now = juce::Time::getCurrentTime();
+            const juce::Point<float> pos ((float) syncToggle->getWidth() * 0.5f, 32.0f);
+            const juce::MouseEvent click (source, pos, juce::ModifierKeys(), 1.0f,
+                                          0.0f, 0.0f, 0.0f, 0.0f, syncToggle, syncToggle,
+                                          now, pos, now, 1, false);
+            syncToggle->mouseDown (click);
+            auto* syncRaw = lfoProcessor->getAPVTS().getRawParameterValue ("p179");
+            const int syncIndex = syncRaw != nullptr
+                                      ? (int) std::lround ((double) syncRaw->load())
+                                      : -1;
+            check (syncToggle->isSyncOn() && syncIndex == 6
+                   && ! freqKnob->isVisible() && divisionKnob->isVisible()
+                   && divisionKnob->getValueText() == "1/4"
+                   && hasLabelText (*divisionKnob, "RATE")
+                   && ! hasLabelText (*divisionKnob, "FREQ"),
+                   "LFO Sync turns on with 1/4 and swaps FREQ to a RATE division knob");
+            syncToggle->mouseDown (click);
+            const int offIndex = syncRaw != nullptr
+                                     ? (int) std::lround ((double) syncRaw->load())
+                                     : -1;
+            check (! syncToggle->isSyncOn() && offIndex == 0
+                   && freqKnob->isVisible() && ! divisionKnob->isVisible(),
+                   "LFO Sync turns off again and restores the free Freq knob");
+        }
+    }
+
+    // ---- SEQ COPY/PASTE buttons operate on the selected pattern slot
+    {
+        auto copyProc = std::make_unique<SchlagAudioProcessor>();
+        auto* copyModel = copyProc->getPatternModel();
+        {
+            std::lock_guard<std::mutex> lock (copyModel->getMutex());
+            auto& p0 = copyModel->pattern (0);
+            schlag::toggleStep (p0, 0, 0);
+            auto d = schlag::getStep (p0, 0, 0);
+            d.velocity = 88;
+            schlag::setStep (p0, 0, 0, d);
+        }
+        PatternPage page (copyProc->getAPVTS(), copyProc.get());
+        page.setSize (720, 560);
+        page.patternSetLoaded();
+        auto* copyBtn = findComponentIf<polyui::MacroSixPushButton> (
+            page, [] (polyui::MacroSixPushButton* b) { return b->getButtonText() == "COPY"; });
+        auto* pasteBtn = findComponentIf<polyui::MacroSixPushButton> (
+            page, [] (polyui::MacroSixPushButton* b) { return b->getButtonText() == "PASTE"; });
+        check (copyBtn != nullptr && copyBtn->onClick != nullptr
+               && pasteBtn != nullptr && pasteBtn->onClick != nullptr,
+               "SEQ has pattern COPY/PASTE buttons at the pattern row");
+        if (copyBtn != nullptr && pasteBtn != nullptr)
+        {
+            check (! pasteBtn->isEnabled(), "PASTE is disabled before COPY");
+            copyBtn->onClick();
+            check (pasteBtn->isEnabled(), "COPY enables PASTE");
+            auto* patternCombo = findComponentIf<juce::ComboBox> (
+                page, [] (juce::ComboBox* c) { return c->getNumItems() == schlag::kNumPatterns; });
+            check (patternCombo != nullptr, "pattern selector found");
+            if (patternCombo != nullptr)
+                patternCombo->setSelectedId (2, juce::sendNotificationSync); // PATTERN 02
+            pasteBtn->onClick();
+            {
+                std::lock_guard<std::mutex> lock (copyModel->getMutex());
+                check (schlag::stepOn (copyModel->pattern (1), 0, 0)
+                       && schlag::getStep (copyModel->pattern (1), 0, 0).velocity == 88,
+                       "PASTE copies the pattern into the selected slot");
+            }
+            check (page.undoEdit(), "pattern paste is undoable");
+            {
+                std::lock_guard<std::mutex> lock (copyModel->getMutex());
+                check (! schlag::stepOn (copyModel->pattern (1), 0, 0),
+                       "undo removes the pasted pattern");
+            }
+        }
+    }
+
+    // ---- SEQ Load/Save buttons: Load opens the pattern browser, SAVE opens
+    // the user pattern set dialog; loading a Pattern Set never changes the kit.
+    {
+        auto seqProcessor = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (seqProcessor->getAPVTS(), 0, seqProcessor.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        component.setPage (2);
+        auto* loadPattern = findComponentIf<polyui::MacroSixPushButton> (
+            component, [] (polyui::MacroSixPushButton* b)
+                       { return b->getButtonText() == "LOAD"; });
+        auto* savePattern = findComponentIf<polyui::MacroSixPushButton> (
+            component, [] (polyui::MacroSixPushButton* b)
+                       { return b->getButtonText() == "SAVE"; });
+        check (loadPattern != nullptr && savePattern != nullptr,
+               "SEQ has LOAD and SAVE pattern buttons");
+        if (savePattern != nullptr && savePattern->onClick != nullptr)
+        {
+            savePattern->onClick();
+            auto* dialog = findComponentIf<polyui::PresetNameDialog> (
+                component, [] (polyui::PresetNameDialog*) { return true; });
+            check (dialog != nullptr && dialog->isVisible(),
+                   "SAVE opens the user pattern set dialog");
+            if (dialog != nullptr && dialog->onCancel != nullptr)
+                dialog->onCancel();
+        }
+        auto* seqCombo = findComponentIf<polyui::PresetComboBox> (
+            component, [] (polyui::PresetComboBox*) { return true; });
+        const float p50Before = seqProcessor->getAPVTS().getRawParameterValue ("p50")->load();
+        const int selectedBefore = seqCombo != nullptr ? seqCombo->getSelectedId() : -1;
+        if (loadPattern != nullptr && loadPattern->onClick != nullptr)
+        {
+            loadPattern->onClick();
+            auto* browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+            check (browser != nullptr && browser->isVisible()
+                   && browser->leftHeaderTitle == "LOAD PATTERN",
+                   "LOAD opens the preset browser in pattern mode");
+            if (browser != nullptr && browser->onEntryChosen != nullptr)
+            {
+                auto* pm = seqProcessor->getPresetManager();
+                auto* model = seqProcessor->getPatternModel();
+                // Pattern Sets are offered in the LOAD PATTERN browser and
+                // load a complete user/built-in set (project 0 here).
+                browser->onEntryChosen (1000); // kPatternSetIdBase + project 0
+                check (model->loadedProject() == 0,
+                       "choosing a Pattern Set in LOAD PATTERN loads that set");
+                const float p50AfterSet =
+                    seqProcessor->getAPVTS().getRawParameterValue ("p50")->load();
+                const int selectedAfterSet = seqCombo != nullptr ? seqCombo->getSelectedId() : -1;
+                check (std::abs (p50AfterSet - p50Before) < 0.01f && selectedAfterSet == selectedBefore,
+                       "loading a Pattern Set in SEQ leaves the current kit untouched");
+            }
+            if (browser != nullptr)
+                browser->close();
+            // Reopen LOAD PATTERN so the browser is in pattern mode again for
+            // the preset-with-associated-pattern choice.
+            loadPattern->onClick();
+            auto* browser2 = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+            if (browser2 != nullptr && browser2->onEntryChosen != nullptr)
+            {
+                auto* pm = seqProcessor->getPresetManager();
+                auto* model = seqProcessor->getPatternModel();
+                const int badonka = pm->findPresetIndexByName ("Badonka");
+                const auto locations = pm->getPatternLocationsForPreset (badonka);
+                browser2->onEntryChosen (badonka);
+                check (! locations.empty()
+                       && model->loadedProject() == locations.front().project,
+                       "choosing a preset in LOAD PATTERN loads its pattern set");
+                check (std::abs (seqProcessor->getAPVTS().getRawParameterValue ("p50")->load() - p50Before) < 0.01f,
+                       "choosing a preset in LOAD PATTERN also leaves the kit untouched");
+            }
+            if (browser2 != nullptr)
+                browser2->close();
+        }
+    }
+
+    // ---- Sequencer MIDI output switch publishes outgoing sequencer notes
+    {
+        auto runPattern = [&] (bool midiOutOn, int& noteOns, int& noteOffs,
+                               int& firstNote, int& firstVelocity)
+        {
+            auto proc = std::make_unique<SchlagAudioProcessor>();
+            proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            proc->prepareToPlay (kSampleRate, kBlockSize);
+            auto& st = proc->getAPVTS();
+            if (auto* p = st.getParameter ("midiOut"))
+                p->setValueNotifyingHost (p->convertTo0to1 (midiOutOn ? 1.0f : 0.0f));
+            {
+                auto* m = proc->getPatternModel();
+                std::lock_guard<std::mutex> lock (m->getMutex());
+                auto& pat = m->pattern (0);
+                schlag::toggleStep (pat, 0, 0);
+                schlag::StepData d0 = schlag::getStep (pat, 0, 0);
+                d0.velocity = 97;
+                d0.note = 60;
+                schlag::setStep (pat, 0, 0, d0);
+                schlag::toggleStep (pat, 0, 4);
+                schlag::StepData d1 = schlag::getStep (pat, 0, 4);
+                d1.velocity = 64;
+                d1.note = 62;
+                schlag::setStep (pat, 0, 4, d1);
+                m->markDirty (0);
+            }
+            proc->selectPattern (0);
+            proc->setTransportPlaying (true);
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            noteOns = noteOffs = 0;
+            firstNote = -1;
+            firstVelocity = -1;
+            for (int b = 0; b < 140; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                proc->processBlock (buffer, midi);
+                for (const auto metadata : midi)
+                {
+                    const auto msg = metadata.getMessage();
+                    if (msg.isNoteOn())
+                    {
+                        ++noteOns;
+                        if (firstNote < 0)
+                        {
+                            firstNote = msg.getNoteNumber();
+                            firstVelocity = (int) msg.getVelocity();
+                        }
+                    }
+                    else if (msg.isNoteOff())
+                        ++noteOffs;
+                }
+            }
+        };
+
+        int onNoteOns = 0, onNoteOffs = 0, firstNote = -1, firstVelocity = -1;
+        runPattern (true, onNoteOns, onNoteOffs, firstNote, firstVelocity);
+        std::cout << "seqedit: MIDI out noteOns=" << onNoteOns
+                  << " noteOffs=" << onNoteOffs
+                  << " firstNote=" << firstNote
+                  << " firstVelocity=" << firstVelocity << "\n";
+        check (onNoteOns >= 2 && onNoteOffs >= 1
+               && (firstNote == 60 || firstNote == 62)
+               && (firstVelocity == 97 || firstVelocity == 64),
+               "MIDI output switch sends sequencer notes with step note/velocity");
+
+        int offNoteOns = 0, offNoteOffs = 0, offFirstNote = -1, offFirstVelocity = -1;
+        runPattern (false, offNoteOns, offNoteOffs, offFirstNote, offFirstVelocity);
+        check (offNoteOns == 0 && offNoteOffs == 0,
+               "MIDI output switched off sends no notes");
     }
 
     std::cout << "seqedit: " << (failures == 0 ? "OK" : "FAILED") << "\n";
@@ -1985,6 +2262,25 @@ int runPresetsTest()
         return processor->getAPVTS().getRawParameterValue (id)->load();
     };
 
+    // Imported library/factory kits must not reference LXR user samples: wave
+    // values above 5 are not playable in SCHLAG and fall back to Sine (0).
+    {
+        static constexpr int waveIndices[] = { 1, 2, 3, 4, 6, 7, 20, 21, 22, 23, 24, 25, 26 };
+        bool clean = true;
+        for (int k = 0; k < schlagpreset::kKitCount; ++k)
+            for (int idx : waveIndices)
+                if (schlagpreset::kKitData[(size_t) k * (size_t) schlagpreset::kKitSize
+                                           + (size_t) idx] > 5)
+                    clean = false;
+        check (clean, "embedded kits contain no user-sample oscillator waveforms");
+        const int acid = manager.findPresetIndexByName ("Acid");
+        check (acid >= 0 && manager.loadPreset (acid, processor->getAPVTS()),
+               "load library kit Acid");
+        check (std::abs (readP ("p2")) < 0.5f && std::abs (readP ("p4")) < 0.5f
+               && std::abs (readP ("p21")) < 0.5f,
+               "Acid user-sample waves fall back to Sine");
+    }
+
     // Init Kit, then an ELABS kit, then a library kit: parameter values change.
     const int initIndex = 0;
     const int tekknoIndex = 1; // first ELABS kit
@@ -2074,6 +2370,446 @@ int runPresetsTest()
         check (std::abs (readP ("p50") - savedMorphP50) < 1e-3f,
                "user preset keeps its parameters when saved morphKitA differs");
     }
+
+    // Load one voice from a preset, rename and import presets/folders.
+    {
+        check (manager.loadPreset (tekknoIndex, processor->getAPVTS()),
+               "load TEKKNO before single-voice test");
+        const float tekknoP56 = readP ("p56");
+        check (manager.loadPreset (initIndex, processor->getAPVTS()),
+               "reload init before single-voice test");
+        const float initP56 = readP ("p56");
+        check (manager.loadPresetVoice (tekknoIndex, 0, processor->getAPVTS()),
+               "load Drum 1 voice from TEKKNO");
+        check (std::abs (readP ("p50") - tekknoP50) < 0.5f,
+               "loadPresetVoice applies Drum 1 p50");
+        check (std::abs (readP ("p56") - initP56) < 0.5f,
+               "loadPresetVoice leaves Snare p56 untouched");
+        if (std::abs (tekknoP56 - initP56) < 0.5f)
+            std::cout << "presets: note TEKKNO p56 equals init p56\n";
+
+        const auto& nowList = manager.getPresets();
+        int roundTrip = -1;
+        for (int i = 0; i < (int) nowList.size(); ++i)
+            if (nowList[(size_t) i].kind == schlag::PresetInfo::Kind::UserPreset
+                && nowList[(size_t) i].name == "Round Trip Test")
+                roundTrip = i;
+        check (roundTrip >= 0, "Round Trip Test preset present");
+        check (manager.loadPreset (initIndex, processor->getAPVTS()),
+               "reload init before user single-voice load");
+        const float initSnare56 = readP ("p56");
+        if (roundTrip >= 0)
+        {
+            check (manager.loadPresetVoice (roundTrip, 0, processor->getAPVTS()),
+                   "load Drum 1 voice from user preset");
+            check (std::abs (readP ("p50") - savedP50) < 1e-3f,
+                   "user loadPresetVoice restores Drum 1 p50");
+            check (std::abs (readP ("p56") - initSnare56) < 0.5f,
+                   "user loadPresetVoice leaves Snare untouched");
+
+            const auto oldFile = nowList[(size_t) roundTrip].file;
+            const int renamed = manager.renameUserPreset (oldFile, "Renamed Test");
+            check (renamed >= 0, "renameUserPreset returns index");
+            check (! oldFile.existsAsFile(), "rename removes old file");
+            if (renamed >= 0)
+            {
+                const auto& renamedInfo = manager.getPresets()[(size_t) renamed];
+                check (renamedInfo.kind == schlag::PresetInfo::Kind::UserPreset
+                       && renamedInfo.name == "Renamed Test"
+                       && renamedInfo.file.getFileName() == "Renamed Test.xml",
+                       "renamed preset name and file updated");
+            }
+        }
+
+        const auto describedFile = tempFolder.getChildFile ("Drums")
+                                       .getChildFile ("Live")
+                                       .getChildFile ("Described Test.xml");
+        const auto sourceFile = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                    .getChildFile ("schlag_import_single.xml");
+        sourceFile.deleteFile();
+        if (describedFile.existsAsFile() && describedFile.copyFileTo (sourceFile))
+        {
+            const int imported = manager.importPresetFile (sourceFile, "Imported/Single");
+            check (imported >= 0, "importPresetFile returns index");
+            check (tempFolder.getChildFile ("Imported").getChildFile ("Single")
+                       .getChildFile ("Described Test.xml").existsAsFile(),
+                   "imported preset in destination folder");
+            sourceFile.deleteFile();
+        }
+        const auto sourceFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                      .getChildFile ("schlag_import_folder_src");
+        sourceFolder.deleteRecursively();
+        const auto nested = sourceFolder.getChildFile ("Nested");
+        nested.createDirectory();
+        if (describedFile.existsAsFile()
+            && describedFile.copyFileTo (nested.getChildFile ("Described Test.xml")))
+        {
+            const int importedCount = manager.importPresetFolder (sourceFolder, "Packed");
+            check (importedCount == 1, "importPresetFolder imports nested preset");
+            check (tempFolder.getChildFile ("Packed").getChildFile ("Nested")
+                       .getChildFile ("Described Test.xml").existsAsFile(),
+                   "importPresetFolder preserves relative subfolder");
+        }
+        sourceFolder.deleteRecursively();
+
+        // ---- LXR .SND kit import (LXR-02 255-byte and LXR-01 229-byte files)
+        auto writeSnd = [] (const juce::File& target, const juce::String& name,
+                            const std::array<uint8_t, 247>& kit, int byteCount)
+        {
+            target.getParentDirectory().createDirectory();
+            juce::MemoryBlock block ((size_t) byteCount, 0);
+            auto* p = static_cast<uint8_t*> (block.getData());
+            const auto rawName = name.paddedRight (' ', 8).substring (0, 8);
+            for (int i = 0; i < 8; ++i)
+                p[i] = (uint8_t) rawName[i];
+            const int dataBytes = juce::jmin (byteCount - 8, 247);
+            std::memcpy (p + 8, kit.data(), (size_t) juce::jmax (0, dataBytes));
+            target.deleteFile();
+            target.replaceWithData (block.getData(), block.getSize());
+        };
+        std::array<uint8_t, 247> kitData {};
+        std::memcpy (kitData.data(), schlagpreset::kInitKit, kitData.size());
+        kitData[50] = 91;
+        const auto sndSource = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                   .getChildFile ("schlag_import_kit_test.SND");
+        writeSnd (sndSource, "LxrTest", kitData, 255);
+        {
+            const int importedSnd = manager.importPresetFile (sndSource, "Imported/Snd",
+                                                              &processor->getAPVTS());
+            check (importedSnd >= 0, "importPresetFile imports an LXR .SND kit");
+            const auto importedFile = tempFolder.getChildFile ("Imported").getChildFile ("Snd")
+                                           .getChildFile ("LxrTest.xml");
+            check (importedFile.existsAsFile(), "imported kit written as SCHLAG XML preset");
+            if (importedFile.existsAsFile())
+            {
+                auto xml = juce::XmlDocument::parse (importedFile);
+                check (xml != nullptr && xml->getStringAttribute ("name") == "LxrTest",
+                       "imported LXR kit keeps its embedded kit name");
+            }
+            if (importedSnd >= 0
+                && manager.loadPreset (importedSnd, processor->getAPVTS()))
+                check (std::abs (readP ("p50") - 91.0f) < 0.5f,
+                       "loaded imported LXR kit carries the kit parameter values");
+        }
+        // LXR-01 variant (229 bytes) is accepted and zero-padded.
+        writeSnd (sndSource, "LxrOld", kitData, 229);
+        check (manager.importPresetFile (sndSource, "Imported/SndOld", &processor->getAPVTS()) >= 0,
+               "importPresetFile accepts 229-byte LXR-01 .SND files");
+        sndSource.deleteFile();
+
+        // Folder import: recursive .SND, dedupes duplicate kit data and skips INIT/EMPTY.
+        const auto sndFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                   .getChildFile ("schlag_import_snd_folder");
+        sndFolder.deleteRecursively();
+        const auto sndSub = sndFolder.getChildFile ("Pack").getChildFile ("Sub");
+        sndSub.createDirectory();
+        writeSnd (sndSub.getChildFile ("01-KitOne.SND"), "KitOne", kitData, 255);
+        writeSnd (sndSub.getChildFile ("02-KitCopy.SND"), "KitCopy", kitData, 255);
+        std::array<uint8_t, 247> initKitData {};
+        std::memcpy (initKitData.data(), schlagpreset::kInitKit, initKitData.size());
+        writeSnd (sndSub.getChildFile ("03-INITKIT.SND"), "Initkit", initKitData, 255);
+        const int sndFolderCount = manager.importPresetFolder (sndFolder, "SndFolder",
+                                                               &processor->getAPVTS());
+        check (sndFolderCount == 1, "folder import counts unique non-INIT .SND kits");
+        check (tempFolder.getChildFile ("SndFolder").getChildFile ("Pack")
+                   .getChildFile ("Sub").getChildFile ("KitOne.xml").existsAsFile(),
+               "folder import preserves .SND relative subfolder");
+        sndFolder.deleteRecursively();
+
+        // LXR project folder: .PAT files become a user pattern set (.pattern_sets),
+        // kits stay matched by the adjacent NN-*.SND name.
+        const auto patSource = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                   .getChildFile ("schlag_import_pat_folder");
+        patSource.deleteRecursively();
+        const auto patProject = patSource.getChildFile ("Pack").getChildFile ("PROJ00");
+        patProject.createDirectory();
+        writeSnd (patProject.getChildFile ("00-KitOne.SND"), "KitOne", kitData, 255);
+        schlag::PatternBytes pat = schlag::emptyPattern();
+        schlag::toggleStep (pat, 0, 0);
+        patProject.getChildFile ("00-X.PAT").replaceWithData (pat.data(), pat.size());
+        const int projectImportCount = manager.importPresetFolder (patSource, "PatFolder",
+                                                                   &processor->getAPVTS());
+        check (projectImportCount == 2,
+               "folder import brings in kit preset + pattern project");
+        check (manager.projectCount() == 10,
+               "imported LXR project is registered as pattern set");
+        if (manager.projectCount() == 10)
+        {
+            check (manager.projectName (9).containsIgnoreCase ("PROJ00")
+                   && manager.projectNonEmptyPatterns (9) == 1
+                   && manager.projectKitName (9, 0) == "KitOne",
+                   "imported project name, pattern count and kit link");
+            auto* patModel = processor->getPatternModel();
+            const int kitPreset = manager.findPresetIndexByName ("KitOne");
+            const auto kitLocations = manager.getPatternLocationsForPreset (kitPreset);
+            check (manager.loadProjectPatterns (9, *patModel)
+                   && patModel->loadedProject() == 9
+                   && patModel->patternKitPreset (0) == kitPreset
+                   && schlag::stepOn (patModel->pattern (0), 0, 0)
+                   && ! kitLocations.empty()
+                   && kitLocations.front().project == 9
+                   && kitLocations.front().slot == 0,
+                   "imported project loads its pattern and kit mapping");
+        }
+        patSource.deleteRecursively();
+    }
+
+    // ---- LXR-01 / Catalyst SD-card import (kits + LXR-01 pattern sets)
+    {
+        const auto lxrSource = tempFolder.getChildFile ("lxr01_source");
+        const auto lxrUserFolder = tempFolder.getChildFile ("lxr01_user");
+        lxrSource.deleteRecursively();
+        lxrUserFolder.deleteRecursively();
+        lxrSource.createDirectory();
+
+        auto writeSnd = [] (const juce::File& target, const juce::String& name,
+                            const std::array<uint8_t, 247>& kit, int byteCount)
+        {
+            target.getParentDirectory().createDirectory();
+            juce::MemoryBlock block ((size_t) byteCount, 0);
+            auto* p = static_cast<uint8_t*> (block.getData());
+            const auto rawName = name.paddedRight (' ', 8).substring (0, 8);
+            for (int i = 0; i < 8; ++i)
+                p[i] = (uint8_t) rawName[i];
+            const int dataBytes = juce::jmin (byteCount - 8, 247);
+            std::memcpy (p + 8, kit.data(), (size_t) juce::jmax (0, dataBytes));
+            target.deleteFile();
+            target.replaceWithData (block.getData(), block.getSize());
+        };
+
+        std::array<uint8_t, 247> kitData {};
+        std::memcpy (kitData.data(), schlagpreset::kInitKit, kitData.size());
+        kitData[50] = 77;
+        writeSnd (lxrSource.getChildFile ("P100.SND"), "KitOne", kitData, 229);
+
+        // LXR-01 .PAT pattern set: 8 patterns x 7 tracks x 128 steps
+        // (16 main steps x 8 sub steps), 7 bytes per step, plus main-step
+        // masks, chain info, shuffle and per-pattern/track length+rotation.
+        constexpr int kPatSetSize = 50369;
+        std::vector<uint8_t> patBytes ((size_t) kPatSetSize, 0);
+        std::memcpy (patBytes.data(), "LXR01PAT", 8);
+        const size_t patStepBase = 8;
+        const size_t patMainBase = 8 + 50176;
+        const size_t patLenBase = 8 + 50176 + 112 + 16 + 1;
+        auto patStepAt = [&] (int track, int mainStep, int subStep)
+        {
+            return patStepBase + ((size_t) track * 8 + 0) * 128 * 7
+                   + (size_t) (mainStep * 8 + subStep) * 7;
+        };
+        auto setPatStep = [&] (int track, int mainStep, int subStep, uint8_t volActive,
+                               uint8_t prob, uint8_t note, uint8_t p1n, uint8_t p1v,
+                               uint8_t p2n, uint8_t p2v)
+        {
+            const size_t at = patStepAt (track, mainStep, subStep);
+            patBytes[at + 0] = volActive;
+            patBytes[at + 1] = prob;
+            patBytes[at + 2] = note;
+            patBytes[at + 3] = p1n;
+            patBytes[at + 4] = p1v;
+            patBytes[at + 5] = p2n;
+            patBytes[at + 6] = p2v;
+        };
+        auto setPatMain = [&] (int track, uint16_t mask)
+        {
+            const size_t at = patMainBase + (size_t) track * 2;
+            patBytes[at] = (uint8_t) (mask & 0xff);
+            patBytes[at + 1] = (uint8_t) (mask >> 8);
+        };
+        // Track 0, main step 2: one hit, default note 63, lock raw 2 -> param 1.
+        setPatStep (0, 2, 0, (uint8_t) (0x80 | 90), 127, 63, 2, 77, 0xff, 0);
+        setPatMain (0, (uint16_t) (1u << 2));
+        // Track 1, main step 3: two active sub steps -> flam x2, length 8.
+        setPatStep (1, 3, 0, (uint8_t) (0x80 | 80), 64, 67, 0xff, 0, 0xff, 0);
+        setPatStep (1, 3, 2, (uint8_t) (0x80 | 80), 64, 67, 0xff, 0, 0xff, 0);
+        setPatMain (1, (uint16_t) (1u << 3));
+        patBytes[patLenBase + 1] = 8;
+        // Track 2, main step 3 with length 4 + rotation 1 -> target step 2;
+        // first active sub step is 3 -> shift +3.
+        setPatStep (2, 3, 3, (uint8_t) (0x80 | 70), 127, 60, 0xff, 0, 0xff, 0);
+        setPatMain (2, (uint16_t) (1u << 3));
+        patBytes[patLenBase + 2] = (uint8_t) ((1u << 4) | 4u);
+        // Track 3, main step 5: Catalyst-only lock 235 is dropped; CC2-style
+        // lock 129 maps to param 129.
+        setPatStep (3, 5, 0, (uint8_t) (0x80 | 100), 127, 63, 235, 79, 129, 42);
+        setPatMain (3, (uint16_t) (1u << 5));
+        lxrSource.getChildFile ("P100.PAT")
+            .replaceWithData (patBytes.data(), patBytes.size());
+
+        // Catalyst v5 .ALL/.PRF: embedded kit (Orgty, p50 = 91) + pattern 5.
+        constexpr int kAllSize = 51514;
+        constexpr int kPrfSize = 51515;
+        std::vector<uint8_t> allBytes ((size_t) kAllSize, 0);
+        std::memcpy (allBytes.data(), "Orgty   ", 8);
+        allBytes[8] = 5;
+        allBytes[73 + 50] = 91;
+        allBytes[73 + 2] = 20; // Drum 2 Osc Wave points at user sample 15
+        const size_t allStepAt = 1097 + ((size_t) 6 * 8 + 5) * 128 * 7;
+        allBytes[allStepAt] = (uint8_t) (0x80 | 100);
+        allBytes[allStepAt + 1] = 127;
+        allBytes[allStepAt + 2] = 63;
+        allBytes[allStepAt + 3] = 0xff;
+        allBytes[allStepAt + 5] = 0xff;
+        const size_t allMainAt = 51273 + ((size_t) 5 * 7 + 6) * 2;
+        allBytes[allMainAt] = 0x01;
+        lxrSource.getChildFile ("P100.ALL")
+            .replaceWithData (allBytes.data(), allBytes.size());
+
+        std::vector<uint8_t> prfBytes ((size_t) kPrfSize, 0);
+        std::memcpy (prfBytes.data(), "Orgty   ", 8);
+        prfBytes[8] = 5;
+        prfBytes[74 + 50] = 91;
+        const size_t prfStepAt = 1098 + ((size_t) 6 * 8 + 5) * 128 * 7;
+        prfBytes[prfStepAt] = (uint8_t) (0x80 | 100);
+        prfBytes[prfStepAt + 1] = 127;
+        prfBytes[prfStepAt + 2] = 63;
+        prfBytes[prfStepAt + 3] = 0xff;
+        prfBytes[prfStepAt + 5] = 0xff;
+        const size_t prfMainAt = 51274 + ((size_t) 5 * 7 + 6) * 2;
+        prfBytes[prfMainAt] = 0x01;
+        lxrSource.getChildFile ("P100.PRF")
+            .replaceWithData (prfBytes.data(), prfBytes.size());
+
+        schlag::PresetManager lxrManager (lxrUserFolder);
+        auto lxrProcessor = std::make_unique<SchlagAudioProcessor>();
+        const int lxrImported = lxrManager.importLxr01Folder (
+            lxrSource, "LXR01", &lxrProcessor->getAPVTS());
+        // 2 kits (KitOne + Orgty) + 2 pattern sets (P100 PAT, P100 ALL);
+        // the duplicate .PRF pattern set and repeated Orgty kit are skipped.
+        check (lxrImported == 4, "LXR-01 import counts kits + pattern sets");
+        check (lxrManager.projectCount() == 11, "LXR-01 import registers 2 pattern sets");
+
+        int projAll = -1, projPat = -1;
+        for (int p = 9; p < lxrManager.projectCount(); ++p)
+        {
+            const auto name = lxrManager.projectName (p);
+            if (name.containsIgnoreCase ("P100 ALL"))
+                projAll = p;
+            if (name.containsIgnoreCase ("P100 PAT"))
+                projPat = p;
+        }
+        check (projAll >= 0 && projPat >= 0, "LXR-01 pattern set names");
+        const int kitOneIndex = lxrManager.findPresetIndexByName ("KitOne");
+        const int orgtyIndex = lxrManager.findPresetIndexByName ("Orgty");
+        check (kitOneIndex >= 0 && orgtyIndex >= 0, "LXR-01 kits imported as presets");
+        if (orgtyIndex >= 0)
+        {
+            check (lxrManager.loadPreset (orgtyIndex, lxrProcessor->getAPVTS()),
+                   "load imported Catalyst .ALL kit");
+            const auto* p50 = lxrProcessor->getAPVTS().getRawParameterValue ("p50");
+            check (p50 != nullptr && std::abs (p50->load() - 91.0f) < 0.5f,
+                   ".ALL embedded kit parameter p50 applied");
+            const auto description = lxrManager.getPresets()[(size_t) orgtyIndex].description;
+            check (description.containsIgnoreCase ("user-sample")
+                   && description.contains ("Drum 2 Osc Wave"),
+                   "imported kit with user-sample waveform gets a warning description");
+            const auto* p2 = lxrProcessor->getAPVTS().getRawParameterValue ("p2");
+            check (p2 != nullptr && std::abs (p2->load()) < 0.5f,
+                   "unsupported user-sample waveform falls back to Sine");
+        }
+        if (kitOneIndex >= 0)
+        {
+            check (lxrManager.loadPreset (kitOneIndex, lxrProcessor->getAPVTS()),
+                   "load imported LXR-01 .SND kit");
+            const auto* p50 = lxrProcessor->getAPVTS().getRawParameterValue ("p50");
+            check (p50 != nullptr && std::abs (p50->load() - 77.0f) < 0.5f,
+                   "LXR-01 .SND kit parameter p50 applied");
+        }
+        if (projPat >= 0 && kitOneIndex >= 0)
+        {
+            check (lxrManager.projectKitName (projPat, 0) == "KitOne",
+                   "P100.PAT kit link from sibling P100.SND");
+            const auto locations = lxrManager.getPatternLocationsForPreset (kitOneIndex);
+            check (! locations.empty() && locations.front().project == projPat
+                   && locations.front().slot == 0,
+                   "P100.PAT maps to imported KitOne preset");
+            auto* model = lxrProcessor->getPatternModel();
+            check (lxrManager.loadProjectPatterns (projPat, *model),
+                   "load imported P100.PAT pattern set");
+            if (model != nullptr && model->loadedProject() == projPat)
+            {
+                const auto& p0 = model->pattern (0);
+                const auto d0 = schlag::getStep (p0, 0, 2);
+                check (schlag::stepOn (p0, 0, 2) && ! schlag::stepOn (p0, 0, 0)
+                       && d0.velocity == 90 && d0.prob == 100 && d0.note == 60
+                       && d0.dest[0] == 1 && d0.value[0] == 77 && d0.dest[1] == -1,
+                       "LXR-01 step conversion: note default, prob and lock");
+                check (schlag::trackLength (p0, 0) == 16
+                       && schlag::trackLength (p0, 1) == 8,
+                       "LXR-01 default and shortened track length");
+                const auto d1 = schlag::getStep (p0, 1, 3);
+                check (d1.velocity == 80 && d1.prob == 50 && d1.note == 64
+                       && d1.flam == 1 && d1.shift == 0,
+                       "LXR-01 sub steps become flam and probability scale");
+                const auto d2 = schlag::getStep (p0, 2, 2);
+                check (schlag::stepOn (p0, 2, 2) && ! schlag::stepOn (p0, 2, 3)
+                       && d2.velocity == 70 && d2.note == 57 && d2.flam == 0
+                       && d2.shift == 3 && schlag::trackLength (p0, 2) == 4,
+                       "LXR-01 sub-step offset, rotation and length");
+                const auto d3 = schlag::getStep (p0, 3, 5);
+                check (schlag::stepOn (p0, 3, 5) && d3.dest[0] == -1
+                       && d3.dest[1] == 129 && d3.value[1] == 42,
+                       "LXR-01 lock destination filter and CC2 mapping");
+            }
+        }
+        if (projAll >= 0)
+        {
+            check (lxrManager.projectKitName (projAll, 5) == "Orgty",
+                   "P100.ALL kit link from embedded kit");
+            auto* model = lxrProcessor->getPatternModel();
+            check (lxrManager.loadProjectPatterns (projAll, *model)
+                   && model->loadedProject() == projAll
+                   && schlag::stepOn (model->pattern (5), 6, 0)
+                   && ! schlag::stepOn (model->pattern (5), 0, 0),
+                   "P100.ALL embedded pattern set loads");
+        }
+        const int lxrAgain = lxrManager.importLxr01Folder (
+            lxrSource, "LXR01", &lxrProcessor->getAPVTS());
+        check (lxrAgain == 0 && lxrManager.projectCount() == 11,
+               "re-importing the same LXR-01 folder skips known kits and pattern sets");
+    }
+
+    // ---- Pattern set save: current 64 slots + kit map become a User
+    // Patterns entry under .pattern_sets, loadable and overwritable.
+    {
+        const auto saveFolder = tempFolder.getChildFile ("pattern_save_user");
+        saveFolder.deleteRecursively();
+        schlag::PresetManager saveManager (saveFolder);
+        auto saveProc = std::make_unique<SchlagAudioProcessor>();
+        auto* saveModel = saveProc->getPatternModel();
+        const int brownie = saveManager.findPresetIndexByName ("Brownie");
+        {
+            std::lock_guard<std::mutex> lock (saveModel->getMutex());
+            auto& pat = saveModel->pattern (0);
+            schlag::toggleStep (pat, 0, 2);
+            auto d = schlag::getStep (pat, 0, 2);
+            d.velocity = 77;
+            schlag::setStep (pat, 0, 2, d);
+        }
+        saveModel->setPatternKitPreset (0, brownie);
+        const int savedProject = saveManager.saveUserPatternSet ("My Patterns", *saveModel);
+        check (savedProject >= schlag::PresetManager::getProjectCount()
+               && saveManager.projectName (savedProject) == "My Patterns"
+               && saveManager.projectNonEmptyPatterns (savedProject) == 1,
+               "saveUserPatternSet registers a User Patterns entry");
+        auto verifyProc = std::make_unique<SchlagAudioProcessor>();
+        auto* verifyModel = verifyProc->getPatternModel();
+        check (saveManager.loadProjectPatterns (savedProject, *verifyModel)
+               && verifyModel->loadedProject() == savedProject
+               && schlag::stepOn (verifyModel->pattern (0), 0, 2)
+               && schlag::getStep (verifyModel->pattern (0), 0, 2).velocity == 77
+               && verifyModel->patternKitPreset (0) == brownie,
+               "saved pattern set round-trips patterns and kit mapping");
+        {
+            std::lock_guard<std::mutex> lock (saveModel->getMutex());
+            schlag::toggleStep (saveModel->pattern (0), 1, 3);
+        }
+        const int overwritten = saveManager.saveUserPatternSet ("My Patterns", *saveModel);
+        check (overwritten == savedProject, "saving the same pattern set name overwrites it");
+        auto emptyModel = std::make_unique<schlag::PatternModel>();
+        check (saveManager.saveUserPatternSet ("Empty", *emptyModel) == -1,
+               "saving an empty pattern set is rejected");
+        saveFolder.deleteRecursively();
+    }
     tempFolder.deleteRecursively();
 
     // Pattern sets: load project 0 into the model, compare with the binary blob.
@@ -2158,7 +2894,88 @@ int runPresetBrowserTest()
         browser->close();
     std::cout << "preset browser: comboItems=" << items << " klangBrowserPopup=" << (open ? "visible" : "missing")
               << " defaultTheme=" << (defaultIsMidDark ? "Mid-Dark" : "wrong") << "\n";
-    const bool ok = items >= 167 && open && defaultIsMidDark;
+
+    // Prev/next buttons follow the preset-browser folder structure: step
+    // through the entries of the current preset's folder in browser order and
+    // wrap there instead of jumping into another folder/bank.
+    bool folderStepOk = true;
+    {
+        auto stepProc = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent stepEditor (stepProc->getAPVTS(), 0, stepProc.get());
+        stepEditor.setSize (stepEditor.getWidth(), stepEditor.getHeight());
+        auto* stepCombo = findComponentIf<polyui::PresetComboBox> (
+            stepEditor, [] (polyui::PresetComboBox*) { return true; });
+        auto* prevBtn = findComponentIf<polyui::MacroSixPushButton> (
+            stepEditor, [] (polyui::MacroSixPushButton* b)
+                        { return b->getButtonText() == "<" && b->getX() >= 360; });
+        auto* nextBtn = findComponentIf<polyui::MacroSixPushButton> (
+            stepEditor, [] (polyui::MacroSixPushButton* b)
+                        { return b->getButtonText() == ">" && b->getX() >= 360; });
+        auto* pm = stepProc->getPresetManager();
+        const auto& presets = pm->getPresets();
+        std::vector<int> factoryBank;
+        for (int i = 0; i < (int) presets.size(); ++i)
+            if (presets[(size_t) i].folder == "User Presets"
+                && presets[(size_t) i].bank == "LXR01 Factory")
+                factoryBank.push_back (i);
+        std::sort (factoryBank.begin(), factoryBank.end(), [&presets] (int a, int b)
+        {
+            const int cmp = presets[(size_t) a].name.compareIgnoreCase (presets[(size_t) b].name);
+            return cmp != 0 ? cmp < 0 : presets[(size_t) a].name < presets[(size_t) b].name;
+        });
+        const bool controlsPresent = stepCombo != nullptr && prevBtn != nullptr
+                                     && nextBtn != nullptr && stepCombo->onShowPopup != nullptr
+                                     && prevBtn->onClick != nullptr && nextBtn->onClick != nullptr;
+        if (! controlsPresent || factoryBank.size() < 3)
+        {
+            std::cout << "preset browser: prev/next controls or LXR01 bank missing\n";
+            folderStepOk = false;
+        }
+        else
+        {
+            stepCombo->onShowPopup();
+            auto* stepBrowser = findComponentIf<polyui::BrowserPopup> (
+                stepEditor, [] (polyui::BrowserPopup*) { return true; });
+            if (stepBrowser != nullptr && stepBrowser->onEntryChosen != nullptr)
+            {
+                stepBrowser->onEntryChosen (factoryBank.front());
+                stepBrowser->close();
+            }
+            if (stepCombo->getSelectedId() != factoryBank.front() + 1)
+            {
+                std::cout << "preset browser: failed to choose first LXR01 preset\n";
+                folderStepOk = false;
+            }
+            prevBtn->onClick();
+            if (stepCombo->getSelectedId() != factoryBank.back() + 1)
+            {
+                std::cout << "preset browser: prev left the LXR01 folder\n";
+                folderStepOk = false;
+            }
+            nextBtn->onClick();
+            if (stepCombo->getSelectedId() != factoryBank.front() + 1)
+            {
+                std::cout << "preset browser: next wrap left the LXR01 folder\n";
+                folderStepOk = false;
+            }
+            nextBtn->onClick();
+            if (stepCombo->getSelectedId() != factoryBank[1] + 1)
+            {
+                std::cout << "preset browser: next order inside the LXR01 folder is wrong\n";
+                folderStepOk = false;
+            }
+            if (stepBrowser != nullptr && stepBrowser->onEntryChosen != nullptr)
+                stepBrowser->onEntryChosen (0); // Init Kit at the root
+            nextBtn->onClick();
+            if (stepCombo->getSelectedId() != 1)
+            {
+                std::cout << "preset browser: root Init Kit stepped into another folder\n";
+                folderStepOk = false;
+            }
+        }
+    }
+
+    const bool ok = items >= 167 && open && defaultIsMidDark && folderStepOk;
     std::cout << "presetbrowser: " << (ok ? "OK" : "FAILED") << "\n";
     return ok ? 0 : 2;
 }
@@ -2265,6 +3082,14 @@ int runFxTest()
         std::cout << "fx: send params found=" << found << " defaultsZero=" << defaultsOk
                   << " range0..127=" << rangeOk << "\n";
         check (found == 18 && defaultsOk == 18 && rangeOk == 18, "18 send parameters, default 0, range 0..127");
+
+        // Ring mod default: the carrier LFO is off, so the default is a
+        // static classic ring modulator instead of a slow pitch sweep.
+        auto* ringDepth = processor->getAPVTS().getRawParameterValue ("fxRingLfoDepth");
+        const float ringDepthDefault = ringDepth != nullptr ? ringDepth->load() : -1.0f;
+        std::cout << "fx: ring LFO depth default=" << ringDepthDefault << "\n";
+        check (ringDepth != nullptr && std::abs (ringDepthDefault) < 1e-4f,
+               "ring LFO depth defaults to 0 (static ring mod)");
 
         // Removed dead FX controls (no engine counterpart): must be gone from the APVTS.
         for (const char* id : { "fxVerbType", "fxDriveBias", "fxCompKnee" })
@@ -3237,8 +4062,8 @@ int runMidiInputTest()
         editor.setSize (editor.getWidth(), editor.getHeight());
         auto* midiButton = findComponentIf<polyui::MacroSixPushButton> (
             editor, [] (polyui::MacroSixPushButton* b)
-            { return b->getButtonText() == "MIDI SOLO"; });
-        check (midiButton != nullptr, "MIDI SOLO button present");
+            { return b->getButtonText() == "SOLO KEYS"; });
+        check (midiButton != nullptr, "SOLO KEYS button present");
         auto* drum3Tab = findComponentIf<VoiceTabButton> (
             editor, [] (VoiceTabButton* b)
             { return b->getButtonText() == "DRUM 3"; });
@@ -3352,14 +4177,13 @@ int runMorphDisplayTest()
             component, [&paramId] (LabeledToggle* lt)
                        { return lt->getParameterId() == paramId; });
     };
-    auto findChoice = [&] (int itemCount, const juce::String& firstItem) -> polyui::MacroSixChoice*
+    auto findChoice = [&] (const juce::String& paramId) -> polyui::MacroSixChoice*
     {
         return findComponentIf<polyui::MacroSixChoice> (
-            component, [itemCount, &firstItem] (polyui::MacroSixChoice* choice)
+            component, [&paramId] (polyui::MacroSixChoice* choice)
             {
-                auto* combo = dynamic_cast<juce::ComboBox*> (&choice->comboBox());
-                return combo != nullptr && combo->getNumItems() == itemCount
-                       && combo->getItemText (0) == firstItem;
+                auto* box = dynamic_cast<polyui::ModelComboBox*> (&choice->comboBox());
+                return box != nullptr && box->parameterId == paramId;
             });
     };
 
@@ -3421,16 +4245,21 @@ int runMorphDisplayTest()
     setChoice ("morphOn", 1);
     component.refreshMorphPreview();
     {
-        auto* choice = findChoice (14, "Snp");
+        auto* choice = findChoice ("p203");
         auto* combo = choice != nullptr
                           ? dynamic_cast<juce::ComboBox*> (&choice->comboBox())
                           : nullptr;
         const int base203 = (int) std::lround ((double) rawOf ("p203"));
         const int expected203 = schlag::morphedEngineValue (base203, *findDef (203), kitB, 100, 0x01);
-        const int displayed = combo != nullptr ? combo->getSelectedItemIndex() : -999;
+        // Sorted combo items keep the parameter index as item ID (index + 1).
+        const int displayed = combo != nullptr ? combo->getSelectedId() - 1 : -999;
         std::cout << "morphdisplay: p203 choice base=" << base203
-                  << " displayed=" << displayed << " expected=" << expected203 << "\n";
-        check (combo != nullptr, "p203 MacroSixChoice found on Drum 1 page");
+                  << " displayedParam=" << displayed << " expected=" << expected203 << "\n";
+        check (combo != nullptr && combo->getNumItems() == 14,
+               "p203 MacroSixChoice found on Drum 1 page");
+        check (combo != nullptr
+               && combo->getItemText (0).compareIgnoreCase (combo->getItemText (13)) < 0,
+               "p203 choice items are sorted alphabetically");
         check (expected203 != base203 && displayed == expected203,
                "p203 combo shows the morphed choice index");
         check (std::abs (rawOf ("p203") - (float) base203) < 0.01f,
@@ -3438,9 +4267,9 @@ int runMorphDisplayTest()
 
         setInt ("morph", 0);
         component.refreshMorphPreview();
-        const int backIndex = combo != nullptr ? combo->getSelectedItemIndex() : -999;
-        std::cout << "morphdisplay: morph=0 p203 displayed=" << backIndex << "\n";
-        check (backIndex == base203, "morph=0 restores p203 base choice");
+        const int backParam = combo != nullptr ? combo->getSelectedId() - 1 : -999;
+        std::cout << "morphdisplay: morph=0 p203 displayedParam=" << backParam << "\n";
+        check (backParam == base203, "morph=0 restores p203 base choice");
         setInt ("morph", 100);
         component.refreshMorphPreview();
     }
@@ -4005,6 +4834,30 @@ int runLogoRender (const juce::String& outPath, float scale)
     std::cout << "logo -> " << outFile.getFullPathName() << " (" << w << "x" << h << ")\n";
     return ok ? 0 : 2;
 }
+
+int runImportLxr01 (const juce::String& sourcePath, const juce::String& folderKey)
+{
+    const juce::File source (sourcePath);
+    if (! source.isDirectory())
+    {
+        std::cout << "import-lxr01: source folder not found: " << sourcePath << "\n";
+        return 2;
+    }
+    auto processor = std::make_unique<SchlagAudioProcessor>();
+    schlag::PresetManager manager;
+    const auto beforePresets = manager.getPresets().size();
+    const int beforeProjects = manager.projectCount();
+    const int imported = manager.importLxr01Folder (source, folderKey, &processor->getAPVTS());
+    std::cout << "import-lxr01: source=" << source.getFullPathName()
+              << " destination=" << (folderKey.isEmpty() ? juce::String ("Presets") : folderKey)
+              << " imported=" << imported
+              << " presets=" << beforePresets << "->" << manager.getPresets().size()
+              << " projects=" << beforeProjects << "->" << manager.projectCount() << "\n";
+    for (int p = beforeProjects; p < manager.projectCount(); ++p)
+        std::cout << "  pattern set: " << manager.projectName (p)
+                  << " (" << manager.projectNonEmptyPatterns (p) << " patterns)\n";
+    return 0;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -4074,6 +4927,17 @@ int main (int argc, char** argv)
 
     if (mode == "--presetbrowser")
         return runPresetBrowserTest();
+
+    if (mode == "--import-lxr01")
+    {
+        if (argc < 3)
+        {
+            std::cout << "usage: SCHLAGRender --import-lxr01 <sourceFolder> [destinationSubfolder]\n";
+            return 1;
+        }
+        return runImportLxr01 (juce::String (argv[2]),
+                               argc > 3 ? juce::String (argv[3]) : juce::String());
+    }
 
     if (mode == "--idle")
     {

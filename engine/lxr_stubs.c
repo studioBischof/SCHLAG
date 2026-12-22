@@ -34,8 +34,14 @@ void uart_sendFrontpanelByte(uint8_t data)
 		lxr_triggered |= 1 << data;
 	last = data;
 }
+// Declared in lxr_bridge.c; only messages produced during sequencer steps
+// are forwarded to the plugin's MIDI output queue.
+void lxr_midi_out_push(uint8_t status, uint8_t data1, uint8_t data2);
 void uart_sendMidi(MidiMsg msg) { (void)msg; }
-void usb_sendMidi(MidiMsg msg) { (void)msg; }
+void usb_sendMidi(MidiMsg msg)
+{
+	lxr_midi_out_push(msg.status, msg.data1, msg.data2);
+}
 
 
 // Front panel parts the sequencer reports to (LEDs, menu, presets). The plugin's panel reads the

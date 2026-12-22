@@ -15,6 +15,19 @@ Performance (applyKit-Cache, Rescan-/GuiState-Cache, `PatternModel`-Deque,
 Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs`,
 `--skipbench`, **23 Gates** in `tools/run-checks.ps1`, `SCHLAGTests` 5280 Checks.
 
+**Arbeitsstand 22.12.2026 (nach 0.2.0-alpha, in diesem Commit):** Preset-Import (`.xml`/`.snd`,
+Ordner inkl. `.PAT`) und **IMPORT LXR-01** für LXR-01/Catalyst-SD-Ordner (Kits + Pattern-Sets
+unter `Documents/SCHLAG/presets` / `.pattern_sets`, User-Sample-Waves → Sine + Description-
+Warnung, idempotenter Re-Import); Pattern-Sets nur noch im SEQ-`LOAD`-Browser (`Pattern Sets` →
+`Factory`/`User Patterns`), `LOAD`/`SAVE` für User-Pattern-Sets, Pattern-`COPY`/`PASTE`; Kit Follow
+nur noch aus dem Haupt-Preset-Dropdown (Pattern-Laden im SEQ ändert nie das Kit; globaler
+Processor-Kit-Follow entfernt); MIDI Output (`midiOut`, Settings-Karte `MIDI` im neuen
+Input/Output-Layout, klickbarer GitHub-Link in CREDITS); FX-Sends-Handles-Doppelklick,
+RING-MOD-Defaults nach ENTROPIA; User-Sample-Fallback auch für eingebettete Library-Kits
+(`FACTORY/Acid` in `tools/gen_preset_data.py`); Endnutzer-Handbuch `docs/SCHLAG-Manual.md`;
+VST3/CLAP/Standalone/Tests neu gebaut/deployt, 23/23 Gates grün. Ältere datierte Abschnitte
+weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processor).
+
 ---
 
 ## 0. Kurzstatus (was bereits steht)
@@ -25,7 +38,7 @@ Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs
 - **UI:** `src/ui/*` (KLANG-Shared-Look), Themes **Dark / Mid-Dark (Default) / Cream**,
   Title-Klick wechselt durch (`nextThemeSlot`), Settings 3-Segment-Toggle; Theme- und
   Settings-Persistenz in `Documents/SCHLAG/ui/gui-state.json` (Theme + `midiStartNote` +
-  `midiPadKeyLayout` + `voiceOut1..6`; unbekannte JSON-Properties bleiben erhalten,
+  `midiPadKeyLayout` + `midiOut` + `voiceOut1..6`; unbekannte JSON-Properties bleiben erhalten,
   `loadSavedSettings(apvts)` im Processor-Konstruktor, Host-Projektstate gewinnt danach).
 - **Voice Mixer:** Fader = Kit-Volume `p88..p93` (Preset-Teil), 2-px-Levelmeter rechts am Fader
   (Track-aligned, Peak-Hold + Release), Voice-Tabs leuchten bei Signal kurz auf (kompakter
@@ -48,12 +61,14 @@ Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs
   State-Restore; Header-Undo/Redo nutzt auf Page 2 die Pattern-Historie); Pattern-Set-Laden
   mit `beginEditAll()` Undo-fähig; Playhead/Pattern-Anzeige mit dauerhaftem 24-Hz-Timer
   (Host-Transportstart ohne UI-PLAY wird erkannt, REC-Noten sichtbar, Pattern-Label `PATTERN 01>02`
-  bei ausstehendem Wechsel, `cached` pro Tick); Kit-Follow + Note Lock (`kitFollow` Default ON,
-  `noteLock` Default **OFF**; Segmentpaare OFF|ON auf der SEQ-Seite, Kit-Mapping aus
-  `kProjectKitNames` → `kitPresets`, `PresetManager::loadPatternKit`; Kit-Follow-Sync lädt Kit per
-  Preset-Index und setzt Header-Presetname + leert Morph-Overlay (`onPresetLoaded(index)`);
-  Editieren der NOTE-Lane setzt `noteLock` automatisch OFF; `noteLock` ON sendet alle Step-Notes
-  als 60 und markiert alle Patterns dirty; Kit-Map im Host-State `<PATTERN_KITS>` mit 64 Indizes).
+  bei ausstehendem Wechsel, `cached` pro Tick); Kit Follow + Note Lock (`kitFollow` Default ON,
+  `noteLock` Default **OFF**; Segmentpaare OFF|ON in der ersten SEQ-Kopfzeile; `kitFollow` nur
+  im Haupt-Preset-Dropdown ausgewertet: ON lädt zusätzlich das zugehörige Pattern, OFF nur das
+  Kit – Pattern-Laden/-Wechsel im SEQ ändert das Kit nie; globaler Kit Follow im Processor
+  entfernt; Editieren der NOTE-Lane setzt `noteLock` automatisch OFF; `noteLock` ON sendet alle
+  Step-Notes als 60 und markiert alle Patterns dirty; Kit-Map im Host-State `<PATTERN_KITS>` mit
+  64 Indizes). SEQ-Zeile: Pattern-Dropdown, `<`/`>`, `COPY`/`PASTE`, `LOAD`/`SAVE`, `DUPLICATE x2`,
+  `HALVE /2`, `PLAY`, `REC`; `SAVE` speichert User-Pattern-Set unter `.pattern_sets/<Name>/`.
   Shift-Tooltips in den Detail-Tabs (negativ = früher in vorherigen Step, positiv = später
   innerhalb des Steps, bis ±7/8 Step, 3 Ticks/Stufe bei 24 Ticks/Step, 96 PPQ).
   Detail-Lane-Malen (21.12.2026): Drag im Detail-Fenster startet überall in der Lane (auch auf
@@ -65,9 +80,11 @@ Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs
 - **Presets/Bibliothek:** `PresetManager` + KLANG-`BrowserPopup`; Init Kit, 11 ELABS-Kits,
   155 importierte ELABS-RLX-Kits (Banken als Root-Ordner direkt im Browser: `Imported/<bank>`
   mit Anzeige-Banknamen LXR02 Factory, LXR01 Factory, USER, HRTL DLC, UNTZKITS; kein
-  synthetischer „User Presets“-Ordner/Wrapper mehr), My Presets (XML in `Documents/SCHLAG/presets`), **9 Pattern Sets**
+  synthetischer „User Presets“-Ordner/Wrapper mehr), My Presets (XML in `Documents/SCHLAG/presets`), **9 Factory-Pattern-Sets**
   (7 importierte PatV03 + ELABS + ENTROPIA; 78 nicht-leere Patterns in den importierten Sätzen,
-  ELABS 6, ENTROPIA 1); Preset → Pattern: `PresetManager::getPatternLocationsForPreset` liefert
+  ELABS 6, ENTROPIA 1) sowie importierte/gespeicherte User-Pattern-Sets in
+  `presets/.pattern_sets/<Name>/` (nur im SEQ-`LOAD`-Browser unter `Pattern Sets` →
+  `Factory`/`User Patterns`); Preset → Pattern: `PresetManager::getPatternLocationsForPreset` liefert
   ALLE nicht-leeren Pattern-Slots passender Kits (kein Fallback auf leere; `getPatternLocation
   ForPreset` = `locations.front()`); 166 eingebettete Kit-Presets: 71 → genau 1 Pattern,
   11 Einträge (6 Kit-Namen: Badonka, Dubees, Faxmach, Loadin, Robowasp, VHS; teils doppelte
@@ -78,10 +95,15 @@ Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs
   SEQ-Seite hat einen `PRESET PATTERN`-Button (nur sichtbar bei >1 zugeordneten Patterns;
   `PatternPage::setPresetPatternChoices/clearPresetPatternChoices`, Text z. B.
   `FACTORY 3  P05  (1/3)`), Klick zyklisiert durch alle zugeordneten Patterns (lädt bei Bedarf
-  das Projektset undo-fähig via `loadProjectPatterns`, `showPattern(slot,
-  suppressKitFollow=true)`, gewähltes Preset-Kit bleibt erhalten); `loadPresetAt` setzt/leert
-  die Choices, `patternSetLoaded` leert sie ebenfalls. Details §C. Prev/Next, Save/Save As,
-  Settings-Rescan, Kontextmenü (Show in Explorer / Delete) für My Presets.
+  das Projektset undo-fähig via `loadProjectPatterns`, `showPattern(slot)`, gewähltes Preset-Kit
+  bleibt erhalten); `loadPresetAt` setzt/leert die Choices, `patternSetLoaded` leert sie ebenfalls.
+  Pattern-Sets erscheinen nur im SEQ-`LOAD`-Browser (`Pattern Sets` → `Factory`/`User Patterns`),
+  nicht im Preset-Dropdown; `LOAD`/`SAVE` (User-Pattern-Set unter `.pattern_sets/<Name>/`),
+  Pattern-`COPY`/`PASTE`; Kit Follow nur aus dem Haupt-Preset-Dropdown (ON lädt zusätzlich das
+  zugehörige Pattern, OFF lässt es stehen; Pattern-Laden im SEQ ändert nie das Kit). Import aus
+  Settings (`IMPORT PRESET`/`IMPORT FOLDER`/`IMPORT LXR-01`); User-Sample-Wave-Fallback auf Sine
+  (Import + `tools/gen_preset_data.py`, inkl. `FACTORY/Acid`). Details §C. Prev/Next,
+  Save/Save As, Settings-Rescan, Kontextmenü (Show in Explorer / Delete) für My Presets.
 - **FX (Paket A, 21.12.2026):** Sends-Matrix auf der FX-Seite interaktiv (Klick/Drag mit
   Parameter-Gesten); 18 Send-Parameter `sendDelay1..6` / `sendRing1..6` / `sendVerb1..6`
   (0..127, Default 0) in der APVTS → `LXR_FX_SEND + bus*6 + voice`; tote Regler
@@ -107,7 +129,7 @@ Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs
   PresetManager-Kits; echte Firmware-Interpolation `morphedEngineValue` (nur bei `morphOn` ON und
   `morph > 0`, exkl. Mod-Targets/161–166/215–220); Kit-A-Auswahl lädt das Preset;
   **Voice-Solo für Morph:** `morphVoice1..6` (DR1/DR2/DR3/SNR/CYM/HAT, Default alle ON) – in der
-  MORPH-Karte als Schalter `Only for selected Voices` (Klick = Solo, Ctrl/Shift-Klick =
+  MORPH-Karte als Schalter `Only for selected Voice` (Klick = Solo, Ctrl/Shift-Klick =
   hinzufügen/entfernen, Klick auf bereits allein aktive Voice = alle Stimmen); alle aus = alle
   Stimmen (effektive Maske `0 || 0x3f → 0x3f`), gilt für Morph, Würfel und Save Morph to Kit A.
   **`Save Morph to Kit A`** (ersetzt `SAVE MORPH AS NEW PRESET`): `schlag::bakeMorphIntoKitA`
@@ -122,8 +144,8 @@ Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs
   Save; wird beim Laden/Wechsel von Kit A und beim Header-Presetload entfernt. Morph-Regler
   springt bei Würfelwurf, bei Kit-A-Laden (`parameterChanged("morphKitA")`) und bei `<`/`>` der
   Kit-Karten auf 0; nach `Save Morph to Kit A` schaltet die erste Regler-Bewegung `morphOn`
-  wieder ON. Layout MORPH-Karte: Regler `(20,40,72,72)`, Würfel `(139,40,58,58)`, Caption
-  `I FEEL LUCKY`, Voice-Schalter y=130.
+  wieder ON. Layout MORPH-Karte: Regler `(20,32,72,72)`, Würfel `(139,32,58,58)`, Caption
+  `I FEEL LUCKY`, Voice-Schalter y=112 (Überschrift), Save-Button y=156.
   Copy/Paste Voice kopiert die 37/36 Parameter einer Voicegruppe (`src/model/VoiceGroups.h`)
   ordnungsgemäß in eine Voice gleichen Typs, APVTS + Undo-fähig
   (`copyVoice`/`pasteVoice`/`canPasteVoice`). Buttons zeigen `Copy Voice` / `Paste Voice`;
@@ -169,30 +191,37 @@ Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs
 - **Master Sample Rate p114 (21.12.2026):** Header-Knopf `SMP RATE` minimal 1 statt 0
   (`SchlagParameters.cpp`: Range 1..127); 0 wird auf 1 geklemmt, Wert 1 links bleibt hörbar
   (Test `--seqedit`, Peak ~0.308). Alte Presets/States mit 0 landen auf 1.
-- **MIDI INPUT Settings (21.12.2026):** Neue Settings-Karte `MIDI INPUT`: `midiStartNote`
-  (Toggle `C1 | C2 | C3 | C4` = MIDI 36/48/60/72) und `midiPadKeyLayout` (Toggle
-  `White + Black | White Notes Only`). White Notes Only nutzt die weißen Tasten-Offsets
-  0,2,4,5,7,9,11 für Voices 0–6; Kanäle 2–8 bleiben chromatisch pro Voice. Test: `--midiinput`.
+- **MIDI-Settings (21.12.2026, Karte 22.12.2026 erweitert):** Settings-Karte `MIDI`:
+  links `INPUT START NOTE` (`midiStartNote`: `C1 | C2 | C3 | C4` = MIDI 36/48/60/72),
+  Hinweis `Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP`, `INPUT PAD LAYOUT`
+  (`midiPadKeyLayout`: `White + Black | White only`, weiße Tasten-Offsets 0,2,4,5,7,9,11 für
+  Voices 0–6; Kanäle 2–8 bleiben chromatisch pro Voice), Hinweis `White only: C D E F G A B`;
+  rechts `MIDI OUTPUT` (`midiOut` OFF/ON, Default OFF, in `gui-state.json` persistent) – sendet
+  Sequencer-Noten als Host-MIDI-Out (`producesMidi() == true`), beim Abschalten All Notes Off.
+  Test: `--midiinput`.
 - **Tests/Gates:** `SCHLAGTests` (5280 Checks, PatternModel inkl. `testUndoRedo`, 0 failed);
   `SCHLAGRender` Modi `--engine`, `--smoke`, `--seq`, `--seqedit`, `--state`, `--idle`, `--meter`,
   `--hihat`, `--presets`, `--presetbrowser`, `--fx`, `--resize`, `--morph`, `--morphdisplay`,
   `--voiceclip`, `--midiinput`, `--graphs`, `--skipbench`, `--multiinstance`, `--logo`,
-  `--snapshot`; `tools/run-checks.ps1` bündelt 23 Gates; Idle zusätzlich
-  `--idle processor-fx-sends`. `--seqedit` prüft: Lock-Liste/Mapping, kitFollow (Default ON) /
-  noteLock (Default OFF, NOTE-Lane-Edit setzt noteLock=0), p114 Range/Clamp und Hörbarkeit bei 1,
-  Detail-Felder-Roundtrip inkl. Param 128, Track-Länge (inkl. Doppelklick = Original-Länge),
-  Pattern-Undo/Redo, Pattern-Set-Load Undo/Redo, Kit-Mapping/-Follow (Kit-Follow-Sync aktualisiert
-  Header-Presetname, z. B. Brownie), dynamische Spaltenbreite (32 vs. 64 Steps, Klick bei
-  32-Ansicht trifft Step 10, nach Länge 33 trifft gleiche X-Position Step 21), REC-Capture, Copy/Paste-
-  Buttons + Tooltips, Detail-Lane-Malen auf inaktivem Step 1 (Drag 1..5, Wert ~44, ein Undo),
-  Preset → Pattern (9 Projekte/ELABS 6/ENTROPIA 1, Browser-Callback Preset 1 TEKKNO → ELABS
-  Slot 0 p50=42, Preset 2 BOOM808 → Slot 1 ohne ELABS-Edit-Verlust, Preset 7 NTRPBT1 → ENTROPIA
-  Slot 0, Badonka → 3 Patterns, Selector-Button `(1/3)` → Klick `(2/3)` FACTORY 4 Slot 2 →
-  `(3/3)` FACTORY 5 Slot 13 → Wrap `(1/3)`, Undo/Redo stellt Projekt + Patterns wieder her),
-  Live-Patternwechsel während laufender Sequenz (Live-Presetwechsel TEKKNO → BOOM808 aktiviert
-  Slot 1 nach einem Audio-Block, Wechsel auf Brownie aktiviert Projekt 0 Slot 0 sofort,
-  `requestPattern(5,true)` schaltet laufend sofort um; `SCHLAGTests` 5280, deployed 23:42);
-  `--presets` erwartet 9 Projekte.
+  `--snapshot`, `--import-lxr01 <folder> [subfolder]`; `tools/run-checks.ps1` bündelt 23 Gates;
+  Idle zusätzlich `--idle processor-fx-sends`. `--seqedit` prüft: Lock-Liste/Mapping, kitFollow
+  (Default ON) / noteLock (Default OFF, NOTE-Lane-Edit setzt noteLock=0), Kit Follow nur aus dem
+  Haupt-Dropdown (ON lädt Pattern, OFF lässt es stehen), Pattern-Laden im SEQ
+  (`LOAD`/Pattern-Dropdown/Preset im LOAD-Browser) ändert das Kit nie, p114 Range/Clamp und
+  Hörbarkeit bei 1, Detail-Felder-Roundtrip inkl. Param 128, Track-Länge (inkl. Doppelklick =
+  Original-Länge), Pattern-Undo/Redo, Pattern-Set-Load Undo/Redo, COPY/PASTE eines Pattern-Slots
+  inkl. Undo + deaktiviertem PASTE, LOAD/SAVE-Buttons + SAVE-Dialog, dynamische Spaltenbreite
+  (32 vs. 64 Steps, Klick bei 32-Ansicht trifft Step 10, nach Länge 33 trifft gleiche X-Position
+  Step 21), REC-Capture, Copy/Paste-Voice-Buttons + Tooltips, Detail-Lane-Malen auf inaktivem
+  Step 1 (Drag 1..5, Wert ~44, ein Undo), Preset → Pattern (ELABS 6/ENTROPIA 1, Browser-Callback
+  Preset 1 TEKKNO → ELABS Slot 0 p50=42, Preset 2 BOOM808 → Slot 1 ohne ELABS-Edit-Verlust,
+  Preset 7 NTRPBT1 → ENTROPIA Slot 0, Badonka → 3 Patterns, Selector-Button `(1/3)` → Klick
+  `(2/3)` FACTORY 4 Slot 2 → `(3/3)` FACTORY 5 Slot 13 → Wrap `(1/3)`, Undo/Redo stellt Projekt +
+  Patterns wieder her), Live-Patternwechsel während laufender Sequenz (TEKKNO → BOOM808
+  aktiviert Slot 1 nach einem Audio-Block, Brownie aktiviert Projekt 0 Slot 0 sofort,
+  `requestPattern(5,true)` schaltet laufend sofort um); `--presets` erwartet 9 Projekte und
+  prüft `saveUserPatternSet` (Roundtrip, Überschreiben, leere Ablehnung), LXR-01-Import/
+  Idempotenz und User-Sample-Wave-Fallback (`Acid`: p2/p4/p21 = 0, keine Kit-Waves > 5).
   Stand 21.12.2026 sind diese bestehenden Modi grün (inkl. `--state` mit
   Kit-Map-Roundtrip); `SCHLAGRender` wird mit `SCHLAG_DISABLE_SAVED_UI_SETTINGS=1` gebaut,
   damit gespeicherte Settings in `gui-state.json` die Tests nicht beeinflussen. Zwei bestehende
@@ -563,11 +592,12 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    festlegen, welche Kits echte Factory-Presets werden (Mapping in
    `tools/gen_preset_data.py`/`PresetManager::buildList` über Bank-Metadaten).
 2. **Preset-Umfang:** Presets speichern nur den Sound-State (APVTS, inkl. FX/Master); Patterns
-   nicht. Der gewählte Kit-Preset lädt über `PresetManager::getPatternLocationsForPreset`
-   automatisch das zugehörige Projektset + Pattern (`getPatternLocationForPreset` =
-   `locations.front()`; bei mehreren Patterns zyklisiert der SEQ-Button `PRESET PATTERN`, s. §C.7);
-   Kits ohne Pattern (z. B. CHAPA/CONCRETO/FERRUGEM/MADRUGA) lassen das aktuelle Pattern-Set
-   unverändert.
+   nicht. Bei KIT FOLLOW ON lädt der aus dem Haupt-Preset-Dropdown gewählte Kit-Preset über
+   `PresetManager::getPatternLocationsForPreset` das zugehörige Projektset + Pattern
+   (`getPatternLocationForPreset` = `locations.front()`; bei mehreren Patterns zyklisiert der
+   SEQ-Button `PRESET PATTERN`, s. §C.7); mit KIT FOLLOW OFF lädt er nur das Kit und lässt das
+   Pattern stehen. Kits ohne Pattern (z. B. CHAPA/CONCRETO/FERRUGEM/MADRUGA) lassen das aktuelle
+   Pattern-Set unverändert.
 3. **Preset-Verwaltung:** Save/Save As nutzen jetzt den KLANG-In-App-Dialog
    `polyui::PresetNameDialog` (Name, Description, Folder-Auswahl/New Folder unter
    `Documents/SCHLAG/presets`; Ordner werden beim Speichern angelegt; Description als XML-Attribut
@@ -577,8 +607,11 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
 4. **ELABS-RLX-Userbibliothek live:** Import ist ein eingebetteter Snapshot
    (`tools/import_lxr_library.py` + `gen_preset_data.py`). Optional Live-Rescan/Import von
    `~/Music/ELABS RLX` (inkl. `favorites.tsv`) statt eingebetteter Daten.
-5. Pattern Sets laden Patterns + Kit-Map (`<PATTERN_KITS>`); bei aktivem `kitFollow` lädt der
-   Wechsel das zugeordnete Kit (C.6 erledigt).
+5. **Pattern Sets — erledigt/aktuell:** laden Patterns + Kit-Map (`<PATTERN_KITS>`) und ändern
+   **nie** das Kit; nur im SEQ-`LOAD`-Browser (`Pattern Sets` → `Factory`/`User Patterns`).
+   `SAVE` speichert User-Pattern-Sets unter `.pattern_sets/<Name>/`, `COPY`/`PASTE` kopieren
+   Pattern-Slots. Kit Follow wird ausschließlich beim Preset-Wählen aus dem Haupt-Dropdown
+   ausgewertet (ON lädt das zugeordnete Pattern, OFF nicht).
 
 ## E. Technik / Release
 
@@ -595,7 +628,8 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`);
    Release-Zip `SCHLAG-0.2.0-alpha-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
    `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md` (Release-Notes
-   `docs/RELEASE-NOTES-0.2.0-alpha.md`); offen/optional: `pluginval`-Lauf, Endnutzer-Manual;
+   `docs/RELEASE-NOTES-0.2.0-alpha.md`); Endnutzer-Manual als `docs/SCHLAG-Manual.md` umgesetzt;
+   offen/optional: `pluginval`-Lauf;
    Deploy-Skript liegt in `../KLANG/cmake/deploy-vst3.ps1` (optional ins Projekt `cmake/`
    kopieren).
 3. **CLAP:** Basis-Build vorhanden; polyphone Modulation/CLAP-Parameter (wie KLANG) optional später.
@@ -608,7 +642,8 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
 
 1. **Factory-Preset-Set:** welche Kits + Namen/Ordner (zurückgestellt).
 2. **Soll ein Preset Patterns enthalten?** (Sound-State getrennt; Pattern Sets separat; Preset →
-   Pattern lädt bei passenden Kits automatisch das zugehörige Projektset + Slot, s. §C.7.)
+   Pattern lädt bei KIT FOLLOW ON und passenden Kits automatisch das zugehörige Projektset + Slot,
+   s. §C.7.)
 3. **Verhalten bei Drive/Volume:** bewusst wie LXR-02 (Drive = Gain + Verzerrung, Ausgleich über
    Fader/Volume) — vom User bestätigt beibehalten.
 4. **Levelmeter:** pre-Volume (aktuell) oder post-Volume?
@@ -624,8 +659,11 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
 Erledigt seit der letzten Fassung: Verifikationspunkt 2 ist vom User abgenommen; **E.1
 Mehr-Instanz-Isolation** ist umgesetzt (embedded `lxr_engine.dll` pro Instanz, `--multiinstance`);
 Save/Save As über KLANG-`PresetNameDialog` mit Description/Folder; Landing Page `docs/index.html`;
-Repo-Push auf `https://github.com/studioBischof/SCHLAG`. Übrige Punkte sind **optional/später**
-(nicht aktuell priorisiert):
+Repo-Push auf `https://github.com/studioBischof/SCHLAG`; Endnutzer-Manual `docs/SCHLAG-Manual.md`;
+Preset-/Ordner-Import + `IMPORT LXR-01`; SEQ `LOAD`/`SAVE`/`COPY`/`PASTE`, Pattern-Sets
+`Factory`/`User Patterns`, Kit Follow nur aus dem Haupt-Dropdown; MIDI Output; User-Sample-
+Wave-Fallback (Import + eingebettete Kits, `FACTORY/Acid`). Übrige Punkte sind
+**optional/später** (nicht aktuell priorisiert):
 
 1. **C.7 / HANDOFF §10 (zurückgestellt, evtl. später):** Song-Modus, PERF-Seite
    (Euclidean/Shuffle-UI), Copy/Clear-Seite, Maestro (Variationen/Fills/Moves), großer
@@ -635,8 +673,8 @@ Repo-Push auf `https://github.com/studioBischof/SCHLAG`. Übrige Punkte sind **o
    die UI-/Seq-Fixes sind erledigt, s. §C.)
 2. **Paket B-Rest — MixerCurveOverlay (B.3), Levelmeter-Position (B.4)** (Entscheidung mit User).
 3. **Paket E.2 — Release-Paketierung** (0.2.0-alpha-Zip mit `LICENSE`/`NOTICE.md`/`README.md`
-   erledigt; offen/optional: `pluginval`, Endnutzer-Manual; Deploy-Skript optional ins Projekt
-   kopieren).
+   erledigt; Endnutzer-Manual als `docs/SCHLAG-Manual.md` umgesetzt; offen/optional: `pluginval`;
+   Deploy-Skript optional ins Projekt kopieren).
 4. **Paket D — Factory-Presets kuratieren** (D.1) nach User-Entscheidung; Preset-Umfang (D.2)
    klären; Preset-Verwaltung (D.3 Umbenennen), ELABS-Live-Import (D.4).
 5. **Optionale Erweiterungen aus `FIRMWARE-IDEAS.md`:** F2 (Reverb aktivieren `USE_REVERB`,

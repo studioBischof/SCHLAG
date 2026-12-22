@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 #include "BrowserPopup.h"
 #include "SchlagController.h"
@@ -81,6 +82,319 @@ Slider* findSliderIn(Component& root)
             return nested;
     }
     return nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// Modulation destination menus: the engine table has 6 voices x ~38
+// destinations (+ Off / global Sample Rate). Grouping the flat 229-entry
+// list into voice and section submenus keeps every popup short. Indices are
+// still the original AudioParameterChoice values, so presets and automation
+// are untouched.
+struct DestinationSection
+{
+    const char* name;
+    int first;
+    int count;
+};
+
+struct DestinationVoice
+{
+    const char* name;
+    int start;
+    int count;
+    const DestinationSection* sections;
+    int sectionCount;
+};
+
+constexpr DestinationSection kDrumDestinationSections[] = {
+    { "Oscillator", 0, 4 },
+    { "Amp EG", 4, 3 },
+    { "Modulation", 7, 6 },
+    { "FM", 13, 4 },
+    { "Transient", 17, 3 },
+    { "Filter", 20, 4 },
+    { "LFO", 24, 6 },
+    { "Mix", 30, 4 },
+    { "FX", 34, 4 }
+};
+
+constexpr DestinationSection kSnareDestinationSections[] = {
+    { "Oscillator", 0, 6 },
+    { "Amp EG", 6, 4 },
+    { "Modulation", 10, 6 },
+    { "Transient", 16, 3 },
+    { "Filter", 19, 4 },
+    { "LFO", 23, 6 },
+    { "Mix", 29, 4 },
+    { "FX", 33, 4 }
+};
+
+constexpr DestinationSection kCymbalDestinationSections[] = {
+    { "Oscillator", 0, 4 },
+    { "Amp EG", 4, 4 },
+    { "Modulation", 8, 3 },
+    { "FM", 11, 6 },
+    { "Transient", 17, 3 },
+    { "Filter", 20, 4 },
+    { "LFO", 24, 6 },
+    { "Mix", 30, 4 },
+    { "FX", 34, 4 }
+};
+
+constexpr DestinationVoice kDestinationVoices[] = {
+    { "Drum 1", 2, 38, kDrumDestinationSections, 9 },
+    { "Drum 2", 40, 38, kDrumDestinationSections, 9 },
+    { "Drum 3", 78, 38, kDrumDestinationSections, 9 },
+    { "Snare", 116, 37, kSnareDestinationSections, 8 },
+    { "Cymbal", 153, 38, kCymbalDestinationSections, 9 },
+    { "Hi-Hat", 191, 38, kCymbalDestinationSections, 9 }
+};
+
+String destinationChoiceName(const MockParamDef& def, int index)
+{
+    return index >= 0 && index < (int) def.choices.size()
+               ? String(def.choices[(size_t) index])
+               : String();
+}
+
+PopupMenu makeDestinationPopup(const MockParamDef& def, int currentIndex)
+{
+    PopupMenu menu;
+    menu.setLookAndFeel(&editorLookAndFeel());
+
+    auto addChoice = [&def, currentIndex](PopupMenu& target, int index)
+    {
+        if (index < 0 || index >= (int) def.choices.size())
+            return;
+        target.addItem(index + 1, destinationChoiceName(def, index), true,
+                       index == currentIndex);
+    };
+
+    // Destination menus put the voices first in their fixed order (Drum 1,
+    // Drum 2, Drum 3, Snare, Cymbal, Hi-Hat), then the folderless entries
+    // alphabetically below.
+    for (int v = 0; v < (int) (sizeof(kDestinationVoices) / sizeof(kDestinationVoices[0])); ++v)
+    {
+        const auto& voice = kDestinationVoices[v];
+        PopupMenu voiceMenu;
+        std::vector<int> sectionOrder;
+        for (int s = 0; s < voice.sectionCount; ++s)
+            sectionOrder.push_back(s);
+        std::stable_sort(sectionOrder.begin(), sectionOrder.end(), [&voice](int a, int b)
+        {
+            return String(voice.sections[a].name).compareIgnoreCase(
+                       String(voice.sections[b].name)) < 0;
+        });
+
+        for (int sectionIndex : sectionOrder)
+        {
+            const auto& section = voice.sections[sectionIndex];
+            PopupMenu sectionMenu;
+            std::vector<int> itemOrder;
+            for (int i = 0; i < section.count; ++i)
+                itemOrder.push_back(i);
+            std::stable_sort(itemOrder.begin(), itemOrder.end(), [&def, &voice, &section](int a, int b)
+            {
+                const int ia = voice.start + section.first + a;
+                const int ib = voice.start + section.first + b;
+                return destinationChoiceName(def, ia).compareIgnoreCase(
+                           destinationChoiceName(def, ib)) < 0;
+            });
+            for (int offset : itemOrder)
+                addChoice(sectionMenu, voice.start + section.first + offset);
+            voiceMenu.addSubMenu(String(section.name), sectionMenu);
+        }
+        menu.addSubMenu(String(voice.name), voiceMenu);
+    }
+
+    std::vector<int> leaves { 0 };
+    if (def.choices.size() > 1)
+        leaves.push_back(1);
+    std::stable_sort(leaves.begin(), leaves.end(), [&def](int a, int b)
+    {
+        return destinationChoiceName(def, a).compareIgnoreCase(
+                   destinationChoiceName(def, b)) < 0;
+    });
+    for (int index : leaves)
+        addChoice(menu, index);
+
+    return menu;
+}
+
+void sortPresetBrowserFolder(polyui::BrowserFolderNode& node)
+{
+    const auto byName = [](const auto& a, const auto& b)
+    {
+        const int cmp = a.name.compareIgnoreCase(b.name);
+        return cmp != 0 ? cmp < 0 : a.name < b.name;
+    };
+    std::sort(node.entries.begin(), node.entries.end(), byName);
+    std::sort(node.folders.begin(), node.folders.end(), byName);
+    for (auto& folder : node.folders)
+        sortPresetBrowserFolder(folder);
+}
+
+constexpr int kPatternSetIdBase = 1000;
+
+// Single source of truth for the preset-browser folder tree: the browser
+// popup displays it, and the header < / > buttons step through the entries of
+// the current preset's folder in this exact order.
+polyui::BrowserFolderNode buildPresetBrowserTree (schlag::PresetManager& pm,
+                                                  bool patternMode,
+                                                  bool includePatternSets)
+{
+    const auto& list = pm.getPresets();
+    polyui::BrowserFolderNode tree;
+    auto addEntry = [](polyui::BrowserFolderNode& node, const juce::String& name, int id,
+                       const juce::String& description = {})
+    {
+        polyui::BrowserEntry entry;
+        entry.folder = node.key;
+        entry.name = name;
+        entry.description = description;
+        entry.id = id;
+        node.entries.push_back(std::move(entry));
+    };
+    auto addPresetEntry = [&](polyui::BrowserFolderNode& node, int i)
+    {
+        if (patternMode && pm.getPatternLocationsForPreset(i).empty())
+            return;
+        addEntry(node, list[(size_t) i].name, i, list[(size_t) i].description);
+    };
+
+    // Init Kit lives at the bank root (pinned above the folders).
+    for (int i = 0; i < (int) list.size(); ++i)
+        if (list[(size_t) i].kind == schlag::PresetInfo::Kind::InitKit)
+            addPresetEntry(tree, i);
+
+    // ELABS factory kits.
+    if (std::any_of(list.begin(), list.end(),
+                    [](const schlag::PresetInfo& info) { return info.folder == "ELABS"; }))
+    {
+        auto& elabs = tree.getOrCreateFolder("ELABS", "ELABS");
+        for (int i = 0; i < (int) list.size(); ++i)
+            if (list[(size_t) i].folder == "ELABS")
+                addPresetEntry(elabs, i);
+    }
+
+    // Imported kits: original bank paths directly at the root (no synthetic
+    // "User Presets" wrapper folder).
+    for (int i = 0; i < (int) list.size(); ++i)
+    {
+        if (list[(size_t) i].folder != "User Presets")
+            continue;
+        const auto& bank = list[(size_t) i].bank.isNotEmpty()
+                               ? list[(size_t) i].bank
+                               : juce::String ("USER");
+        auto& bankNode = tree.getOrCreateFolder (bank, "Imported/" + bank);
+        addPresetEntry(bankNode, i);
+    }
+
+    // Presets saved from the plugin (Documents/SCHLAG/presets), grouped by
+    // their Save-As subfolder below "My Presets".
+    for (int i = 0; i < (int) list.size(); ++i)
+    {
+        if (list[(size_t) i].folder != "My Presets")
+            continue;
+        auto& saved = tree.getOrCreateFolder("My Presets", "My Presets");
+        polyui::BrowserFolderNode* node = &saved;
+        const auto folderKey = list[(size_t) i].folderKey;
+        if (folderKey.isNotEmpty())
+        {
+            juce::StringArray parts;
+            parts.addTokens (folderKey, "/", "");
+            juce::String key = "My Presets";
+            for (const auto& part : parts)
+            {
+                key += "/" + part;
+                node = &node->getOrCreateFolder (part, key);
+            }
+        }
+        addPresetEntry(*node, i);
+    }
+
+    // Pattern sets: embedded factory projects and user pattern sets imported
+    // from LXR folders or saved from the SEQ page (stored under .pattern_sets).
+    // They belong to the sequencer's LOAD PATTERN browser only, split into
+    // Factory and User Patterns folders.
+    if (includePatternSets && patternMode && pm.projectCount() > 0)
+    {
+        auto& sets = tree.getOrCreateFolder ("Pattern Sets", "Pattern Sets");
+        auto& factorySets = sets.getOrCreateFolder ("Factory", "Pattern Sets/Factory");
+        auto& userSets = sets.getOrCreateFolder ("User Patterns", "Pattern Sets/User Patterns");
+        const int factoryCount = schlag::PresetManager::getProjectCount();
+        for (int p = 0; p < pm.projectCount(); ++p)
+        {
+            const int patternCount = pm.projectNonEmptyPatterns(p);
+            polyui::BrowserEntry entry;
+            auto& folder = p < factoryCount ? factorySets : userSets;
+            entry.folder = folder.key;
+            entry.name = pm.projectName(p) + " (" + juce::String (patternCount) + ")";
+            entry.id = kPatternSetIdBase + p;
+            folder.entries.push_back(std::move(entry));
+        }
+    }
+
+    sortPresetBrowserFolder(tree);
+    return tree;
+}
+
+bool collectPresetIdsInSameFolder (const polyui::BrowserFolderNode& node, int presetId,
+                                   std::vector<int>& out)
+{
+    for (const auto& entry : node.entries)
+        if (entry.id == presetId)
+        {
+            for (const auto& sibling : node.entries)
+                if (sibling.id < kPatternSetIdBase)
+                    out.push_back (sibling.id);
+            return true;
+        }
+    for (const auto& folder : node.folders)
+        if (collectPresetIdsInSameFolder (folder, presetId, out))
+            return true;
+    return false;
+}
+
+// Folder-grouped preset order for the combo items: root entries first, then
+// the sorted folders and each folder's sorted entries (matching the browser
+// left/right columns).
+void collectPresetTreeIds (const polyui::BrowserFolderNode& node, std::vector<int>& out)
+{
+    for (const auto& entry : node.entries)
+        if (entry.id < kPatternSetIdBase)
+            out.push_back (entry.id);
+    for (const auto& folder : node.folders)
+        collectPresetTreeIds (folder, out);
+}
+
+// Steps a choice parameter through the same alphabetically sorted order the
+// MacroSixChoice drop-down shows (< / > buttons).
+void stepChoiceParameter(AudioProcessorValueTreeState& apvts, const String& id,
+                         const MockParamDef& def, int delta)
+{
+    auto* param = dynamic_cast<AudioParameterChoice*>(apvts.getParameter(id));
+    if (param == nullptr || def.choices.empty())
+        return;
+    const int count = (int) def.choices.size();
+    std::vector<int> order((size_t) count);
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&def](int a, int b)
+    {
+        return String(def.choices[(size_t) a]).compareIgnoreCase(
+                   String(def.choices[(size_t) b])) < 0;
+    });
+    const int current = param->getIndex();
+    int pos = 0;
+    for (int i = 0; i < count; ++i)
+        if (order[(size_t) i] == current)
+        {
+            pos = i;
+            break;
+        }
+    pos = (pos + delta + count) % count;
+    param->setValueNotifyingHost(
+        param->convertTo0to1((float) order[(size_t) pos]));
 }
 } // namespace
 
@@ -381,6 +695,135 @@ void LabeledToggle::DisplayOverlay::paint(Graphics& g)
     }
 }
 
+LfoSyncToggle::LfoSyncToggle(AudioProcessorValueTreeState& state,
+                             const String& paramIdIn,
+                             const String& labelText)
+    : paramId(paramIdIn)
+{
+    label.setText(labelText.toUpperCase(), dontSendNotification);
+    styleCaptionLabel(label);
+    label.setJustificationType(Justification::centredLeft);
+    addAndMakeVisible(label);
+    setMouseCursor(MouseCursor::PointingHandCursor);
+
+    if (auto* choiceParam =
+            dynamic_cast<AudioParameterChoice*>(state.getParameter(paramId)))
+    {
+        choice = choiceParam;
+        lastDivision = jlimit(1, jmax(1, choice->choices.size() - 1), 6);
+        attachment = std::make_unique<ParameterAttachment>(
+            *choice,
+            [this](float v)
+            {
+                const int count = choice != nullptr ? choice->choices.size() : 12;
+                currentIndex = jlimit(0, jmax(0, count - 1), roundToInt(v));
+                if (currentIndex > 0)
+                    lastDivision = currentIndex;
+                repaint();
+                if (onSyncChanged != nullptr)
+                    onSyncChanged(isSyncOn());
+            },
+            nullptr);
+        attachment->sendInitialUpdate();
+    }
+}
+
+void LfoSyncToggle::resized()
+{
+    auto r = getLocalBounds();
+    label.setBounds(r.removeFromTop(designtokens::choiceLabelHeight));
+    switchBounds = r.removeFromTop(designtokens::choiceBoxHeight);
+}
+
+bool LfoSyncToggle::isSyncOn() const noexcept
+{
+    return (displayIndex >= 0 ? displayIndex : currentIndex) > 0;
+}
+
+void LfoSyncToggle::setDisplayIndex(int index)
+{
+    if (displayIndex == index)
+        return;
+    displayIndex = index;
+    repaint();
+    if (onSyncChanged != nullptr)
+        onSyncChanged(isSyncOn());
+}
+
+void LfoSyncToggle::paint(Graphics& g)
+{
+    const auto r = switchBounds.toFloat();
+    if (r.getWidth() <= 1.0f || r.getHeight() <= 1.0f)
+        return;
+
+    const bool second = isSyncOn();
+    const auto toggleHeight =
+        jmin(designtokens::typography::toggleMax,
+             (float) getHeight() * designtokens::typography::heightRatio);
+    const auto normalFont = Font(klangfont::options(toggleHeight));
+    const auto boldFont = Font(klangfont::options(toggleHeight, Font::bold));
+    const String names[2] = { "Off", "On" };
+
+    Graphics::ScopedSaveState ss(g);
+    Path clip;
+    clip.addRoundedRectangle(r, geometry::radiusControl);
+    g.reduceClipRegion(clip);
+
+    g.setColour(buttonFill());
+    g.fillRect(r);
+
+    const float cellW = r.getWidth() * 0.5f;
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto cell = Rectangle<float>(
+            r.getX() + (float) i * cellW, r.getY(), cellW, r.getHeight());
+        const bool active = (i == 1) == second;
+
+        if (active)
+        {
+            g.setColour(buttonActiveFill());
+            g.fillRect(cell);
+            g.setColour(segmented::activeBorder);
+            g.drawRect(cell.reduced(0.5f), geometry::strokeHairline);
+            g.setColour(color::border::bevelTop);
+            g.drawHorizontalLine((int) std::round(cell.getY()) + 1,
+                                 cell.getX() + 1.0f,
+                                 cell.getRight() - 1.0f);
+        }
+
+        if (i > 0)
+        {
+            g.setColour(color::border::hairline);
+            g.drawVerticalLine((int) std::round(cell.getX()),
+                               r.getY(), r.getBottom());
+        }
+
+        g.setFont(active ? boldFont : normalFont);
+        g.setColour(active ? segmented::activeText
+                           : segmented::inactiveText);
+        g.drawFittedText(names[i], cell.toNearestInt(),
+                         Justification::centred, 1, 0.8f);
+    }
+
+    g.setColour(color::border::hairline);
+    g.drawRoundedRectangle(r.reduced(0.5f), geometry::radiusControl,
+                           geometry::strokeHairline);
+}
+
+void LfoSyncToggle::mouseDown(const MouseEvent& e)
+{
+    if (attachment == nullptr || choice == nullptr
+        || ! switchBounds.contains(e.getPosition()))
+        return;
+
+    const bool currentlyOn = isSyncOn();
+    const int maxIndex = jmax(1, choice->choices.size() - 1);
+    const int next = currentlyOn
+                         ? 0
+                         : jlimit(1, maxIndex, lastDivision);
+    attachment->setValueAsCompleteGesture((float) next);
+}
+
 ClickableSectionFrame::ClickableSectionFrame(const String& titleText)
     : MacroSixSectionFrame(titleText) {}
 
@@ -583,8 +1026,10 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     addAndMakeVisible(*scopeSection);
     setupHeaderButton(copyButton, "Copy Voice", 10);
     setupHeaderButton(pasteButton, "Paste Voice", 10);
+    setupHeaderButton(loadVoiceButton, "Load Voice", 10);
     copyButton.setTooltip("Works for same Voice Type.");
     pasteButton.setTooltip("Works for same Voice Type.");
+    loadVoiceButton.setTooltip("Load one voice from a preset.");
     copyButton.onClick = [this]
     {
         if (controller != nullptr)
@@ -603,6 +1048,11 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
         }
         pasteButton.flashFor(120);
     };
+    loadVoiceButton.onClick = [this]
+    {
+        showPresetMenuForVoice(currentVoice);
+        loadVoiceButton.flashFor(120);
+    };
     rebuildVoiceControls();
 
     fxOverlay = std::make_unique<FxOverlay>(apvts, [this] { setPage(0); });
@@ -614,17 +1064,8 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     addChildComponent(*seqPage);
     seqPage->setBounds(designtokens::edgeMargin, kBodyTop,
                        kContentRight - designtokens::edgeMargin, kBodyHeight);
-    seqPage->onPresetLoaded = [this](int index)
-    {
-        auto* pm = presetManager();
-        if (pm == nullptr || index < 0 || index >= (int) pm->getPresets().size())
-            return;
-        currentPresetIndex = index;
-        presetBox.setSelectedId (index + 1, dontSendNotification);
-        updateCurrentPresetDescription();
-        if (morphPage != nullptr)
-            morphPage->clearKitAOverlay();
-    };
+    seqPage->onLoadPattern = [this] { showPresetMenuForPattern(); };
+    seqPage->onSavePattern = [this] { beginSavePattern(); };
 
     morphPage = std::make_unique<MorphPage>(
         apvts, controller,
@@ -643,7 +1084,10 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
                 pm->rescan();
                 refreshPresetList();
             }
-        });
+        },
+        [this] { beginImportPreset(); },
+        [this] { beginImportFolder(); },
+        [this] { beginImportLxr01(); });
     addChildComponent(*settingsPage);
     settingsPage->setBounds(designtokens::edgeMargin, kBodyTop,
                             kContentRight - designtokens::edgeMargin, kBodyHeight);
@@ -725,10 +1169,13 @@ void SchlagEditorComponent::timerCallback()
     const bool lfoScopeActive = scopeSection != nullptr
                                 && scopeSection->isLfoModeActive();
     updatePanEnabledState();
+    updatePwmEnabledState();
+    updateLfoSyncUi();
     if (! lfoScopeActive)
     {
         refreshMorphPreview();
         updateVisualCurves();
+        updatePwmEnabledState();
     }
 }
 
@@ -780,20 +1227,22 @@ void SchlagEditorComponent::refreshMorphPreview()
             {
                 if (auto* slider = findSliderIn (*knob))
                     if (std::abs (slider->getValue() - (double) desiredStored) > 0.001)
+                    {
                         slider->setValue ((double) desiredStored, dontSendNotification);
+                        if ((bool) slider->getProperties()["polyCentreValue"])
+                            knob->setCentreValueVisible (true);
+                    }
             }
             else if (auto* choice = dynamic_cast<MacroSixChoice*> (control.comp.get()))
             {
                 auto* combo = dynamic_cast<ComboBox*> (&choice->comboBox());
                 if (combo != nullptr)
                 {
-                    const int count = combo->getNumItems();
-                    if (count > 0)
-                    {
-                        const int index = jlimit (0, count - 1, desiredStored);
-                        if (combo->getSelectedItemIndex() != index)
-                            combo->setSelectedItemIndex (index, dontSendNotification);
-                    }
+                    // Sorted choices map parameter indices to item IDs, not to
+                    // display positions, so resolve the current item by ID.
+                    const int comboIndex = combo->indexOfItemId (desiredStored + 1);
+                    if (comboIndex >= 0 && combo->getSelectedItemIndex() != comboIndex)
+                        combo->setSelectedItemIndex (comboIndex, dontSendNotification);
                 }
             }
             else if (auto* labeled = dynamic_cast<LabeledToggle*> (control.comp.get()))
@@ -801,6 +1250,12 @@ void SchlagEditorComponent::refreshMorphPreview()
                 labeled->setDisplayIndex ((morphActive && desiredEngine != baseEngine)
                                               ? desiredStored
                                               : -1);
+            }
+            else if (auto* syncToggle = dynamic_cast<LfoSyncToggle*> (control.comp.get()))
+            {
+                syncToggle->setDisplayIndex ((morphActive && desiredEngine != baseEngine)
+                                                 ? desiredStored
+                                                 : -1);
             }
         }
     }
@@ -824,9 +1279,18 @@ void SchlagEditorComponent::refreshPresetList()
     if (pm == nullptr)
         return;
     const auto& list = pm->getPresets();
-    presetBox.clear(dontSendNotification);
+    std::vector<int> order;
+    {
+        const auto tree = buildPresetBrowserTree (*pm, false, false);
+        collectPresetTreeIds (tree, order);
+    }
+    // Safety net: include presets that were not represented in the tree.
     for (int i = 0; i < (int) list.size(); ++i)
-        presetBox.addItem(list[(size_t) i].name, i + 1);
+        if (std::find (order.begin(), order.end(), i) == order.end())
+            order.push_back (i);
+    presetBox.clear(dontSendNotification);
+    for (int index : order)
+        presetBox.addItem (list[(size_t) index].name, index + 1);
     if (currentPresetIndex < 0 || currentPresetIndex >= (int) list.size())
         currentPresetIndex = 0;
     presetBox.setSelectedId(currentPresetIndex + 1, dontSendNotification);
@@ -838,9 +1302,6 @@ void SchlagEditorComponent::loadPresetAt(int index)
     auto* pm = presetManager();
     if (pm == nullptr)
         return;
-    // A manual preset choice overrides any pending kit-follow load.
-    if (controller != nullptr)
-        controller->cancelPendingKitFollow();
     if (pm->loadPreset (index, apvts))
     {
         if (morphPage != nullptr)
@@ -849,15 +1310,23 @@ void SchlagEditorComponent::loadPresetAt(int index)
         presetBox.setSelectedId (index + 1, dontSendNotification);
         updateCurrentPresetDescription();
 
-        // Preset -> pattern: show the pattern(s) that belong to this preset's
-        // kit (built-in ELABS/ENTROPIA or the imported project sets). Kits
-        // used by several patterns get a selector in the SEQ page.
+        // Preset -> pattern: only the main preset dropdown applies KIT
+        // FOLLOW. With KIT FOLLOW ON, selecting a preset also loads its
+        // associated pattern set/slot; with OFF the current pattern stays.
+        // Pattern loads inside SEQ never change the kit.
         if (controller != nullptr)
         {
             if (auto* model = controller->getPatternModel())
             {
+                const auto* kitFollow = apvts.getRawParameterValue ("kitFollow");
+                const bool followPattern = kitFollow == nullptr || kitFollow->load() > 0.5f;
                 const auto locations = pm->getPatternLocationsForPreset (index);
-                if (! locations.empty())
+                if (! followPattern || locations.empty())
+                {
+                    if (seqPage != nullptr)
+                        seqPage->clearPresetPatternChoices();
+                }
+                else
                 {
                     bool ok = true;
                     if (model->loadedProject() != locations.front().project)
@@ -867,7 +1336,7 @@ void SchlagEditorComponent::loadPresetAt(int index)
                         if (seqPage != nullptr)
                         {
                             seqPage->setPresetPatternChoices (locations, 0);
-                            seqPage->showPattern (locations.front().slot, true);
+                            seqPage->showPattern (locations.front().slot);
                         }
                         else
                         {
@@ -878,10 +1347,6 @@ void SchlagEditorComponent::loadPresetAt(int index)
                     {
                         seqPage->clearPresetPatternChoices();
                     }
-                }
-                else if (seqPage != nullptr)
-                {
-                    seqPage->clearPresetPatternChoices();
                 }
             }
         }
@@ -896,8 +1361,27 @@ void SchlagEditorComponent::stepPreset(int delta)
     const int count = (int) pm->getPresets().size();
     if (count <= 0)
         return;
-    const int next = ((currentPresetIndex + delta) % count + count) % count;
-    loadPresetAt(next);
+    if (currentPresetIndex < 0 || currentPresetIndex >= count)
+        currentPresetIndex = 0;
+
+    // Prev/next stay inside the folder of the currently loaded preset and
+    // follow the same sorted entry order as the browser (wrapping at the
+    // folder ends instead of jumping into another bank/folder).
+    auto tree = buildPresetBrowserTree (*pm, false, false);
+    std::vector<int> folderIds;
+    if (! collectPresetIdsInSameFolder (tree, currentPresetIndex, folderIds)
+        || folderIds.empty())
+    {
+        folderIds.resize ((size_t) count);
+        std::iota (folderIds.begin(), folderIds.end(), 0);
+    }
+    const auto found = std::find (folderIds.begin(), folderIds.end(), currentPresetIndex);
+    const int pos = found != folderIds.end()
+                        ? (int) std::distance (folderIds.begin(), found)
+                        : 0;
+    const int nextPos = (pos + delta + (int) folderIds.size())
+                        % (int) folderIds.size();
+    loadPresetAt (folderIds[(size_t) nextPos]);
 }
 
 void SchlagEditorComponent::loadPatternSet(int project)
@@ -910,11 +1394,6 @@ void SchlagEditorComponent::loadPatternSet(int project)
         if (pm->loadProjectPatterns (project, *model) && seqPage != nullptr)
             seqPage->patternSetLoaded();
     }
-}
-
-namespace
-{
-constexpr int kPatternSetIdBase = 1000;
 }
 
 void SchlagEditorComponent::showPresetMenu()
@@ -931,87 +1410,11 @@ void SchlagEditorComponent::showPresetMenu()
     // Rebuild the list so presets saved while the editor is running appear.
     pm->rescan();
     refreshPresetList();
-    const auto& list = pm->getPresets();
 
-    polyui::BrowserFolderNode tree;
-    auto addEntry = [](polyui::BrowserFolderNode& node, const juce::String& name, int id,
-                       const juce::String& description = {})
-    {
-        polyui::BrowserEntry entry;
-        entry.folder = node.key;
-        entry.name = name;
-        entry.description = description;
-        entry.id = id;
-        node.entries.push_back(std::move(entry));
-    };
-
-    // Init Kit lives at the bank root (pinned above the folders).
-    for (int i = 0; i < (int) list.size(); ++i)
-        if (list[(size_t) i].kind == schlag::PresetInfo::Kind::InitKit)
-            addEntry(tree, list[(size_t) i].name, i, list[(size_t) i].description);
-
-    // ELABS factory kits.
-    if (std::any_of(list.begin(), list.end(),
-                    [](const schlag::PresetInfo& info) { return info.folder == "ELABS"; }))
-    {
-        auto& elabs = tree.getOrCreateFolder("ELABS", "ELABS");
-        for (int i = 0; i < (int) list.size(); ++i)
-            if (list[(size_t) i].folder == "ELABS")
-                addEntry(elabs, list[(size_t) i].name, i, list[(size_t) i].description);
-    }
-
-    // Imported kits: original bank paths directly at the root (no synthetic
-    // "User Presets" wrapper folder).
-    for (int i = 0; i < (int) list.size(); ++i)
-    {
-        if (list[(size_t) i].folder != "User Presets")
-            continue;
-        const auto& bank = list[(size_t) i].bank.isNotEmpty()
-                               ? list[(size_t) i].bank
-                               : juce::String ("USER");
-        auto& bankNode = tree.getOrCreateFolder (bank, "Imported/" + bank);
-        addEntry(bankNode, list[(size_t) i].name, i, list[(size_t) i].description);
-    }
-
-    // Presets saved from the plugin (Documents/SCHLAG/presets), grouped by
-    // their Save-As subfolder below "My Presets".
-    for (int i = 0; i < (int) list.size(); ++i)
-    {
-        if (list[(size_t) i].folder != "My Presets")
-            continue;
-        auto& saved = tree.getOrCreateFolder("My Presets", "My Presets");
-        polyui::BrowserFolderNode* node = &saved;
-        const auto folderKey = list[(size_t) i].folderKey;
-        if (folderKey.isNotEmpty())
-        {
-            juce::StringArray parts;
-            parts.addTokens (folderKey, "/", "");
-            juce::String key = "My Presets";
-            for (const auto& part : parts)
-            {
-                key += "/" + part;
-                node = &node->getOrCreateFolder (part, key);
-            }
-        }
-        addEntry(*node, list[(size_t) i].name, i, list[(size_t) i].description);
-    }
-
-    // Pattern sets from the imported ELABS RLX projects.
-    if (controller != nullptr && controller->getPatternModel() != nullptr
-        && schlag::PresetManager::getProjectCount() > 0)
-    {
-        auto& sets = tree.getOrCreateFolder("Pattern Sets", "Pattern Sets");
-        for (int p = 0; p < schlag::PresetManager::getProjectCount(); ++p)
-        {
-            polyui::BrowserEntry entry;
-            entry.folder = sets.key;
-            entry.name = schlag::PresetManager::getProjectName(p);
-            entry.description =
-                String(schlag::PresetManager::getProjectNonEmptyPatterns(p)) + " patterns";
-            entry.id = kPatternSetIdBase + p;
-            sets.entries.push_back(std::move(entry));
-        }
-    }
+    polyui::BrowserFolderNode tree = buildPresetBrowserTree (
+        *pm, presetBrowserPatternMode,
+        presetBrowserPatternMode && controller != nullptr
+            && controller->getPatternModel() != nullptr);
 
     if (presetBrowser == nullptr)
     {
@@ -1034,25 +1437,129 @@ void SchlagEditorComponent::showPresetMenu()
         };
         presetBrowser->onEntryChosen = [this](int id)
         {
+            const int targetVoice = presetBrowserVoice;
+            const bool patternMode = presetBrowserPatternMode;
+            presetBrowserVoice = -1;
+            presetBrowserPatternMode = false;
             if (id >= kPatternSetIdBase)
-                loadPatternSet(id - kPatternSetIdBase);
+            {
+                if (targetVoice < 0 && ! patternMode)
+                    loadPatternSet(id - kPatternSetIdBase);
+                else if (patternMode)
+                    loadPatternSet(id - kPatternSetIdBase);
+            }
+            else if (patternMode)
+            {
+                loadPatternForPreset(id);
+            }
+            else if (targetVoice >= 0)
+            {
+                if (auto* pm = presetManager())
+                    if (pm->loadPresetVoice(id, targetVoice, apvts))
+                    {
+                        refreshMorphPreview();
+                        updateVisualCurves();
+                        repaint();
+                    }
+            }
             else
+            {
                 loadPresetAt(id);
+            }
         };
         presetBrowser->onEntryContextMenu = [this](int id, juce::Point<int> screenPosition)
         {
             showPresetContextMenu(id, screenPosition);
         };
         // The base combo never entered its own popup; clear its flag anyway.
-        presetBrowser->onClosed = [this] { presetBox.hidePopup(); };
+        presetBrowser->onClosed = [this]
+        {
+            presetBrowserVoice = -1;
+            presetBrowserPatternMode = false;
+            presetBox.hidePopup();
+        };
         addChildComponent(*presetBrowser);
     }
 
+    presetBrowser->leftHeaderTitle = presetBrowserPatternMode
+                                        ? "LOAD PATTERN"
+                                        : (presetBrowserVoice >= 0 ? "LOAD VOICE"
+                                                                   : "PRESETS");
     presetBrowser->setBounds(getLocalBounds());
     presetBrowser->explanationSectionWidth = 260;
-    presetBrowser->open(std::move(tree), currentPresetIndex,
-                        getLocalArea(&presetBox, presetBox.getLocalBounds()));
+    juce::Rectangle<int> targetArea;
+    if (presetBrowserPatternMode && seqPage != nullptr)
+    {
+        auto& button = seqPage->getLoadPatternButton();
+        targetArea = getLocalArea(&button, button.getLocalBounds());
+    }
+    else if (presetBrowserVoice >= 0)
+    {
+        targetArea = getLocalArea(&loadVoiceButton, loadVoiceButton.getLocalBounds());
+    }
+    else
+    {
+        targetArea = getLocalArea(&presetBox, presetBox.getLocalBounds());
+    }
+    presetBrowser->open(std::move(tree), currentPresetIndex, targetArea);
 }
+
+void SchlagEditorComponent::showPresetMenuForVoice(int voice)
+{
+    presetBrowserVoice = jlimit(0, 5, voice);
+    presetBrowserPatternMode = false;
+    showPresetMenu();
+    if (presetBrowser == nullptr || ! presetBrowser->isVisible())
+        presetBrowserVoice = -1;
+}
+
+void SchlagEditorComponent::showPresetMenuForPattern()
+{
+    if (presetManager() == nullptr || controller == nullptr
+        || controller->getPatternModel() == nullptr)
+        return;
+    presetBrowserVoice = -1;
+    presetBrowserPatternMode = true;
+    showPresetMenu();
+    if (presetBrowser == nullptr || ! presetBrowser->isVisible())
+        presetBrowserPatternMode = false;
+}
+
+void SchlagEditorComponent::loadPatternForPreset(int presetIndex)
+{
+    auto* pm = presetManager();
+    if (pm == nullptr || controller == nullptr)
+        return;
+    auto* model = controller->getPatternModel();
+    if (model == nullptr)
+        return;
+    const auto locations = pm->getPatternLocationsForPreset(presetIndex);
+    if (locations.empty())
+        return;
+    const auto& location = locations.front();
+    bool ok = true;
+    if (model->loadedProject() != location.project)
+        ok = pm->loadProjectPatterns(location.project, *model);
+    if (! ok)
+        return;
+    if (seqPage != nullptr)
+    {
+        seqPage->setPresetPatternChoices(locations, 0);
+        seqPage->showPattern(location.slot);
+    }
+    else
+    {
+        model->requestPattern(location.slot, true);
+    }
+}
+
+namespace
+{
+juce::String validatePresetNameInput (const juce::String& raw);
+void collectPresetFolderOptions (const juce::File& folder, const juce::String& key,
+                                 const juce::String& label,
+                                 std::vector<polyui::PresetFolderOption>& out);
+} // namespace
 
 void SchlagEditorComponent::showPresetContextMenu(int entryId,
                                                   juce::Point<int> screenPosition)
@@ -1064,13 +1571,39 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
     if (entryId < 0 || entryId >= (int) list.size())
         return;
     const auto info = list[(size_t) entryId]; // copy: the list is rebuilt on delete
-    if (info.kind != schlag::PresetInfo::Kind::UserPreset || ! info.file.existsAsFile())
-        return;
+    const auto locations = pm->getPatternLocationsForPreset(entryId);
+    const bool hasUserFile = info.kind == schlag::PresetInfo::Kind::UserPreset
+                             && info.file.existsAsFile();
+    schlag::PresetInfo currentInfo;
+    const bool hadCurrent = currentPresetIndex >= 0
+                            && currentPresetIndex < (int) list.size();
+    if (hadCurrent)
+        currentInfo = list[(size_t) currentPresetIndex];
+
+    enum MenuId
+    {
+        kLoadAll = 1,
+        kLoadVoiceFirst = 10,
+        kLoadPattern = 20,
+        kRename = 30,
+        kShowFile = 31,
+        kDelete = 32
+    };
+    static const char* const voiceMenuNames[6] = {
+        "Load Drum 1", "Load Drum 2", "Load Drum 3",
+        "Load Snare", "Load Cymbal", "Load Hihat"
+    };
 
     juce::PopupMenu menu;
     menu.setLookAndFeel(&editorLookAndFeel());
-    menu.addItem(1, "Show in Explorer");
-    menu.addItem(2, "Delete Preset");
+    menu.addItem(kLoadAll, "Load all");
+    for (int v = 0; v < 6; ++v)
+        menu.addItem(kLoadVoiceFirst + v, voiceMenuNames[v]);
+    menu.addItem(kLoadPattern, "Load Pattern", ! locations.empty());
+    menu.addSeparator();
+    menu.addItem(kRename, "Rename", hasUserFile);
+    menu.addItem(kShowFile, "Show File in OS", hasUserFile);
+    menu.addItem(kDelete, "Delete Preset", hasUserFile);
     if (presetBrowser != nullptr)
         presetBrowser->setContextMenuActive(true);
 
@@ -1079,8 +1612,8 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
         juce::PopupMenu::Options()
             .withTargetScreenArea(
                 juce::Rectangle<int>(screenPosition.x, screenPosition.y, 1, 1))
-            .withMinimumWidth(170),
-        [safeThis, info](int result)
+            .withMinimumWidth(190),
+        [safeThis, entryId, info, locations, currentInfo, hadCurrent](int result)
         {
             if (safeThis == nullptr)
                 return;
@@ -1090,20 +1623,312 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
                 if (result != 0)
                     safeThis->presetBrowser->close();
             }
-            if (result == 1)
+            if (result == 0)
+                return;
+            auto* pm = safeThis->presetManager();
+            if (pm == nullptr)
+                return;
+
+            if (result == kLoadAll)
             {
-                info.file.revealToUser();
+                safeThis->loadPresetAt(entryId);
             }
-            else if (result == 2)
+            else if (result >= kLoadVoiceFirst && result < kLoadVoiceFirst + 6)
             {
-                info.file.deleteFile();
-                if (auto* manager = safeThis->presetManager())
+                const int voice = result - kLoadVoiceFirst;
+                if (pm->loadPresetVoice(entryId, voice, safeThis->apvts))
                 {
-                    manager->rescan();
-                    safeThis->refreshPresetList();
+                    safeThis->refreshMorphPreview();
+                    safeThis->updateVisualCurves();
+                    safeThis->repaint();
                 }
             }
+            else if (result == kLoadPattern)
+            {
+                if (locations.empty() || safeThis->controller == nullptr)
+                    return;
+                auto* model = safeThis->controller->getPatternModel();
+                if (model == nullptr)
+                    return;
+                const auto& location = locations.front();
+                bool ok = true;
+                if (model->loadedProject() != location.project)
+                    ok = pm->loadProjectPatterns(location.project, *model);
+                if (! ok)
+                    return;
+                if (safeThis->seqPage != nullptr)
+                {
+                    safeThis->seqPage->setPresetPatternChoices(locations, 0);
+                    safeThis->seqPage->showPattern(location.slot);
+                }
+                else
+                {
+                    model->requestPattern(location.slot, true);
+                }
+            }
+            else if (result == kRename)
+            {
+                if (info.kind == schlag::PresetInfo::Kind::UserPreset
+                    && info.file.existsAsFile())
+                    safeThis->showRenamePresetDialog(info.file, info.name);
+            }
+            else if (result == kShowFile)
+            {
+                if (info.file.existsAsFile())
+                    info.file.revealToUser();
+            }
+            else if (result == kDelete)
+            {
+                if (info.kind != schlag::PresetInfo::Kind::UserPreset
+                    || ! info.file.existsAsFile())
+                    return;
+                info.file.deleteFile();
+                pm->rescan();
+                if (hadCurrent)
+                {
+                    if (currentInfo.kind == schlag::PresetInfo::Kind::UserPreset
+                        && currentInfo.file == info.file)
+                    {
+                        safeThis->currentPresetIndex = 0;
+                    }
+                    else
+                    {
+                        const auto& newList = pm->getPresets();
+                        for (int i = 0; i < (int) newList.size(); ++i)
+                        {
+                            const auto& candidate = newList[(size_t) i];
+                            const bool same =
+                                currentInfo.kind == schlag::PresetInfo::Kind::UserPreset
+                                    ? (candidate.kind == schlag::PresetInfo::Kind::UserPreset
+                                       && candidate.file == currentInfo.file)
+                                    : (candidate.kind == currentInfo.kind
+                                       && candidate.kitIndex == currentInfo.kitIndex
+                                       && candidate.name == currentInfo.name);
+                            if (same)
+                            {
+                                safeThis->currentPresetIndex = i;
+                                break;
+                            }
+                        }
+                    }
+                }
+                safeThis->refreshPresetList();
+            }
         });
+}
+
+void SchlagEditorComponent::showRenamePresetDialog(const juce::File& file,
+                                                   const juce::String& currentName)
+{
+    if (! file.existsAsFile())
+        return;
+    if (presetDialog == nullptr)
+    {
+        presetDialog = std::make_unique<polyui::PresetNameDialog>();
+        addChildComponent (*presetDialog);
+    }
+    presetDialog->setBounds (getLocalBounds());
+    presetDialog->validateName = [](const juce::String& value, const juce::String&)
+    {
+        return validatePresetNameInput (value);
+    };
+    presetDialog->validateFolderName = [](const juce::String& folderKey)
+    {
+        auto leaf = folderKey;
+        const int slash = leaf.lastIndexOfChar ('/');
+        if (slash >= 0)
+            leaf = leaf.substring (slash + 1);
+        return validatePresetNameInput (leaf);
+    };
+    presetDialog->configure ("Rename Preset", {}, currentName, "Rename");
+
+    presetDialog->onCancel = [this]
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+    };
+    presetDialog->onAccept = [this, file] (const juce::String& rawName,
+                                           const juce::String&,
+                                           const juce::String&)
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+        auto* manager = presetManager();
+        if (manager == nullptr)
+            return;
+        const auto& oldList = manager->getPresets();
+        schlag::PresetInfo currentInfo;
+        const bool hadCurrent = currentPresetIndex >= 0
+                                && currentPresetIndex < (int) oldList.size();
+        if (hadCurrent)
+            currentInfo = oldList[(size_t) currentPresetIndex];
+
+        const int newIndex = manager->renameUserPreset (file, rawName);
+        if (newIndex < 0)
+            return;
+        if (hadCurrent)
+        {
+            if (currentInfo.kind == schlag::PresetInfo::Kind::UserPreset
+                && currentInfo.file == file)
+            {
+                currentPresetIndex = newIndex;
+            }
+            else
+            {
+                const auto& newList = manager->getPresets();
+                for (int i = 0; i < (int) newList.size(); ++i)
+                {
+                    const auto& candidate = newList[(size_t) i];
+                    const bool same =
+                        currentInfo.kind == schlag::PresetInfo::Kind::UserPreset
+                            ? (candidate.kind == schlag::PresetInfo::Kind::UserPreset
+                               && candidate.file == currentInfo.file)
+                            : (candidate.kind == currentInfo.kind
+                               && candidate.kitIndex == currentInfo.kitIndex
+                               && candidate.name == currentInfo.name);
+                    if (same)
+                    {
+                        currentPresetIndex = i;
+                        break;
+                    }
+                }
+            }
+        }
+        refreshPresetList();
+    };
+    presetDialog->setVisible (true);
+    presetDialog->toFront (true);
+    presetDialog->focusFirstControl();
+}
+
+void SchlagEditorComponent::beginImportPreset()
+{
+    importFileChooser = std::make_unique<juce::FileChooser>(
+        "Import Preset", juce::File(), "*.xml;*.snd");
+    juce::Component::SafePointer<SchlagEditorComponent> safeThis(this);
+    importFileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectFiles,
+        [safeThis](const juce::FileChooser& chooser)
+        {
+            if (safeThis == nullptr)
+                return;
+            const auto file = chooser.getResult();
+            if (file.existsAsFile())
+                safeThis->showImportDestinationDialog(file, false);
+        });
+}
+
+void SchlagEditorComponent::beginImportFolder()
+{
+    importFileChooser = std::make_unique<juce::FileChooser>(
+        "Import Preset Folder", juce::File(), "*", true);
+    juce::Component::SafePointer<SchlagEditorComponent> safeThis(this);
+    importFileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectDirectories,
+        [safeThis](const juce::FileChooser& chooser)
+        {
+            if (safeThis == nullptr)
+                return;
+            const auto folder = chooser.getResult();
+            if (folder.isDirectory())
+                safeThis->showImportDestinationDialog(folder, true);
+        });
+}
+
+void SchlagEditorComponent::beginImportLxr01()
+{
+    importFileChooser = std::make_unique<juce::FileChooser>(
+        "Import LXR-01 Folder", juce::File(), "*", true);
+    juce::Component::SafePointer<SchlagEditorComponent> safeThis(this);
+    importFileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectDirectories,
+        [safeThis](const juce::FileChooser& chooser)
+        {
+            if (safeThis == nullptr)
+                return;
+            const auto folder = chooser.getResult();
+            if (folder.isDirectory())
+                safeThis->showImportDestinationDialog(folder, true, true);
+        });
+}
+
+void SchlagEditorComponent::showImportDestinationDialog(const juce::File& source,
+                                                        bool folder,
+                                                        bool lxr01)
+{
+    auto* pm = presetManager();
+    if (pm == nullptr)
+        return;
+    pm->ensureUserFolder();
+    std::vector<polyui::PresetFolderOption> folders;
+    folders.push_back ({ {}, "Presets" });
+    if (pm->getUserFolder().isDirectory())
+        collectPresetFolderOptions (pm->getUserFolder(), {}, "Presets", folders);
+
+    if (presetDialog == nullptr)
+    {
+        presetDialog = std::make_unique<polyui::PresetNameDialog>();
+        addChildComponent (*presetDialog);
+    }
+    presetDialog->setBounds (getLocalBounds());
+    presetDialog->validateName = [](const juce::String& value, const juce::String&)
+    {
+        return validatePresetNameInput (value);
+    };
+    presetDialog->validateFolderName = [](const juce::String& folderKey)
+    {
+        auto leaf = folderKey;
+        const int slash = leaf.lastIndexOfChar ('/');
+        if (slash >= 0)
+            leaf = leaf.substring (slash + 1);
+        return validatePresetNameInput (leaf);
+    };
+    juce::String dialogTitle;
+    juce::String dialogMessage;
+    if (lxr01)
+    {
+        dialogTitle = "Import LXR-01";
+        dialogMessage = "Choose destination in Presets for LXR-01 kits from \""
+                        + source.getFileName()
+                        + "\". Patterns are added as user pattern sets.";
+    }
+    else
+    {
+        const juce::String what = folder ? juce::String ("folder") : juce::String ("preset");
+        dialogTitle = folder ? "Import Preset Folder" : "Import Preset";
+        dialogMessage = "Choose destination in Presets for \"" + what + " "
+                        + source.getFileName() + "\":";
+    }
+    presetDialog->configure (dialogTitle, dialogMessage,
+                             {}, "Import", &folders, {}, false, {}, {});
+    presetDialog->onCancel = [this]
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+    };
+    presetDialog->onAccept = [this, source, folder, lxr01] (const juce::String&,
+                                                           const juce::String& folderKey,
+                                                           const juce::String&)
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+        auto* manager = presetManager();
+        if (manager == nullptr)
+            return;
+        if (lxr01)
+            manager->importLxr01Folder (source, folderKey, &apvts);
+        else if (folder)
+            manager->importPresetFolder (source, folderKey, &apvts);
+        else
+            manager->importPresetFile (source, folderKey, &apvts);
+        refreshPresetList();
+    };
+    presetDialog->setVisible (true);
+    presetDialog->toFront (true);
+    presetDialog->focusFirstControl();
 }
 
 namespace
@@ -1138,6 +1963,8 @@ void collectPresetFolderOptions (const juce::File& folder, const juce::String& k
     for (const auto& sub : subfolders)
     {
         const auto name = sub.getFileName();
+        if (name.startsWithChar ('.'))
+            continue;
         const auto childKey = key.isEmpty() ? name : key + "/" + name;
         const auto childLabel = label + " / " + name;
         out.push_back ({ childKey, childLabel });
@@ -1280,6 +2107,69 @@ void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
 
 int SchlagEditorComponent::getTheme() const noexcept { return currentTheme; }
 
+void SchlagEditorComponent::beginSavePattern()
+{
+    auto* pm = presetManager();
+    if (pm == nullptr || controller == nullptr)
+        return;
+    auto* model = controller->getPatternModel();
+    if (model == nullptr)
+        return;
+    if (presetDialog == nullptr)
+    {
+        presetDialog = std::make_unique<polyui::PresetNameDialog>();
+        addChildComponent (*presetDialog);
+    }
+    presetDialog->setBounds (getLocalBounds());
+    presetDialog->validateName = [](const juce::String& value, const juce::String&)
+    {
+        return validatePresetNameInput (value);
+    };
+    presetDialog->validateFolderName = [](const juce::String& folderKey)
+    {
+        auto leaf = folderKey;
+        const int slash = leaf.lastIndexOfChar ('/');
+        if (slash >= 0)
+            leaf = leaf.substring (slash + 1);
+        return validatePresetNameInput (leaf);
+    };
+
+    juce::String initialName = "My Pattern Set";
+    const int loaded = model->loadedProject();
+    if (loaded >= schlag::PresetManager::getProjectCount() && loaded < pm->projectCount())
+        initialName = pm->projectName (loaded);
+
+    presetDialog->configure ("Save User Patterns",
+                             "Save the current 64 pattern slots as a user pattern set:",
+                             initialName, "Save", nullptr, {}, false, {}, {});
+    presetDialog->onCancel = [this]
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+    };
+    presetDialog->onAccept = [this] (const juce::String& rawName,
+                                     const juce::String&,
+                                     const juce::String&)
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible (false);
+        auto* manager = presetManager();
+        if (manager == nullptr || controller == nullptr)
+            return;
+        auto* patModel = controller->getPatternModel();
+        if (patModel == nullptr)
+            return;
+        const auto trimmed = rawName.trim();
+        if (trimmed.isEmpty())
+            return;
+        manager->saveUserPatternSet (trimmed, *patModel);
+        refreshPresetList();
+    };
+    presetDialog->setVisible (true);
+    presetDialog->toFront (true);
+    presetDialog->focusFirstControl();
+}
+
 SchlagEditorComponent::~SchlagEditorComponent()
 {
     stopTimer();
@@ -1367,9 +2257,107 @@ void SchlagEditorComponent::updatePageVisibility()
         settingsPage->setVisible(currentPage == 4);
     copyButton.setVisible(voice);
     pasteButton.setVisible(voice);
+    loadVoiceButton.setVisible(voice);
     updatePasteButtonState();
     if (voice)
+    {
         updatePanEnabledState();
+        updatePwmEnabledState();
+    }
+}
+
+void SchlagEditorComponent::updatePwmEnabledState()
+{
+    if (currentVoice < 0 || currentVoice > 5)
+        return;
+
+    static constexpr int kOscWaveParams[6] = { 1, 2, 3, 4, 6, 7 };
+    static constexpr int kPwmParams[6] = { 228, 229, 230, 231, 232, 233 };
+    const int waveParam = kOscWaveParams[(size_t) currentVoice];
+    const int pwmParam = kPwmParams[(size_t) currentVoice];
+    const auto* waveDef = findParamDef(waveParam);
+    int pwmChoiceIndex = 5;
+    if (waveDef != nullptr)
+        for (int i = 0; i < (int) waveDef->choices.size(); ++i)
+            if (String(waveDef->choices[(size_t) i]).equalsIgnoreCase("PWM"))
+            {
+                pwmChoiceIndex = i;
+                break;
+            }
+    const auto* waveRaw = apvts.getRawParameterValue("p" + String(waveParam));
+    const bool pwmSelected = waveRaw != nullptr
+                             && (int) std::lround((double) waveRaw->load())
+                                    == pwmChoiceIndex;
+
+    // Follow the displayed dropdown selection too (morph preview can show a
+    // different wave without touching the base parameter).
+    bool displayedPwm = pwmSelected;
+    for (const auto& s : sections)
+        for (const auto& control : s.controls)
+            if (control.paramIndex == waveParam && control.comp != nullptr)
+                if (auto* choice = dynamic_cast<MacroSixChoice*>(control.comp.get()))
+                    if (auto* combo = dynamic_cast<ComboBox*>(&choice->comboBox()))
+                        displayedPwm = combo->getText().equalsIgnoreCase("PWM");
+
+    for (auto& s : sections)
+        for (auto& control : s.controls)
+        {
+            if (control.paramIndex != pwmParam || control.comp == nullptr)
+                continue;
+            auto* comp = control.comp.get();
+            const bool enabled = displayedPwm;
+            if (comp->isEnabled() != enabled)
+                comp->setEnabled(enabled);
+            const float alpha = enabled ? 1.0f : 0.35f;
+            if (std::abs(comp->getAlpha() - alpha) > 0.001f)
+                comp->setAlpha(alpha);
+            if (auto* knob = dynamic_cast<MacroSixKnob*>(comp))
+                if (auto* slider = findSliderIn(*knob))
+                    if (slider->isEnabled() != enabled)
+                        slider->setEnabled(enabled);
+        }
+}
+
+void SchlagEditorComponent::updateLfoSyncUi()
+{
+    if (currentVoice < 0 || currentVoice > 5)
+        return;
+
+    const int freqParam = 115 + currentVoice;
+    const int syncParam = 179 + currentVoice;
+    SlotControl* freqControl = nullptr;
+    LfoSyncToggle* syncToggle = nullptr;
+    for (auto& s : sections)
+    {
+        if (s.group != 6)
+            continue;
+        for (auto& control : s.controls)
+        {
+            if (control.paramIndex == freqParam)
+                freqControl = &control;
+            else if (control.paramIndex == syncParam)
+                syncToggle = dynamic_cast<LfoSyncToggle*>(control.comp.get());
+        }
+    }
+
+    bool synced = false;
+    if (syncToggle != nullptr)
+    {
+        synced = syncToggle->isSyncOn();
+    }
+    else if (auto* raw = apvts.getRawParameterValue("p" + String(syncParam)))
+    {
+        synced = (int) std::lround((double) raw->load()) > 0;
+    }
+
+    if (freqControl != nullptr && freqControl->comp != nullptr)
+        freqControl->comp->setVisible(! synced);
+    if (lfoSyncDivisionKnob != nullptr)
+    {
+        lfoSyncDivisionKnob->setVisible(synced);
+        if (synced && freqControl != nullptr && freqControl->comp != nullptr)
+            lfoSyncDivisionKnob->setBounds(freqControl->comp->getBounds());
+    }
 }
 
 void SchlagEditorComponent::updatePanEnabledState()
@@ -1677,7 +2665,7 @@ void SchlagEditorComponent::resized()
     for (int i = 0; i < 10; ++i)
         if (auto* tab = allTabs[(size_t) i].get())
             totalTextW += GlyphArrangement::getStringWidth(boldTabFont, tab->getButtonText());
-    const float soloButtonW = 108.0f;
+    const float soloButtonW = 96.0f;
     const float soloButtonGap = 12.0f;
     const float toggleWidth = 10.0f;
     const float toggleGap = 0.0f;
@@ -1707,9 +2695,11 @@ void SchlagEditorComponent::resized()
             cursorX += textW + tabGap;
         }
     }
+    // Match the compact height of the voice-tab MIDI highlight boxes.
+    constexpr int soloButtonH = 18;
     midiSoloButton.setBounds(kContentRight - roundToInt(soloButtonW),
-                             kTopBarHeight + 3,
-                             roundToInt(soloButtonW), kNavRowHeight - 6);
+                             kTopBarHeight + (kNavRowHeight - soloButtonH) / 2,
+                             roundToInt(soloButtonW), soloButtonH);
 
     // First header row: compacted to the width of the three content columns
     // (x 18 .. 722); all buttons/dropdown share one baseline (y 8..36).
@@ -1754,9 +2744,15 @@ void SchlagEditorComponent::resized()
         mixerFrame->setBounds(mixerX, mixerY, mixerW, mixerH);
         layoutMixer();
 
-        // Copy/Paste sit under the Voice Mixer, flush with the common bottom edge.
-        copyButton.setBounds(mixerX, buttonY, 108, 28);
-        pasteButton.setBounds(mixerX + 116, buttonY, 108, 28);
+        // Load Voice / Copy Voice / Paste Voice sit under the Voice Mixer,
+        // flush with the common bottom edge. Load Voice is first (left) so the
+        // preset browser opens cleanly to its right.
+        const int buttonW = 70;
+        const int buttonGap = 7;
+        loadVoiceButton.setBounds(mixerX, buttonY, buttonW, 28);
+        copyButton.setBounds(mixerX + buttonW + buttonGap, buttonY, buttonW, 28);
+        pasteButton.setBounds(mixerX + 2 * (buttonW + buttonGap), buttonY,
+                              buttonW, 28);
     }
 
     if (fxOverlay != nullptr)
@@ -1888,12 +2884,12 @@ void SchlagEditorComponent::buildHeader()
     for (auto& t : pageToggles)
         addAndMakeVisible(*t);
 
-    // MIDI Solo toggle in the voice-tab row: red dot while active.
-    setupHeaderButton(midiSoloButton, "MIDI SOLO", 10);
+    // Solo Keys toggle in the voice-tab row: red dot while active.
+    setupHeaderButton(midiSoloButton, "SOLO KEYS", 10);
     midiSoloButton.setClickingTogglesState(false);
     midiSoloButton.setRedDotWhenActive(true);
     midiSoloButton.setTooltip(
-        "MIDI Solo: channel-1 keyboard notes play the selected voice with keyboard pitch and velocity.");
+        "Solo Keys: channel-1 keyboard notes play the selected voice with keyboard pitch and velocity.");
     midiSoloButton.onClick = [this]
     {
         setMidiSoloActive(!midiSoloActive);
@@ -1961,14 +2957,27 @@ void SchlagEditorComponent::buildHeader()
     presetBox.setColour(ComboBox::arrowColourId, polytheme::accent);
     if (presetManager() != nullptr)
     {
-        presetBox.onShowPopup = [this] { showPresetMenu(); };
+        presetBox.onShowPopup = [this]
+        {
+            presetBrowserVoice = -1;
+            showPresetMenu();
+        };
     }
     else
     {
         // Mockup mode keeps the static factory list from the design prototype.
+        // Items are shown alphabetically while their result IDs keep the
+        // original index used by the selection below (3 = Init Kit).
         const auto presetNames = factoryPresetNames();
-        for (int i = 0; i < presetNames.size(); ++i)
-            presetBox.addItem(presetNames[i], i + 1);
+        std::vector<int> order (presetNames.size());
+        std::iota (order.begin(), order.end(), 0);
+        std::stable_sort (order.begin(), order.end(), [&presetNames] (int a, int b)
+        {
+            const int cmp = presetNames[a].compareIgnoreCase (presetNames[b]);
+            return cmp != 0 ? cmp < 0 : a < b;
+        });
+        for (int index : order)
+            presetBox.addItem (presetNames[index], index + 1);
         presetBox.setSelectedId(3, dontSendNotification); // Init Kit
         presetBox.onShowPopup = [this]
         {
@@ -2187,12 +3196,22 @@ std::unique_ptr<Component> SchlagEditorComponent::makeKnob(const String& id,
 {
     // KLANG default rotary: caption below the knob, no permanent value
     // inside; the caption shows the value while dragging.
-    return std::make_unique<MacroSixKnob>(
+    auto knob = std::make_unique<MacroSixKnob>(
         apvts, id, caption, MacroSixKnobStyle::Rotary);
+    // SliderAttachment resets double-clicks to the parameter default, but the
+    // KLANG knob constructor overrides that with 0 for bipolar ranges. Restore
+    // the real preset/parameter default so e.g. Coarse returns to its preset
+    // value rather than 0.
+    if (auto* slider = findSliderIn(*knob))
+        if (auto* param = apvts.getParameter(id))
+            slider->setDoubleClickReturnValue(
+                true, param->convertFrom0to1(param->getDefaultValue()));
+    return knob;
 }
 
 void SchlagEditorComponent::rebuildVoiceControls()
 {
+    lfoSyncDivisionKnob.reset();
     for (auto& s : sections)
     {
         s.frame->removeAllChildren();
@@ -2222,24 +3241,140 @@ void SchlagEditorComponent::rebuildVoiceControls()
 
         const String id = "p" + String(slot.param);
         const String caption = slot.longName;
+
+        // LFO Sync is a 12-choice engine parameter (off + divisions). In the
+        // UI it becomes an Off/On switch; the Freq knob selects the division.
+        if (def->index >= 179 && def->index <= 184)
+        {
+            isChoice = true;
+            auto toggle = std::make_unique<LfoSyncToggle>(apvts, id, caption);
+            toggle->onSyncChanged = [this](bool) { updateLfoSyncUi(); };
+            return toggle;
+        }
+
         if (def->kind == 2 && def->choices.size() == 2)
         {
             isChoice = true;
             return std::make_unique<LabeledToggle>(apvts, id, caption);
         }
-        if (def->kind == 2 || def->kind == 3)
+        if (def->kind == 3)
         {
             isChoice = true;
-            return std::make_unique<MacroSixChoice>(apvts, id, caption);
+            auto choice = std::make_unique<MacroSixChoice>(apvts, id, caption);
+            auto* choiceRaw = choice.get();
+            const MockParamDef* defPtr = def;
+            choice->setOnShowPopup([this, id, choiceRaw, defPtr]
+            {
+                Component::SafePointer<MacroSixChoice> safeChoice(choiceRaw);
+                auto* parameter = dynamic_cast<AudioParameterChoice*>(apvts.getParameter(id));
+                if (safeChoice == nullptr || parameter == nullptr || defPtr == nullptr)
+                    return;
+                auto menu = makeDestinationPopup(*defPtr, parameter->getIndex());
+                Component::SafePointer<SchlagEditorComponent> safeThis(this);
+                menu.showMenuAsync(
+                    PopupMenu::Options().withTargetComponent(&safeChoice->comboBox()),
+                    [safeThis, id](int result)
+                    {
+                        if (safeThis == nullptr || result <= 0)
+                            return;
+                        if (auto* p = dynamic_cast<AudioParameterChoice*>(
+                                safeThis->apvts.getParameter(id)))
+                            p->setValueNotifyingHost(p->convertTo0to1((float) (result - 1)));
+                    });
+            });
+            return choice;
         }
-        return makeKnob(id, caption);
+        if (def->kind == 2)
+        {
+            isChoice = true;
+            auto choice = std::make_unique<MacroSixChoice>(apvts, id, caption);
+            choice->setSortedItems(true);
+            const bool stepped = (def->index >= 191 && def->index <= 196)
+                                 || (def->index >= 20 && def->index <= 22);
+            if (stepped)
+            {
+                const MockParamDef* defPtr = def;
+                choice->setStepCallback([this, id, defPtr](int delta)
+                {
+                    stepChoiceParameter(apvts, id, *defPtr, delta);
+                });
+            }
+            return choice;
+        }
+
+        auto knob = makeKnob(id, caption);
+        if (auto* macroKnob = dynamic_cast<MacroSixKnob*>(knob.get()))
+        {
+            // COARSE (semitones, stored as offset from MIDI note 60) and FINE
+            // (one semitone across 127 raw steps, shown as cents) use the
+            // KLANG permanent centre readout, without a unit suffix.
+            const bool coarse = def->index >= 8 && def->index <= 19
+                                && ((def->index - 8) % 2 == 0);
+            const bool fine = def->index >= 8 && def->index <= 19
+                              && ((def->index - 8) % 2 == 1);
+            if (coarse || fine)
+            {
+                if (auto* slider = findSliderIn(*macroKnob))
+                {
+                    if (coarse)
+                    {
+                        slider->textFromValueFunction = [](double value)
+                        {
+                            return String((int) std::lround(value));
+                        };
+                    }
+                    else
+                    {
+                        slider->textFromValueFunction = [](double value)
+                        {
+                            // Same mapping as the engine: fine raw = value + 63,
+                            // ratio = 1 + (raw/127 - 0.5) * (2^(1/12) - 1).
+                            const double raw = value + 63.0;
+                            const double frac = raw / 127.0 - 0.5;
+                            const double ratio = 1.0 + frac * 0.05946309435929526456;
+                            const double cents = 1200.0 * std::log2(jmax(1.0e-6, ratio));
+                            return String((int) std::lround(cents));
+                        };
+                    }
+                }
+                macroKnob->setCentreValueVisible(true);
+            }
+        }
+        return knob;
     };
+
+    static constexpr int kVoiceOscWaveParam[6] = { 1, 2, 3, 4, 6, 7 };
+    static constexpr int kVoicePwmParam[6] = { 228, 229, 230, 231, 232, 233 };
+    static constexpr int kVoiceCoarseParam[6] = { 8, 10, 12, 14, 16, 18 };
+    static constexpr int kVoiceFineParam[6] = { 9, 11, 13, 15, 17, 19 };
+    static constexpr int kVoiceFilterTypeParam[6] = { 191, 192, 193, 194, 195, 196 };
+    static constexpr int kVoiceFilterFreqParam[6] = { 37, 38, 39, 40, 41, 42 };
+    static constexpr int kVoiceFilterResoParam[6] = { 43, 44, 45, 46, 47, 48 };
+    static constexpr int kVoiceFilterDriveParam[6] = { 128, 129, 130, 131, 132, 133 };
+    static constexpr int kDrumFmAmtParam[3] = { 82, 84, 86 };
+    static constexpr int kDrumFmFreqParam[3] = { 83, 85, 87 };
+    static constexpr int kDrumFmWaveParam[3] = { 20, 21, 22 };
+    static constexpr int kDrumFmModeParam[3] = { 134, 135, 136 };
+    static constexpr int kPitchDecParam[4] = { 70, 71, 72, 73 };
+    static constexpr int kPitchSlpParam[4] = { 78, 79, 80, 81 };
+    static constexpr int kPitchAmtParam[4] = { 74, 75, 76, 77 };
+    static constexpr int kVeloDestParam[6] = { 149, 150, 151, 152, 153, 154 };
+    static constexpr int kVeloAmtParam[6] = { 143, 144, 145, 146, 147, 148 };
+    static constexpr int kVeloVolParam[6] = { 137, 138, 139, 140, 141, 142 };
+    static constexpr int kLfoFreqParam[6] = { 115, 116, 117, 118, 119, 120 };
+    static constexpr int kLfoSyncParam[6] = { 179, 180, 181, 182, 183, 184 };
+    static constexpr int kLfoAmtParam[6] = { 121, 122, 123, 124, 125, 126 };
+    static constexpr int kLfoWaveParam[6] = { 155, 156, 157, 158, 159, 160 };
+    static constexpr int kLfoRetrigParam[6] = { 173, 174, 175, 176, 177, 178 };
+    static constexpr int kLfoPhaseParam[6] = { 185, 186, 187, 188, 189, 190 };
+    static constexpr int kLfoDestParam[6] = { 167, 168, 169, 170, 171, 172 };
 
     for (auto& s : sections)
     {
         s.splitCount = 0;
         s.hatOscCount = 0;
         s.hatAegCount = 0;
+        s.rowWeights.clear();
 
         // Hi-Hat: the classic two-column card (OSC + AEG), one AEG block with
         // the extra red Decay Open curve/knob; Filter/Mix/Voice Mixer stay in
@@ -2266,7 +3401,13 @@ void SchlagEditorComponent::rebuildVoiceControls()
                 }
                 return added;
             };
-            s.hatOscCount = addSlots (page[0]);
+            const MockSubPage hatOsc {
+                MockSlot{ 7, "", "Osc Wave" },
+                MockSlot{ 233, "", "PWM" },
+                MockSlot{ 18, "", "Coarse" },
+                MockSlot{ 19, "", "Fine" }
+            };
+            s.hatOscCount = addSlots (hatOsc);
             s.hatAegCount = addSlots (page[1]);
             const auto& openPage = mockVoicePages()[6];
             for (const auto& slot : openPage[1])
@@ -2306,13 +3447,132 @@ void SchlagEditorComponent::rebuildVoiceControls()
             s.width = designtokens::columnWidth;
 
         std::vector<MockSlot> slots;
-        const auto& sub = page[(size_t) s.group];
-        for (const auto& slot : sub)
+        auto addSlot = [&slots](int param, const char* caption)
         {
-            if (slot.param >= 0)
-                slots.push_back(slot);
-            if (s.group == 7 && slots.size() == 5)
-                break;
+            slots.push_back(MockSlot{ param, "", caption });
+        };
+        if (s.group == 0)
+        {
+            const int v = currentVoice;
+            if (currentVoice == 3)
+            {
+                addSlot(4, "Osc Wave");
+                addSlot(231, "PWM");
+                addSlot(27, "Noise Frq");
+                addSlot(14, "Coarse");
+                addSlot(15, "Fine");
+                addSlot(28, "Noise Mix");
+                s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
+            }
+            else
+            {
+                addSlot(kVoiceOscWaveParam[v], "Osc Wave");
+                addSlot(kVoicePwmParam[v], "PWM");
+                addSlot(kVoiceCoarseParam[v], "Coarse");
+                addSlot(kVoiceFineParam[v], "Fine");
+                s.rowWeights = { { 1.0f, 1.0f }, { 1.0f, 1.0f } };
+            }
+        }
+        else if (s.group == 2)
+        {
+            const int v = currentVoice;
+            if (v <= 3)
+            {
+                addSlot(kPitchDecParam[v], "Pitch Dec");
+                addSlot(kPitchSlpParam[v], "Pitch Slp");
+                addSlot(kPitchAmtParam[v], "Amt");
+                addSlot(kVeloDestParam[v], "Velo Dest");
+                addSlot(kVeloAmtParam[v], "Velo Amt");
+                addSlot(kVeloVolParam[v], "Velo>Vol");
+                s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
+            }
+            else
+            {
+                addSlot(kVeloDestParam[v], "Velo Dest");
+                addSlot(kVeloAmtParam[v], "Velo Amt");
+                addSlot(kVeloVolParam[v], "Velo>Vol");
+                s.rowWeights = { { 1.0f, 1.0f, 1.0f } };
+            }
+        }
+        else if (s.group == 3)
+        {
+            const int v = currentVoice;
+            if (v <= 2)
+            {
+                addSlot(kDrumFmWaveParam[v], "FM Wave");
+                addSlot(kDrumFmModeParam[v], "FM Mode");
+                addSlot(kDrumFmAmtParam[v], "FM Amt");
+                addSlot(kDrumFmFreqParam[v], "FM Freq");
+                s.rowWeights = { { 1.55f, 1.0f }, { 1.0f, 1.0f } };
+            }
+            else if (v == 4)
+            {
+                addSlot(23, "Osc1 Wave");
+                addSlot(29, "Osc1 Freq");
+                addSlot(31, "Osc1 Gain");
+                addSlot(24, "Osc2 Wave");
+                addSlot(30, "Osc2 Freq");
+                addSlot(32, "Osc2 Gain");
+                s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
+            }
+            else if (v == 5)
+            {
+                addSlot(25, "Osc1 Wave");
+                addSlot(33, "Osc1 Freq");
+                addSlot(35, "Osc1 Gain");
+                addSlot(26, "Osc2 Wave");
+                addSlot(34, "Osc2 Freq");
+                addSlot(36, "Osc2 Gain");
+                s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
+            }
+        }
+        else if (s.group == 5)
+        {
+            const int v = currentVoice;
+            addSlot(kVoiceFilterTypeParam[v], "Filter Type");
+            addSlot(kVoiceFilterFreqParam[v], "Cutoff");
+            addSlot(kVoiceFilterResoParam[v], "Resonance");
+            addSlot(kVoiceFilterDriveParam[v], "Drive");
+            s.rowWeights = { { 1.0f }, { 1.0f, 1.0f, 1.0f } };
+        }
+        else if (s.group == 6)
+        {
+            const int v = currentVoice;
+            addSlot(kLfoWaveParam[v], "Wave");
+            addSlot(kLfoFreqParam[v], "Freq");
+            addSlot(kLfoAmtParam[v], "Amt");
+            addSlot(kLfoSyncParam[v], "Sync");
+            addSlot(kLfoRetrigParam[v], "Retrig");
+            addSlot(kLfoPhaseParam[v], "Phase");
+            addSlot(kLfoDestParam[v], "Dest");
+            // The old hardware "LFO Dest Voice" helper knob (p161..166) is
+            // hidden: SCHLAG's Dest menu already offers every voice, and the
+            // preset's destination index directly selects its dropdown entry.
+            s.rowWeights = { { 1.0f, 1.0f, 1.0f },
+                             { 1.0f, 1.0f, 1.0f },
+                             { 1.0f } };
+
+            // Second knob bound to the Sync parameter: shown in the Freq cell
+            // while Sync is on, with the note-division labels.
+            const String syncId = "p" + String(kLfoSyncParam[v]);
+            auto divisionKnob = makeKnob(syncId, "Rate");
+            if (auto* macro = dynamic_cast<MacroSixKnob*>(divisionKnob.get()))
+                macro->setValueLabels(StringArray{
+                    "Off", "4/1", "2/1", "1/1", "1/2", "1/3",
+                    "1/4", "1/6", "1/8", "1/12", "1/16", "1/32" });
+            divisionKnob->setVisible(false);
+            lfoSyncDivisionKnob = std::move(divisionKnob);
+        }
+        else
+        {
+            const auto& sub = page[(size_t) s.group];
+            for (const auto& slot : sub)
+            {
+                if (slot.param >= 0)
+                    slots.push_back(slot);
+                if (s.group == 7 && slots.size() == 5)
+                    break;
+            }
         }
         if (s.group == 7 && currentVoice >= 0 && currentVoice < 6)
         {
@@ -2349,6 +3609,9 @@ void SchlagEditorComponent::rebuildVoiceControls()
             s.controls.push_back({ std::move(comp), isChoice, slots[(size_t) i].param });
         }
 
+        if (s.group == 6 && lfoSyncDivisionKnob != nullptr)
+            s.frame->addChildComponent(*lfoSyncDivisionKnob);
+
         // Empty sections (e.g. FM on the snare) are removed instead of
         // showing an empty card.
         s.visible = !s.controls.empty();
@@ -2362,7 +3625,9 @@ void SchlagEditorComponent::rebuildVoiceControls()
             const int cols = s.group == 1
                                  ? ((int) s.controls.size() >= 4 ? 4 : 3)
                                  : 3;
-            int rows = jmax(1, ((int) s.controls.size() + cols - 1) / cols);
+            int rows = !s.rowWeights.empty()
+                           ? (int) s.rowWeights.size()
+                           : jmax(1, ((int) s.controls.size() + cols - 1) / cols);
             // MOD reserves its two rows on the other voices so column 2
             // ends flush with the Copy/Paste buttons. On the Hi-Hat it
             // shrinks to one row and moves below the CL/OP group.
@@ -2427,12 +3692,16 @@ void SchlagEditorComponent::rebuildVoiceControls()
     }
     if (scopeSection != nullptr)
     {
+        // SCOPE stays pinned to the common bottom edge on every voice page;
+        // shorter columns (e.g. Snare) simply leave their extra space above it.
         int colBottom = kBodyTop;
         for (const auto& s : sections)
             if (s.visible && s.column == 0)
                 colBottom = jmax(colBottom, s.y + s.height);
+        const int minScopeY = colBottom + designtokens::sectionGap;
+        const int pinnedScopeY = voiceBottom - kScopeHeight;
         scopeSection->setBounds(designtokens::edgeMargin,
-                                colBottom + designtokens::sectionGap,
+                                jmax(minScopeY, pinnedScopeY),
                                 designtokens::columnWidth, kScopeHeight);
         scopeSection->setVoice(currentVoice);
     }
@@ -2453,11 +3722,16 @@ void SchlagEditorComponent::rebuildVoiceControls()
                                 buttonY - designtokens::sectionGap - mixerY);
         mixerFrame->setBounds(mixerX, mixerY, designtokens::columnWidth, mixerH);
         layoutMixer();
-        copyButton.setBounds(mixerX, buttonY, 108, 28);
-        pasteButton.setBounds(mixerX + 116, buttonY, 108, 28);
+        const int buttonW = 70;
+        const int buttonGap = 7;
+        loadVoiceButton.setBounds(mixerX, buttonY, buttonW, 28);
+        copyButton.setBounds(mixerX + buttonW + buttonGap, buttonY, buttonW, 28);
+        pasteButton.setBounds(mixerX + 2 * (buttonW + buttonGap), buttonY,
+                              buttonW, 28);
     }
 
     updatePageVisibility();
+    updateLfoSyncUi();
     refreshMorphPreview();
 }
 
@@ -2475,11 +3749,12 @@ void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
         const int aegX = oscX + halfW + halfGap;
 
         const int oscGap = designtokens::knobRowGap2;
-        const int oscColW = (halfW - 2 * oscGap) / 3;
+        const int oscCols = 2;
+        const int oscColW = (halfW - (oscCols - 1) * oscGap) / oscCols;
         for (int i = 0; i < s.hatOscCount; ++i)
         {
-            const int col = i % 3;
-            const int row = i / 3;
+            const int col = i % oscCols;
+            const int row = i / oscCols;
             const int x = oscX + col * (oscColW + oscGap);
             const int y = designtokens::contentTop
                           + row * (designtokens::rowKnobs + oscGap);
@@ -2522,10 +3797,52 @@ void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
                          : 3;
     const int gap = designtokens::knobRowGap2;
     const int rowGap = s.group == 2 ? 16 : gap;
+    const int curveOffset = hasCurve ? kCurveOffset : 0;
+
+    if (! s.rowWeights.empty())
+    {
+        const int contentW = s.width - 2 * contentX;
+        int controlIndex = 0;
+        for (int row = 0; row < (int) s.rowWeights.size(); ++row)
+        {
+            const auto& weights = s.rowWeights[(size_t) row];
+            const int count = (int) weights.size();
+            if (count <= 0)
+                continue;
+            float totalWeight = 0.0f;
+            for (float weight : weights)
+                totalWeight += jmax(0.01f, weight);
+            const int available = contentW - (count - 1) * gap;
+            const int y = designtokens::contentTop + curveOffset
+                          + row * (designtokens::rowKnobs + rowGap);
+            int left = contentX;
+            float cumulative = 0.0f;
+            for (int col = 0; col < count && controlIndex < (int) s.controls.size(); ++col)
+            {
+                cumulative += jmax(0.01f, weights[(size_t) col]);
+                const int sumWidths =
+                    col == count - 1
+                        ? available
+                        : (int) std::lround((double) available
+                                            * (double) cumulative
+                                            / (double) totalWeight);
+                const int right = contentX + sumWidths + col * gap;
+                const int width = jmax(1, right - left);
+                auto& control = s.controls[(size_t) controlIndex++];
+                control.comp->setBounds(left, y, width,
+                                        control.isChoice ? 46 : designtokens::rowKnobs);
+                if (s.group == 6 && lfoSyncDivisionKnob != nullptr
+                    && control.paramIndex == 115 + currentVoice)
+                    lfoSyncDivisionKnob->setBounds(control.comp->getBounds());
+                left = right + gap;
+            }
+        }
+        return;
+    }
+
     const int colW = (designtokens::columnWidth
                       - 2 * designtokens::sectionInsetX
                       - (cols - 1) * gap) / cols;
-    const int curveOffset = hasCurve ? kCurveOffset : 0;
 
     for (int i = 0; i < (int) s.controls.size(); ++i)
     {

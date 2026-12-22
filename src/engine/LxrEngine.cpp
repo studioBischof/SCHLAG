@@ -107,6 +107,8 @@ struct LxrEngine::Impl
     decltype (&::lxr_render) lxr_render = nullptr;
     decltype (&::lxr_get_voice_levels) lxr_get_voice_levels = nullptr;
     decltype (&::lxr_take_triggered) lxr_take_triggered = nullptr;
+    decltype (&::lxr_midi_out_reset) lxr_midi_out_reset = nullptr;
+    decltype (&::lxr_midi_out_pop) lxr_midi_out_pop = nullptr;
     decltype (&::lxr_set_bpm) lxr_set_bpm = nullptr;
     decltype (&::lxr_seq_read_pattern) lxr_seq_read_pattern = nullptr;
     decltype (&::lxr_seq_write_pattern) lxr_seq_write_pattern = nullptr;
@@ -201,6 +203,8 @@ bool LxrEngine::load()
     LXR_LOAD_PROC (lxr_render)
     LXR_LOAD_PROC (lxr_get_voice_levels)
     LXR_LOAD_PROC (lxr_take_triggered)
+    LXR_LOAD_PROC (lxr_midi_out_reset)
+    LXR_LOAD_PROC (lxr_midi_out_pop)
     LXR_LOAD_PROC (lxr_set_bpm)
     LXR_LOAD_PROC (lxr_seq_read_pattern)
     LXR_LOAD_PROC (lxr_seq_write_pattern)
@@ -343,6 +347,19 @@ void LxrEngine::readVoiceLevels (uint8_t out6[6])
 uint8_t LxrEngine::takeTriggered()
 {
     return impl != nullptr ? impl->lxr_take_triggered() : 0;
+}
+
+void LxrEngine::resetMidiOut()
+{
+    if (impl != nullptr && impl->lxr_midi_out_reset != nullptr)
+        impl->lxr_midi_out_reset();
+}
+
+uint8_t LxrEngine::popMidiOut (uint8_t& status, uint8_t& data1, uint8_t& data2)
+{
+    if (impl == nullptr || impl->lxr_midi_out_pop == nullptr)
+        return 0;
+    return impl->lxr_midi_out_pop (&status, &data1, &data2);
 }
 
 void LxrEngine::setBpm (uint16_t bpm)

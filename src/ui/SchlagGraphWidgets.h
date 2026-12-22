@@ -204,6 +204,20 @@ public:
 
     int getMode() const noexcept { return mode; }
 
+    // Left edge of the first label ("PRE") in local coordinates, using the
+    // bold font so the title rule keeps at least the standard gap while PRE is
+    // active. Shared with ScopeSection's title-line placement.
+    int firstLabelLeft() const
+    {
+        static const juce::StringArray labels { "PRE", "POST", "LFO" };
+        const auto boldFont = juce::Font(
+            klangfont::options (designtokens::typography::small, juce::Font::bold));
+        const int cellWidth = juce::jmax (1, getWidth() / labels.size());
+        const float textWidth =
+            juce::GlyphArrangement::getStringWidth (boldFont, labels[0]);
+        return juce::roundToInt ((float) (cellWidth - 2) - textWidth);
+    }
+
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds();
@@ -556,6 +570,10 @@ public:
         const int switchWidth = juce::jmin (96, getWidth());
         modeSwitch.setBounds (getWidth() - 108, designtokens::titleInsetY,
                               switchWidth, designtokens::titleTextHeight);
+        // End the title rule one title inset before PRE, matching the left
+        // inset between the card border and the SCOPE title.
+        const int preLeft = modeSwitch.getX() + modeSwitch.firstLabelLeft();
+        setTitleLineRightInset (juce::jmax (0, getWidth() - preLeft));
         waveform.setBounds (designtokens::sectionInsetX, designtokens::contentTop,
                             getWidth() - 2 * designtokens::sectionInsetX,
                             getHeight() - designtokens::contentTop

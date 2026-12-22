@@ -124,6 +124,39 @@ private:
     int displayIndex = -1;
 };
 
+// LFO Sync switch: the engine parameter (p179..p184) is a 12-choice
+// Off/4/1../1/32 value. The UI turns it into an Off/On switch while the Freq
+// knob selects the division when Sync is on.
+class LfoSyncToggle : public juce::Component
+{
+public:
+    LfoSyncToggle(juce::AudioProcessorValueTreeState& state,
+                  const juce::String& paramIdIn,
+                  const juce::String& labelText);
+
+    void resized() override;
+    void paint(juce::Graphics& g) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+
+    // Morph preview override: -1 shows the APVTS value; 0/1 draws Off/On.
+    void setDisplayIndex(int index);
+    int getDisplayIndex() const noexcept { return displayIndex; }
+    bool isSyncOn() const noexcept;
+    const juce::String& getParameterId() const noexcept { return paramId; }
+
+    std::function<void(bool)> onSyncChanged;
+
+private:
+    juce::Label label;
+    juce::String paramId;
+    juce::AudioParameterChoice* choice = nullptr;
+    std::unique_ptr<juce::ParameterAttachment> attachment;
+    juce::Rectangle<int> switchBounds;
+    int currentIndex = 0;
+    int lastDivision = 6; // "1/4" in the engine choice list
+    int displayIndex = -1;
+};
+
 // Section frame whose title can act as a toggle (used for the Hi-Hat CL/OP
 // super-group). In dual-title mode both state titles are drawn in the title
 // row with the rule line between them.
@@ -213,15 +246,29 @@ private:
     void loadPresetAt(int index);
     void stepPreset(int delta);
     void showPresetMenu();
+    void showPresetMenuForVoice(int voice);
+    void showPresetMenuForPattern();
+    void loadPatternForPreset(int presetIndex);
     void showPresetContextMenu(int entryId, juce::Point<int> screenPosition);
+    void showRenamePresetDialog(const juce::File& file,
+                                const juce::String& currentName);
+    void beginImportPreset();
+    void beginImportFolder();
+    void beginImportLxr01();
+    void showImportDestinationDialog(const juce::File& source, bool folder,
+                                     bool lxr01 = false);
     void savePreset(bool askForName);
     void showSavePresetDialog(bool saveAs);
+    void beginSavePattern();
     void updateCurrentPresetDescription();
     void loadPatternSet(int project);
     int currentPresetIndex = 0;
+    int presetBrowserVoice = -1;
+    bool presetBrowserPatternMode = false;
     juce::String currentPresetDescription;
     std::unique_ptr<polyui::BrowserPopup> presetBrowser;
     std::unique_ptr<polyui::PresetNameDialog> presetDialog;
+    std::unique_ptr<juce::FileChooser> importFileChooser;
     std::unique_ptr<polyui::HoverExplanationTipController> hoverExplanationTips;
 
     struct SlotControl
@@ -247,6 +294,7 @@ private:
         int hatOscCount = 0;
         int hatAegCount = 0;
         bool visible = true;
+        std::vector<std::vector<float>> rowWeights;
         std::unique_ptr<polyui::MacroSixSectionFrame> frame;
         std::vector<SlotControl> controls;
     };
@@ -262,6 +310,8 @@ private:
     void rebuildVoiceControls();
     void layoutSectionControls(VoiceSection& s);
     void updatePasteButtonState();
+    void updatePwmEnabledState();
+    void updateLfoSyncUi();
     void syncMidiSoloVoice();
     void updateMidiSoloHighlights();
     void updateVisualCurves();
@@ -294,6 +344,7 @@ private:
     polyui::MacroSixPushButton midiSoloButton { "MIDI SOLO" };
     polyui::MacroSixPushButton copyButton { "Copy Voice" };
     polyui::MacroSixPushButton pasteButton { "Paste Voice" };
+    polyui::MacroSixPushButton loadVoiceButton { "Load Voice" };
 
     ClickableSectionFrame* oscFrame = nullptr;
     std::unique_ptr<polyui::MacroSixKnob> masterTuneKnob;
@@ -305,6 +356,7 @@ private:
     float headerMeterLevel = 0.0f;
 
     std::vector<VoiceSection> sections;
+    std::unique_ptr<juce::Component> lfoSyncDivisionKnob;
 
     schlagui::CurvePlot aegCurve { false };
     schlagui::CurvePlot filterCurve { true };

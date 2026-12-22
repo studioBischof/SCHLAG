@@ -1,0 +1,2239 @@
+# SCHLAG - Manual
+
+<p align="center">
+  <img src="screenshot-middark.png" width="740" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme">
+</p>
+
+This manual collects the reference documentation for SCHLAG, an LXR-02-inspired
+drum synthesizer (VST3, CLAP and Standalone) built around the LXR-02 firmware
+sound engine. It follows the instrument from the header and the preset library
+through the six voice pages and their synthesis sections, the FX page, the
+64-step parameter-lock sequencer, Morph, Settings, MIDI and multi-output,
+and closes with engine notes and the sources for the synthesis descriptions.
+
+## Manual Contents
+
+- [Interface and Themes](#Interface%20and%20Themes)
+- [Header and Navigation](#Header%20and%20Navigation)
+- [Presets and Kits](#Presets%20and%20Kits)
+- [Voice Pages](#Voice%20Pages)
+- [Oscillator (OSC)](#Oscillator%20%28OSC%29)
+- [Amplitude Envelope (AEG)](#Amplitude%20Envelope%20%28AEG%29)
+- [Modulation (MOD)](#Modulation%20%28MOD%29)
+- [Frequency Modulation (FM)](#Frequency%20Modulation%20%28FM%29)
+- [Click (Transient Generator)](#Click%20%28Transient%20Generator%29)
+- [Filter](#Filter)
+- [LFO](#LFO)
+- [Mix and Voice Mixer](#Mix%20and%20Voice%20Mixer)
+- [Scope](#Scope)
+- [FX Page](#FX%20Page)
+- [Sequencer](#Sequencer)
+- [Morph](#Morph)
+- [Settings](#Settings)
+- [MIDI and Multi-Output](#MIDI%20and%20Multi-Output)
+- [Engine and Architecture Notes](#Engine%20and%20Architecture%20Notes)
+- [Sources and Acknowledgements](#Sources%20and%20Acknowledgements)
+
+Each reference entry follows the same structure:
+
+- **What** - what the parameter or control changes.
+- **Effect** - how the sound or the playback reacts and which section is affected.
+- **Use** - musical applications and why it is useful.
+- **Details** - optional notes about ranges, values, voice differences, engine
+  behaviour and settings worth trying.
+
+<a id="Interface and Themes"></a>
+
+## Interface and Themes
+
+SCHLAG has six voice pages (`DRUM 1`, `DRUM 2`, `DRUM 3`, `SNARE`, `CYMBAL`,
+`HIHAT`) and four utility pages (`FX`, `SEQ`, `MORPH`, `SETTINGS`). The editor
+is laid out on a three-column grid (224 px columns, 16 px gaps) at a base size
+of **740 x 776 px** and scales freely from **555 x 582** to **1480 x 1552 px**
+with a fixed aspect ratio. No permanent numeric readouts clutter the panels:
+knob captions show the value while dragging, and momentary buttons flash
+inverted on click. Empty sections are hidden and the columns reflow; on the
+Hi-Hat page the shared OSC and AEG share one two-column **HI-HAT** card, with
+FILTER / MIX / VOICE MIXER in the third column.
+
+### What and Effect
+
+Three themes are available: **Mid-Dark** (default, a mid-dark slate between
+Dark and Cream), **Dark** and **Cream**. Clicking the SCHLAG title or subtitle
+cycles Dark -> Mid-Dark -> Cream, and Settings -> THEME selects a theme
+directly. Theme and Settings choices are stored in
+`Documents/SCHLAG/ui/gui-state.json` as user-global GUI settings, not in the
+sound preset; loading a preset never changes the theme.
+
+### Use
+
+Pick Dark or Mid-Dark for low-light studio work and Cream for bright rooms or
+printed screenshots. Theme choice is aesthetic and has no effect on audio.
+
+### Details
+
+Theme state and the Settings-page choices (`midiStartNote`,
+`midiPadKeyLayout`, `midiOut`, `voiceOut1..6`) persist in `gui-state.json`;
+unknown JSON properties are preserved, and a host project state loaded later
+wins over the saved UI state.
+
+<a id="Header and Navigation"></a>
+
+## Header and Navigation
+
+<a id="Undo and Redo"></a>
+
+### Undo / Redo
+
+> **What:** The `<` and `>` buttons at the left of the top row step backwards
+> and forwards through edit history.
+>
+> **Effect:** On the voice, FX, Morph and Settings pages they undo/redo APVTS
+> parameter edits. On the **SEQ** page (page index 2) they act on the pattern
+> history instead (`PatternModel` undo/redo), including pattern actions, drag
+> gestures and pattern-set loads.
+>
+> **Use:** Compare edits quickly, recover an overwritten pattern, or step back
+> after loading a different pattern set.
+>
+> **Details:** The APVTS uses one `UndoManager`; pattern edits use a separate
+> history of up to 32 snapshots (including the full 64-slot snapshot and the
+> kit map for pattern-set loads). Each gesture or pattern action is one undo
+> step. Loading a host project state starts a fresh history.
+
+<a id="Preset Dropdown and Prev Next"></a>
+
+### Preset Dropdown, Prev / Next
+
+> **What:** `presetBox` opens the two-column preset browser; `<` and `>` step
+> through the entries of the folder that contains the current preset, in the
+> same sorted order the browser shows for that folder.
+>
+> **Effect:** Choosing a preset loads its complete sound state into the
+> instrument (voice parameters, faders, FX, master settings). `<` and `>` wrap
+> within the current folder (for example only through `LXR01 Factory`) and do
+> not jump into another bank/folder. The Init Kit at the root is its own
+> folder; the folder tree is sorted alphabetically (ELABS, imported banks such
+> as LXR01/LXR02 Factory, USER, HRTL DLC, UNTZKITS, and My Presets with its
+> subfolders).
+>
+> **Use:** Audition kits quickly inside one library bank, or open the browser
+> to reach embedded factory libraries and My Presets (Pattern Sets are only
+> listed in the sequencer's LOAD browser, not in this preset
+> dropdown).
+>
+> **Details:** Hovering an entry shows its description in the side card. A
+> preset that belongs to one or more pattern sets also loads the matching
+> Pattern Set slot over the sequencer when KIT FOLLOW is ON (see Preset ->
+> Pattern under [Presets and Kits](#Presets%20and%20Kits)); with KIT FOLLOW
+> OFF only the kit is loaded.
+
+<a id="Save and Save As"></a>
+
+### Save / Save As
+
+> **What:** `Save` stores the current sound to the selected user preset in
+> place; `Save As` opens the Save Preset dialog for folder, name and
+> description.
+>
+> **Effect:** Save and Save As both open the KLANG-style `PresetNameDialog`.
+> Save on an embedded factory kit (or when no user preset is selected) behaves
+> as Save As.
+>
+> **Use:** Store tweaked sounds under `Documents/SCHLAG/presets` and organise
+> them in subfolders.
+>
+> **Details:** Names may be up to 96 characters and use letters, numbers,
+> spaces and `_ - + &`; names are validated inline. The dialog includes a
+> DESCRIPTION field prefilled with the current description. Folders and
+> subfolders can be chosen and created when saving. See
+> [Presets and Kits](#Presets%20and%20Kits).
+
+<a id="Header Knobs"></a>
+
+### TUNE, MORPH, SMP RATE, MASTER
+
+> **What:** The four knobs at the right of the top row control global master
+> values:
+>
+> - **TUNE** (`masterTune`, -24 .. +24 semitones, shown with sign): master
+>   transpose applied to played MIDI/keyboard notes.
+> - **MORPH** (`morph`, 0 .. 100): the current A/B morph amount.
+> - **SMP RATE** (`p114`, Master Sample Rate, 1 .. 127): global sample-rate
+>   reduction of the LXR engine.
+> - **MASTER** (`masterVolume`, 0 .. 100): output volume after the engine.
+>
+> **Effect:** TUNE shifts the pitch of notes played into the plugin (MIDI
+> notes and keyboard/MIDI Solo) without changing stored step notes or kit
+> tuning. SMP RATE reduces the
+> internal sample rate of all six voices for lo-fi grit; value 1 is the extreme
+> left setting and remains audible, and 0 is clamped to 1. MASTER scales the
+> summed output with a short smoothed gain.
+>
+> **Use:** TUNE transposes a whole kit to fit a track; SMP RATE turns clean
+> drums into crunchy 8/12-bit-style material; MORPH blends between two kits;
+> MASTER balances the plugin inside a project.
+>
+> **Details:** Values appear in place of the captions while dragging; double-
+> clicking a knob resets it to its parameter default. TUNE is applied when a
+> note is triggered (`note + tune`, clamped to 0..127). The header output
+> meter sits to the right of MASTER and shows the master output peak after
+> volume with a short release.
+
+<a id="Solo Keys"></a>
+
+### SOLO KEYS (MIDI Solo)
+
+> **What:** Header toggle that switches channel-1 MIDI keyboard input into
+> solo-keyboard mode.
+>
+> **Effect:** While active, channel-1 notes play the currently selected voice
+> with keyboard pitch and velocity instead of triggering the seven pad
+> mappings. The button shows a red dot and the active voice tab is highlighted
+> red.
+>
+> **Use:** Audition or play a single voice melodically (for example a Drum
+> voice as a bass/tom or the Snare as a pitched instrument) without changing
+> the pattern.
+>
+> **Details:** The Hi-Hat tab targets the closed Hi-Hat engine voice for Solo
+> Keys. SOLO KEYS does not change MIDI channels 2-8, which remain chromatic
+> per voice. See [MIDI and Multi-Output](#MIDI%20and%20Multi-Output).
+
+<a id="Tabs and Power Toggles"></a>
+
+### Tabs and Power Toggles
+
+> **What:** The second header row holds the voice tabs `DRUM 1` .. `HIHAT`,
+> the page tabs `FX`, `SEQ`, `MORPH`, `SETTINGS`, and a small bar-style power
+> toggle in front of `FX`, `SEQ` and `MORPH`.
+>
+> **Effect:** The power toggles are the APVTS parameters `fxOn`, `seqOn` and
+> `morphOn` and are mirrored by an OFF/ON toggle on each page. `fxOn` selects
+> the ENTROPIA MOD FX chain (ON) or the classic single LXR FX bus (OFF) and
+> also serves as the FX page enable; `seqOn` gates the internal sequencer's
+> transport output; `morphOn` enables A/B morphing.
+>
+> **Use:** Compare a dry/classic FX sound, stop the sequencer without leaving
+> the page, or hear a kit without morph interpolation.
+>
+> **Details:** Voice tabs briefly glow when their voice produces signal. The
+> active page tab is highlighted. Voice tabs 0..5 map to Drum 1..3, Snare,
+> Cymbal and Hi-Hat.
+
+<a id="Presets and Kits"></a>
+
+## Presets and Kits
+
+SCHLAG separates the **sound** from the **pattern data**:
+
+- A **preset / kit** is the complete APVTS sound state plus the chosen Kit A/B
+  morph references. It is stored either embedded as factory/library data or as
+  an XML file under `Documents/SCHLAG/presets`.
+- **Patterns** live in the session state (host project) or in an embedded
+  **Pattern Set**. With KIT FOLLOW ON, loading a preset from the main preset
+  dropdown whose kit has a matching pattern set also carries its pattern(s)
+  into the sequencer; with KIT FOLLOW OFF only the kit changes and the current
+  pattern stays.
+
+The preset browser is the KLANG two-column `BrowserPopup`: folder tree on the
+left, entries on the right, description side card, sorted folders and entries.
+
+<a id="Factory Kits and Pattern Sets"></a>
+
+### Factory Kits and Pattern Sets
+
+> **What:** Embedded presets appear at the root / in library folders:
+> **Init Kit** (knob-root entry), **ELABS** factory kits (11 embedded ELABS
+> kits), imported library banks (155 kits, shown directly at the root as
+> `Imported/<bank>` entries such as LXR02 Factory, LXR01 Factory, USER,
+> HRTL DLC and UNTZKITS), and **Pattern Sets** (the 9 built-in sets: 7
+> imported ELABS RLX projects plus the built-in ELABS set with 6 kits and the
+> ENTROPIA set; imported LXR project folders and saved user pattern sets add
+> entries under `User Patterns`).
+>
+> **Effect:** Factory/library kits are read-only embedded sounds. Pattern
+> sets replace all 64 pattern slots in the `PatternModel` and mark them dirty
+> for the engine. Pattern Sets are listed in the sequencer's **LOAD** browser
+> (`Pattern Sets` folder with `Factory` and `User Patterns` subfolders), not
+> in the normal preset dropdown; the normal dropdown lists kits/presets, and
+> selecting a preset loads the pattern set associated with its kit when KIT
+> FOLLOW is on. Loading a pattern set from the LOAD browser never changes the
+> current kit.
+>
+> **Use:** Start from classic LXR/ELABS kits, use a full pattern set as a
+> starting point, or load a clean Init Kit and build a drum kit from scratch.
+>
+> **Details:** `kKitCount` embedded entries plus Init Kit give **167** presets
+> available to the Morph Kit A/B selectors (Init Kit + 166 embedded kits).
+> Pattern-set names carry their non-empty pattern count in the name (for
+> example `ELABS (6)`); no separate `N patterns` subtitle line is shown.
+> The 9 built-in sets are: 7 imported ELABS RLX projects, ELABS (`TEKKNO`,
+> `BOOM808`, `ELECTRO`, `LOFIDUST`, `INDUSTRL`, `MINIMAL`) and ENTROPIA
+> (`NTRPBT1`). Imported LXR
+> project folders and sets saved with the SEQ `SAVE` button are stored below
+> `Documents/SCHLAG/presets/.pattern_sets/` and appear in the `User Patterns`
+> subfolder of `Pattern Sets` in the sequencer's LOAD browser; their kit
+> presets are saved as user presets and linked by kit name.
+
+<a id="My Presets"></a>
+
+### My Presets (User Presets)
+
+> **What:** Presets saved from the plugin are XML files in
+> `Documents/SCHLAG/presets` (with optional subfolders), shown in the browser
+> under **My Presets** grouped by their Save-As folder.
+>
+> **Effect:** The user preset folder is scanned recursively and cached by
+> path + modification time + size; `Rescan Folder` or reopening the browser
+> picks up external changes.
+>
+> **Use:** Archive your own kits, organise them by project or genre, and share
+> XML files with other SCHLAG users.
+>
+> **Details:** Each preset XML carries its name, description, folder (`folderKey`)
+> and the complete parameter state. Save As creates subfolders when needed;
+> saving into an existing name in the same folder overwrites that preset.
+
+<a id="Preset Context Menu"></a>
+
+### Context Menu: Load all, Load Voice, Load Pattern, Rename, Show File, Delete
+
+> **What:** Right-clicking an entry in the preset browser opens a context
+> menu with:
+>
+> - **Load all** - load the complete preset (same as choosing it).
+> - **Load Drum 1** / **Load Drum 2** / **Load Drum 3** / **Load Snare** /
+>   **Load Cymbal** / **Load Hihat** - load only one voice from the preset,
+>   leaving all other voices, master/FX and custom settings unchanged.
+> - **Load Pattern** - load the pattern set and first pattern slot that belong
+>   to this preset (disabled when no matching pattern exists).
+> - **Rename** - rename a user preset (file name and `name` attribute).
+> - **Show File in OS** - reveal the user preset file in the operating
+>   system's file manager.
+> - **Delete Preset** - delete the user preset file from the preset folder.
+>
+> **Effect:** Actions that modify files are available only for user presets
+> (`Kind::UserPreset` with an existing file); embedded factory/library kits
+> have Rename, Show File and Delete disabled. Loading a voice or a pattern
+> leaves the rest of the current sound/pattern state alone.
+>
+> **Use:** Pull just a kick (Drum 1) from another kit, grab a pattern from a
+> known preset, or clean up and reorganise your user library.
+>
+> **Details:** **Load all** applies the preset and, when a pattern set is
+> associated, shows the pattern slot in the SEQ page. **Load Drum 1..3** can
+> target any of the three drum voices regardless of the source voice, while
+> Snare, Cymbal and Hi-Hat are separate voice types. Deleting the currently
+> loaded user preset clears the selection to Init Kit. The menu also serves as
+> the browser context menu callback; opening it closes the browser when an
+> action is chosen. To save the current sound as a new preset file, use the
+> header's Save As button (see Save / Save As).
+
+<a id="Preset Description"></a>
+
+### Preset Descriptions
+
+> **What:** A preset can store a free-text description as an XML attribute on
+> the `<SCHLAGPRESET>` root.
+>
+> **Effect:** The description is shown in the browser side card and as a
+> hover description on the closed preset dropdown. The Save/Save As and Rename
+> dialogs include a DESCRIPTION field prefilled with the current text.
+>
+> **Use:** Note the kit's origin, intended genre, key/tempo or what the
+> designer changed; descriptions make large libraries browsable.
+>
+> **Details:** The description belongs to the preset file; loading a factory
+> kit shows whatever description is embedded (or none). Editing and saving a
+> user preset updates the stored description in place.
+
+<a id="Preset to Pattern"></a>
+
+### Preset -> Pattern Association
+
+> **What:** A kit preset can be associated with one or more patterns across
+> the 9 built-in pattern sets and imported user pattern sets when the kit name
+> matches the pattern set's kit name (case-insensitive).
+>
+> **Effect:** With KIT FOLLOW ON, selecting such a preset in the main preset
+> dropdown automatically loads the matching pattern set (if not already
+> loaded) and shows the first matching slot. With KIT FOLLOW OFF the preset
+> loads only its kit and leaves the current pattern untouched. If the preset
+> has several patterns, a `PRESET PATTERN` button appears on the SEQ page and
+> cycles through all of them.
+>
+> **Use:** Audition a kit with its original groove, or switch between multiple
+> patterns written for the same kit.
+>
+> **Details:** Loading the preset loads the sound in the main preset dropdown
+> and shows the associated pattern when KIT FOLLOW is ON. Inside the same
+> pattern set, switching slots keeps your edits to other slots. Loading a
+> pattern set is undoable through the header `<` on the SEQ page. Some kits
+> have no pattern; the selector is cleared in that case.
+
+<a id="Import Preset and Folder"></a>
+
+### Import Preset / Import Folder / Import LXR-01
+
+> **What:** Import copies preset files (and LXR project folders) into the user
+> preset folder. The destination dialog shows `Presets` and its subfolders and
+> can create a new subfolder.
+>
+> - **IMPORT PRESET** accepts native SCHLAG preset XML files (`.xml`) and LXR
+>   kit files (`.SND`).
+> - **IMPORT FOLDER** imports `.xml`, `.SND` and `.PAT` project folders
+>   recursively from the chosen folder and preserves the relative subfolders
+>   beneath the chosen destination.
+> - **`.PAT` project folders:** every source folder containing `.PAT` files,
+>   with at least one non-empty pattern, is imported as a user Pattern Set
+>   under `Documents/SCHLAG/presets/.pattern_sets/`.
+> - **IMPORT LXR-01** opens an LXR-01 (standard or Catalyst Edition) SD-card
+>   folder. It imports `.SND` kits, embedded kits from `.ALL`/`.PRF` files and
+>   converts every `.PAT`, `.ALL` and `.PRF` pattern set into user Pattern
+>   Sets. Kits already known by name in the preset list (or with identical
+>   built-in kit data) are skipped, and identical pattern sets for the same
+>   kit (for example the `.PRF` copy of an `.ALL` file) are only imported
+>   once.
+>
+> **Effect:** `.SND` kits are converted into native SCHLAG XML presets during
+> import. The LXR kit name is taken from the 8 name bytes at the start of the
+> file; if the name is empty, the file name (without extension) is used. The
+> LXR-02 kit format stores 8 name bytes followed by 247 parameter values;
+> LXR-01 files (229 bytes) are read and zero-padded to the 247-value layout.
+> Importing a folder skips INIT/EMPTY kits and duplicate kit data within that
+> folder import, so repeated copies of the same kit are not imported twice.
+> `.PAT` files are converted to PatV03 patterns; matching `NN-*.SND` kit files
+> in the same project folder are copied along so the kit names for the
+> pattern-set kit assignment are preserved. The kit presets from these `.SND`
+> files are imported as user presets as well and linked to the pattern set by
+> kit name. Imported user Pattern Sets appear together with the built-in
+> Pattern Sets in the **LOAD** browser of the sequencer (`Pattern Sets` folder
+> with `Factory` and `User Patterns` subfolders; they are not
+> listed in the normal preset dropdown); their kit presets appear in My
+> Presets.
+>
+> **LXR-01 / Catalyst conversion:** an LXR-01 pattern set holds 8 patterns
+> with 7 tracks and 128 sub-steps (16 main steps of 8 sub-steps). `IMPORT
+> LXR-01` maps the 8 LXR-01 patterns to slots 0-7 of one user Pattern Set:
+> each LXR-01 pattern becomes one LXR-02 pattern with up to 16 steps, taking
+> the LXR-01 main steps and track length (0 means the default 16 steps;
+> LXR-01 track rotation is baked into the step positions). Sub-steps become
+> LXR-02 timing: the first active sub-step sets SHIFT (0-7), multiple active
+> sub-steps become the closest RATCHET/flam value (x2/x3/x4/x6/x8). Notes are
+> shifted by -3 semitones so the LXR-01 default note 63 lands on the LXR-02
+> default note 60, and probability is scaled from 0-127 to 0-100. Parameter
+> locks are kept only for the shared LXR-01/LXR-02 sound parameters 1-220;
+> Catalyst-only locks (for example per-voice morph 230-235), the LXR-01 MIDI
+> note parameters and the Catalyst per-track timing scale have no LXR-02
+> equivalent and are ignored. The converted set is linked to the kit name of
+> its neighbouring `Pxxx.SND` file (`.PAT`) or its embedded `.ALL`/`.PRF` kit,
+> and the kits are imported as presets when they are not already available.
+> Oscillator wave parameters that reference user samples (wave values above 5,
+> for example `Drum 1 Osc Wave = 66` in `P003.ALL`/`Ogit3`) are reset to the
+> stock Sine fallback and the imported preset stores a warning in its
+> description, because SCHLAG currently has no user-sample oscillator
+> playback; the 9 WAVs in the Catalyst `SD_CARD/SAMPLES` folder are not
+> imported. The same fallback is applied when the embedded library data is
+> generated (`tools/gen_preset_data.py`); the only embedded kit that referenced
+> user samples is the factory-bank kit `Acid` (`Drum 2 Osc Wave`,
+> `Snare Osc Wave`, `Drum 2 FM Wave`), which therefore uses Sine for those
+> three parameters. The extra Catalyst firmware features themselves (one-shot LFO
+> wave shapes, per-voice morph, looper, hardware MIDI CC/NRPN routing,
+> background loading and similar) are not ported by the import; only the kit
+> and pattern data are converted.
+>
+> **Use:** Bring in kits from another machine, from an LXR-01/LXR-02 library or
+> from a shared folder without manually copying files into
+> `Documents/SCHLAG/presets`. Importing an LXR project folder also preserves
+> its patterns and kit assignments as a playable user pattern set.
+>
+> **Details:** In Settings -> GENERAL the import actions sit directly under the
+> Rescan Folder / Open Folder row in the `IMPORT` section as `IMPORT PRESET` /
+> `IMPORT FOLDER` / `IMPORT LXR-01` (hint "Import: .xml/.snd, folders (.pat),
+> LXR-01 kits + patterns"). `IMPORT LXR-01` asks for the SD-card/source folder
+> first and then for the destination folder in Presets for the imported kits;
+> pattern sets are always stored under `Documents/SCHLAG/presets/.pattern_sets/`
+> and named `LXR-01 Pxxx EXT Kitname` (for example `LXR-01 P000 ALL Orgty`).
+> Imported files appear in My Presets after the dialog accepts and the list
+> refreshes. Native preset names are preserved; converted `.SND` presets take
+> the kit name from the 8 name bytes (fallback: source file name). User
+> pattern sets are stored under `Documents/SCHLAG/presets/.pattern_sets/`
+> (one folder per `.PAT` project folder or LXR-01 source file, with the
+> converted pattern files and kit marker/copy files) and are rescanned with
+> the preset library. Re-importing the same folder skips known kits and
+> identical user pattern sets.
+
+<a id="User Folder"></a>
+
+### Rescan Folder / Open Folder
+
+> **What:** `RESCAN FOLDER` rebuilds the preset list and re-reads the user
+> folder; `OPEN FOLDER` creates and opens `Documents/SCHLAG`.
+>
+> **Effect:** Rescan picks up newly added/renamed/deleted XML files, folder
+> changes, updated descriptions and user pattern sets under
+> `presets/.pattern_sets`; Open Folder reveals the `presets` and `ui` folders
+> in Explorer.
+>
+> **Use:** After editing preset files externally or copying a bank into the
+> user folder, rescan instead of restarting the plugin.
+>
+> **Details:** The user folder is `Documents/SCHLAG/presets` for presets;
+> `Documents/SCHLAG/ui/gui-state.json` stores theme and Settings choices.
+> The browser also rescans every time it opens.
+
+<a id="Voice Pages"></a>
+
+## Voice Pages
+
+SCHLAG models the six LXR-02 sound voices on six pages:
+
+- **DRUM 1**, **DRUM 2**, **DRUM 3**: three drum voices, each a subtractive
+  voice with oscillator, amplitude envelope, pitch/modulation envelope, FM
+  oscillator, transient click, multimode filter, LFO and mix stage. They
+  share one voice type for Copy/Paste Voice.
+- **SNARE**: a pitched oscillator plus noise source; only the noise source is
+  routed through the filter (per the LXR-01/LXR-02 design). The Snare has no
+  FM section, but has a Repeat control in the AEG and a Noise Frq/Noise Mix in
+  the OSC.
+- **CYMBAL**: a 3-operator FM voice: a main oscillator modulated by two
+  modulation oscillators (`Osc1` and `Osc2`), with Repeat in the AEG.
+- **HIHAT**: nearly identical to the Cymbal voice but with two amplitude
+  decay times (`Dec Cl`, `Dec Op`). The single hat voice is triggered by two
+  sequencer tracks: closed Hi-Hat (track 6) and open Hi-Hat (track 7); a
+  closed hit chokes the open hat. On the HIHAT page the OSC and AEG share one
+  two-column **HI-HAT** card; the red `Dec Op` knob and curve sit with the
+  white `Dec Cl` curve.
+
+So there are **six sound voices on six pages** and **seven trigger identities**
+(Drum 1-3, Snare, Cymbal, Hi-Hat closed, Hi-Hat open). The sequencer has seven
+matching tracks. The voice-mixer faders are six (one per sound voice), the hat
+faders share the HiHat channel.
+
+Every voice page follows the same signal flow in three columns:
+
+- Column 1: `OSC` -> `FM` -> `CLICK`, with the `SCOPE` card pinned below
+  CLICK.
+- Column 2: `AEG` -> `MOD` -> `LFO`.
+- Column 3: `FILTER` -> `MIX` -> `VOICE MIXER`, with `Load Voice`,
+  `Copy Voice` and `Paste Voice` along the bottom.
+
+Empty sections (for example FM on the Snare, or FM on a voice where a
+parameter set is unavailable) are hidden and the columns reflow. The AEG and
+FILTER cards each carry a live graph: the AEG curve simulates the firmware
+envelope (log time axis 1 ms - 30 s, attack/repeat/decay cycles; the Hi-Hat
+page overlays the red Decay Open curve), and the filter graph shows the
+magnitude response of the selected filter type, cutoff, resonance and drive.
+
+<a id="Oscillator (OSC)"></a>
+
+## Oscillator (OSC)
+
+<a id="Osc Wave"></a>
+
+### Osc Wave
+
+> **What:** Selects the main oscillator waveform for the voice.
+>
+> **Effect:** Choices are **Sin**, **Tri**, **Saw**, **Rec**, **Noi** and
+> **PWM**. The waveform sets the starting spectrum and the character of the
+> FM modulation and filter processing downstream. `PWM` enables the separate
+> PWM pulse-width control.
+>
+> **Use:** Sine for clean kicks/sub bodies, triangle for softer tom/percussive
+> tones, saw and rectangle for bright/aggressive drums, noise for snares and
+> hats, and PWM for hollow, modulated pulse tones.
+>
+> **Details:** On the Snare the waveform works together with Noise Mix/Noise
+> Frq; on Cymbal and Hi-Hat the main oscillator is the carrier of the two FM
+> modulation oscillators. The PWM knob is dimmed/disabled unless the displayed
+> waveform is PWM. Copy/Paste Voice copies the waveform and PWM setting as
+> part of the voice group. LXR user-sample waveforms (LXR values above 5) are
+> not available in SCHLAG; imported presets and the embedded `Acid` kit fall
+> back to Sine for such parameters.
+
+<a id="PWM"></a>
+
+### PWM
+
+> **What:** Pulse width of the PWM oscillator waveform.
+>
+> **Effect:** Changes the duty cycle of the pulse waveform, altering harmonic
+> content and adding the characteristic hollow/moving pulse tone. It is only
+> active while **Osc Wave** is set to PWM; otherwise the control is disabled
+> and dimmed.
+>
+> **Use:** Fat basses/kicks and expressive drum tones with LFO or envelope
+> modulation routed to PulsWdth; subtle PWM adds movement to sustained
+> metallic or snare-like sounds.
+>
+> **Details:** The engine parameter is part of the voice group (p228..p233,
+> one per voice). The LFO/Velocity target list includes `PulsWdth` so it can
+> be modulated or locked. In the preset parameter table the value is 0..127.
+
+<a id="Coarse and Fine"></a>
+
+### Coarse and Fine
+
+> **What:** Coarse is the main oscillator tuning in semitones relative to the
+> kit's base pitch; Fine is the fine tuning around that pitch.
+>
+> **Effect:** Coarse moves the oscillator in semitone steps (the displayed
+> value is the engine's signed offset from the base note); Fine spans roughly
+> +/- one semitone expressed in cents, with 0 cents near the centre. Together
+> they tune the voice's tonal body, noise frequency and modulation carrier.
+>
+> **Use:** Tune kicks, toms and pitched percussion by semitones, detune a
+> voice against another drum, or find a sweet spot with Fine. On the Snare,
+> Coarse/Fine tune the pitched part while Noise Frq tunes the noise part.
+>
+> **Details:** Coarse and Fine are bipolar offset parameters; double-clicking
+> a knob returns it to the parameter default (not necessarily 0). Both are in
+> the voice group and copied by Copy/Paste Voice. Because the drum engine is
+> designed for drum sounds, large tuning changes can push voices into extreme
+> high/low ranges.
+
+<a id="Noise Frq and Noise Mix"></a>
+
+### Noise Frq and Noise Mix (Snare)
+
+> **What:** **Noise Frq** sets the coarse frequency of the Snare's noise
+> oscillator; **Noise Mix** sets the balance between the pitched oscillator
+> and the noise source.
+>
+> **Effect:** Lower Noise Frq darkens/roughens the noise; higher values make
+> it brighter and more hissy. Noise Mix moves from a tonal ("body") snare to a
+> noise-only ("snare/clap") sound. Only the noise source is routed through
+> the Snare filter; the pitched oscillator is not.
+>
+> **Use:** Start with Noise Mix around the centre for a classic snare, toward
+> noise for claps/rims and toward the oscillator for pitched tom-like or
+> electro snare tones. Try a bandpass or highpass filter and short noise decay
+> for tight snares.
+>
+> **Details:** Noise Frq and Noise Mix exist only on the Snare page (p27/p28).
+> There is no FM section on the Snare. AEG Repeat lets the snare retrigger
+> for clap-like bursts.
+
+<a id="Amplitude Envelope (AEG)"></a>
+
+## Amplitude Envelope (AEG)
+
+Every voice has an amplitude envelope with Attack, Decay and Slope. The AEG
+card also draws the envelope curve. The curve is a simulation of the firmware
+`slopeEg2` on a logarithmic 1 ms - 30 s time axis; Snare/Cymbal repeat cycles
+are drawn explicitly, and Attack 0 starts at zero and reaches full level
+immediately. On the Hi-Hat page the white Decay Closed curve is drawn with the
+red Decay Open curve beneath it.
+
+<a id="Attack and Decay"></a>
+
+### Attack and Decay
+
+> **What:** **Attack** sets the rise time of the amplitude envelope; **Decay**
+> sets the fall time after the attack. On the Hi-Hat **Dec Cl** (Decay Closed)
+> and **Dec Op** (Decay Open) set separate decay times for closed and open
+> hat triggers.
+>
+> **Effect:** Short attacks produce clicks/transients; long attacks swell the
+> amplitude. Short decays produce tight drums, long decays let cymbals/hats
+> ring. On the Hi-Hat the track/trigger type decides which decay is used:
+> CL HH plays the closed decay, OP HH plays the open decay, and a closed hat
+> chokes a ringing open hat.
+>
+> **Use:** Tighten kicks with a short decay, create claps with repeated
+> envelopes, or create open/closed hat patterns that share one voice and
+> pitch. Use longer decays for cymbals, toms and ambient percussion.
+>
+> **Details:** Attack/Decay values are 0..127 raw engine values. The Decay
+> Open control on the Hi-Hat is drawn in red (knob caption and curve) to
+> distinguish it from the shared closed settings. The AEG curve updates live
+> from the current parameters.
+
+<a id="Slope"></a>
+
+### Slope
+
+> **What:** Shapes the curvature of the amplitude envelope between attack and
+> decay.
+>
+> **Effect:** Slope moves the decay curve from exponential through linear to
+> logarithmic. A more exponential curve drops quickly at first and leaves a
+> quieter tail; a linear/logarithmic curve keeps more body later in the decay.
+>
+> **Use:** Exponential slopes give punchy, clicky drums; less steep slopes
+> make toms, percussive tails and metallic cymbals more even and sustained.
+>
+> **Details:** Slope is one of the most effective controls for turning a
+> generic envelope into a kick, snare body or cymbal wash. The AEG graph
+> visualises the result. The parameter is in each voice group and is copied by
+> Copy/Paste Voice.
+
+<a id="Repeat"></a>
+
+### Repeat (Snare / Cymbal)
+
+> **What:** Number of envelope retriggers within one hit.
+>
+> **Effect:** A Repeat value above zero restarts the amplitude envelope one
+> or more times, producing flam/clap-like bursts and multi-hit rolls from a
+> single trigger. Zero means a single envelope cycle.
+>
+> **Use:** Claps and flams on the Snare/Cymbal, rolling percussion, and
+> metallic bursts on cymbals. Combine with short decay for tight bursts or
+> with long decay for dense rolls.
+>
+> **Details:** Repeat appears on Snare, Cymbal and Hi-Hat according to the
+> voice layout (on Hi-Hat the two decays carry the closed/open behaviour); on
+> Drum 1-3 the card has no Repeat control. The AEG graph shows repeat cycles
+> as explicit segments before the final decay. Repeat is part of the voice
+> group and the preset parameter table.
+
+<a id="Modulation (MOD)"></a>
+
+## Modulation (MOD)
+
+The MOD card contains the second (pitch/modulation) envelope for Drum 1-3 and
+Snare, and the velocity modulation controls available on every voice. Cymbal
+and Hi-Hat show only the velocity row (`Velo Dest`, `Velo Amt`, `Velo>Vol`);
+the Hi-Hat reduces the MOD card to one row.
+
+<a id="Pitch Decay, Pitch Slope and Amt"></a>
+
+### Pitch Dec, Pitch Slp, Amt (Pitch Envelope)
+
+> **What:** The modulation envelope is a dedicated envelope hardwired to the
+> voice pitch. **Pitch Dec** is its fall time, **Pitch Slp** its curve
+> (exponential to linear to logarithmic) and **Amt** its modulation depth
+> (the LXR manual calls this the pitch modulation amount).
+>
+> **Effect:** Positive amounts bend the pitch down (or up depending on
+> amount/polarity) over the envelope for a classic kick pitch sweep; very
+> short decay gives a clicky attack, longer decay a tom-like drop. In FM mode
+> the modulation envelope is additionally hardwired to the FM amount.
+>
+> **Use:** The main tool for punch: a short pitch drop turns a sine into a
+> kick; medium pitch decays make toms; slight amounts add attack snap to
+> snares. With FM mode on, use it for dynamic FM brightness on Drum voices.
+>
+> **Details:** Available on Drum 1-3 and Snare (4 voices); Cymbal/Hi-Hat do
+> not expose a pitch envelope. Values are 0..127 raw. The MOD card has no
+> curve graph of its own (only AEG and FILTER draw graphs); the LFO or
+> Velocity system can target pitch parameters further. Copy/Paste Voice
+> copies these parameters with the Drum/Snare voice group.
+
+<a id="Velo Dest"></a>
+
+### Velo Dest
+
+> **What:** Selects the voice parameter that note velocity modulates.
+>
+> **Effect:** Velocity is routed to the chosen destination; the amount is set
+> by **Velo Amt**. The destination list is a grouped popup: the first level
+> splits by voice and section (Oscillator, AEG, Modulation, FM, Transient,
+> Filter, LFO, Mix) and lists the parameters of each voice, with global
+> entries (Off, Sample Rate, etc.) alphabetically below. The selected engine
+> target index is stored directly in the pattern/kit.
+>
+> **Use:** Route velocity to cutoff for expressive filtered drums, to decay
+> for longer loud hits, to FM amount for harder accents, or to drive for more
+> saturation at high velocity.
+>
+> **Details:** The list covers the full modulation destination table
+> (including all six voices, the shared/global targets such as the master
+> sample rate, and `Off`). A destination of `Off` disables routing. On
+> Cymbal/Hi-Hat and on all voices, `Velo Dest` appears above `Velo Amt` and
+> `Velo>Vol`. The old hardware helper "Destination voice" (`p161..p166`) is
+> hidden in SCHLAG because the destination menu already offers every voice.
+
+<a id="Velo Amt"></a>
+
+### Velo Amt
+
+> **What:** Depth of the velocity modulation applied to the selected
+> `Velo Dest`.
+>
+> **Effect:** Higher amounts make the destination respond more strongly to
+> differences in MIDI/step velocity (0..127). At 0 there is no velocity
+> modulation even if a destination is selected.
+>
+> **Use:** Balance velocity response so accents are audible without turning
+> soft hits off; combine with Velo>Vol for volume and timbre accents.
+>
+> **Details:** Velo Amt is per voice (p143..p148). Step velocity comes from
+> the sequencer's VELOCITY lane; MIDI velocity comes from the keyboard/pad or
+> MIDI Solo input. Because step velocity can be locked/modulated itself, it
+> interacts with the pattern's dynamics.
+
+<a id="Velo>Vol"></a>
+
+### Velo>Vol
+
+> **What:** On/Off switch: when On, note velocity controls the voice's volume.
+>
+> **Effect:** On makes softer notes quieter and harder notes louder according
+> to their velocity; Off keeps the voice's level independent of velocity.
+>
+> **Use:** Enable for natural dynamics on pads/keyboards; keep Off for
+> consistent sequenced drums where the VELOCITY lane drives another target
+> or where all hits should have equal loudness.
+>
+> **Details:** Default is On for Drum 1 and Off for the other voices in the
+> init kit. Velo>Vol works together with the voice volume (mixer fader) and
+> Velo Dest/Velo Amt. In the status display the control is shown as a labeled
+> toggle (`On`/`Off`).
+
+<a id="Frequency Modulation (FM)"></a>
+
+## Frequency Modulation (FM)
+
+<a id="Drum FM"></a>
+
+### Drum FM: FM Wave, FM Mode, FM Amt, FM Freq
+
+> **What:** Adds a second FM oscillator to Drum 1-3 and controls how it
+> interacts with the main oscillator.
+>
+> - **FM Wave**: waveform of the FM oscillator (Sin, Tri, Saw, Rec, Noi, PWM).
+> - **FM Mode**: `FM` or `Mix`.
+> - **FM Amt**: modulation amount in FM mode, or mix ratio of the two
+>   oscillators in Mix mode.
+> - **FM Freq**: coarse tuning of the FM oscillator in semitones.
+>
+> **Effect:** In `FM` mode the FM oscillator frequency-modulates the main
+> oscillator: FM Amt sets modulation depth, FM Freq sets the ratio/offset of
+> the modulator and FM Wave sets its spectrum. In `Mix` mode the two
+> oscillators are simply mixed: FM Amt becomes the balance (63 is about 50/50)
+> and the main oscillator and FM oscillator retain their own pitches.
+>
+> **Use:** Use FM for metallic kicks, claps, cowbells, cymbal-like textures
+> and inharmonic percussion; use Mix mode for two-oscillator 808-style
+> cowbells or layered body+attack tones. Modulate FM Amt/Dec with the pitch
+> envelope (it is hardwired in FM mode) for dynamic brightness.
+>
+> **Details:** The FM section is hidden on the Snare (voice 4 offers no FM).
+> FM Wave is a stepped selector (step buttons) with the same waveform names as
+> the main oscillator. FM Freq is bipolar/offset around the base note and FM
+> Amt is 0..127; both are part of the Drum voice group and are copied by
+> Copy/Paste Voice. In FM mode the modulation envelope from MOD also drives
+> the FM amount.
+
+<a id="Cymbal and HiHat FM"></a>
+
+### Cymbal / Hi-Hat FM: Osc1/Osc2 Wave, Freq, Gain
+
+> **What:** The Cymbal and Hi-Hat voices use a 3-operator FM structure: the
+> main oscillator is modulated by two modulation oscillators, `Osc1` and
+> `Osc2`. Each modulation oscillator has:
+>
+> - **Osc1 Wave / Osc2 Wave**: waveform of the modulation oscillator.
+> - **Osc1 Freq / Osc2 Freq**: frequency/tuning of the modulation oscillator.
+> - **Osc1 Gain / Osc2 Gain**: amount/gain of that modulation oscillator.
+>
+> **Effect:** Each modulation oscillator adds its own sideband/metallic
+> ratio; gains control how strongly the carrier is modulated. Inharmonic or
+> detuned frequency settings between Osc1 and Osc2 create complex metallic
+> spectra; lower gains open the sound toward the raw carrier, high gains
+> produce noisy/dense metallic textures.
+>
+> **Use:** High, detuned ratios for hats and cymbals; lower, tuned ratios for
+> cowbells, bells or metallic claps. The two modulation oscillators can be
+> balanced for a cleaner or denser metallic body.
+>
+> **Details:** The same structure is shared by Cymbal and Hi-Hat (the Hi-Hat
+> differs in its dual amplitude decay times). The FM card is placed in the
+> left column below the HI-HAT card on the HIHAT page. FM Freq controls use
+> the engine's bipolar offset display (around the base note); Gain and Wave
+> are part of the Cymbal/Hi-Hat voice group. There is no FM section on Snare.
+
+<a id="Click (Transient Generator)"></a>
+
+## Click (Transient Generator)
+
+Every voice has a **CLICK** section that mixes an extra short transient into
+the voice output to shape the first few milliseconds of the hit.
+
+<a id="Click Wave"></a>
+
+### Click Wave
+
+> **What:** Selects the transient generator mode/sample. The list is
+> **Snp**, **Ofs**, **Clk**, **Ck2**, **Tik**, **Kik**, **Rim**, **Drp**,
+> **Hat**, **Clp**, **Kk2**, **Snr**, **Tom**, **Sp2**.
+>
+> **Effect:** `Snp` (Snappy) uses a very short additional pitch envelope
+> instead of a sample: Click Vol sets its depth and Click Freq sets its decay
+> time. `Ofs` (Offset) adjusts the oscillators' start phase: Click Vol sets
+> the phase intensity (0 = zero-crossing reset, maximum = loud pop) and Click
+> Freq has no effect. The remaining entries are short transient samples baked
+> into the firmware: a click (`Clk`), click 2 (`Ck2`), tick (`Tik`), acoustic
+> kick (`Kik`/`Kk2`), rim (`Rim`), drop (`Drp`), hat (`Hat`), clap (`Clp`),
+> snare (`Snr`), tom (`Tom`) and a special/percussive variant (`Sp2`).
+>
+> **Use:** Add snap to kicks with `Snp` or a `Kik` sample; add rim/tick
+> definition to digital percussion; use `Ofs` for a controllable pop or to
+> make each hit start at a consistent phase; brighten snares/claps with
+> `Clp`/`Snr`/`Hat`.
+>
+> **Details:** Click Wave is a choice parameter with 14 entries (0..13). The
+> sample variants are firmware-baked, not user-replaceable. Click is
+> independent of the main oscillator/envelope and sits in the voice's attack
+> path; it is often the difference between a soft synth tone and a drum.
+> Click settings are part of each voice group (Copy/Paste Voice).
+
+<a id="Click Vol and Click Freq"></a>
+
+### Click Vol and Click Freq
+
+> **What:** **Click Vol** is the volume/level of the transient; **Click Freq**
+> is the transient sample playback frequency (or, in `Snp` mode, the decay
+> time of the snappy pitch envelope).
+>
+> **Effect:** Higher Click Vol adds more attack click/body; Click Freq tunes
+> the sample's pitch or the speed of the snappy pitch envelope. In `Ofs`
+> mode Click Vol sets start-phase offset and Click Freq has no effect.
+>
+> **Use:** Dial in just enough transient to cut through a mix; tune `Kik`/
+> `Tom` samples to the drum's pitch; increase Click Freq in `Snp` mode for a
+> tighter click and lower it for a longer snap.
+>
+> **Details:** Both are 0..127 raw values. On the Snare/Cymbal/Hi-Hat the
+> same Click Wave/Vol/Freq controls are available. The SCOPE card sits below
+> CLICK and can be used to inspect the result (see [Scope](#Scope)).
+
+<a id="Filter"></a>
+
+## Filter
+
+Each voice has its own filter and filter frequency-response graph. The LXR
+filter is a 2-pole (12 dB/oct) state-variable filter realised as a non-linear
+zero-delay-feedback model. The FILTER card contains **Filter Type**,
+**Cutoff**, **Resonance** and **Drive**.
+
+<a id="Filter Type"></a>
+
+### Filter Type
+
+> **What:** Selects the filter characteristic. The engine choices are:
+>
+> - **LP** - low-pass (passes lows, attenuates highs).
+> - **HP** - high-pass (passes highs, attenuates lows).
+> - **BP** - band-pass (passes a band around Cutoff).
+> - **UBP** - unity-gain band-pass (band-pass with unity pass-band gain).
+> - **Nch** - notch (cuts a band around Cutoff).
+> - **Pek** - peaking/peak (boost/cut around Cutoff depending on resonance).
+> - **LP2** - a second low-pass variant.
+> - **off** - bypasses the filter.
+>
+> **Effect:** Changes which part of the spectrum is passed or emphasised.
+> The card's filter curve redraws immediately for the selected type, cutoff,
+> resonance and drive.
+>
+> **Use:** LP for kicks/toms and warm bodies; HP for hats/cymbals and thin
+> snare noise; BP for claps/snares and resonant metallic tones; Notch/Peak
+> for phasey or nasal colour; `off` for a raw oscillator/FM sound.
+>
+> **Details:** Filter Type is displayed as a stepped selector (steps/buttons
+> let you move through the types without opening a long list); the list is
+> sorted alphabetically in the drop-down. The filter graph is computed from
+> 128 points on a logarithmic 20 Hz - 20 kHz axis. Filter Type is part of the
+> voice group and is copied by Copy/Paste Voice. On the Snare only the noise
+> source is filtered.
+
+<a id="Cutoff, Resonance and Drive"></a>
+
+### Cutoff, Resonance, Drive
+
+> **What:** **Cutoff** sets the filter frequency, **Resonance** boosts the
+> response around Cutoff, and **Drive** is the input gain into the filter
+> (adding nonlinear colour/saturation).
+>
+> **Effect:** Lowering Cutoff on an LP darkens a voice; raising it opens the
+> filter. Resonance adds emphasis/ringing near the cutoff; extreme values can
+> self-resonate or whistle. Drive pushes the filter harder, adding harmonics
+> and a slightly compressed/saturated character. The response graph reflects
+> all three; the cutoff sweep can be modulated or locked via LFO/Velocity/
+> automation.
+>
+> **Use:** Sweep Cutoff on an LFO for movement, set a resonant BP for claps
+> and metallic percussion, use HP above the fundamental to thin out hats, and
+> use Drive for extra grit without changing the filter type. Try a static
+> resonant peak plus velocity modulation on Cutoff for expressive hits.
+>
+> **Details:** Cutoff/Resonance/Drive are 0..127 raw values. The voice's
+> separate MIX Drive and the master Drive (FX page) are different stages and
+> can be combined. The filter graph is UI-only (based on the current
+> parameters); the drive value influences the plotted response. FILTER is the
+> first card in column 3 on every voice page, above MIX and VOICE MIXER.
+
+<a id="LFO"></a>
+
+## LFO
+
+Every voice has its own LFO; the LFO can modulate one freely chosen target
+parameter on any voice. Each voice's LFO card shows `Wave`, `Freq` (shown as
+`Rate` while Sync is on), `Amt`, `Sync`, `Retrig`, `Phase` and `Dest`.
+
+<a id="LFO Wave"></a>
+
+### Wave
+
+> **What:** Selects the LFO waveform. The eight engine shapes are **sin**
+> (sine), **tri** (triangle), **sup** (saw up), **sdn** (saw down), **sqr**
+> (square), **rnd** (sample-and-hold random), **xup** (exponential saw up)
+> and **xdn** (exponential saw down).
+>
+> **Effect:** Sets the modulation contour. Sine/triangle give smooth cyclic
+> movement; saw up/down give ramps (useful for pitch/decay sweeps); square
+> switches between two values; random steps to a new value each cycle;
+> exponential saws give curved, snappy sweeps.
+>
+> **Use:** Slow sine for gentle cutoff drift, saw ramps for tom/pitch
+> sweeps, square for gated/trance-like modulation, random for evolving
+> textures and organic hi-hat/percussion variation.
+>
+> **Details:** The LFO output is visualised in the SCOPE card's LFO mode.
+> Wave is part of the voice group; the LFO card is not mirrored to the
+> sequencer's per-step locks except through the normal lock targets.
+
+<a id="LFO Freq and Sync"></a>
+
+### Freq / Rate and Sync
+
+> **What:** With **Sync** Off, **Freq** sets the free-running LFO rate. With
+> **Sync** On, the same knob cell becomes **Rate** (caption `Rate`) and selects
+> the clock-sync division. **Sync** itself is an `Off | On` switch; the
+> underlying engine parameter is a 12-choice value: 0 = Off, 1..11 = the sync
+> divisions. The Rate choices are `4/1`, `2/1`, `1/1`, `1/2`, `1/3`, `1/4`,
+> `1/6`, `1/8`, `1/12`, `1/16`, `1/32`.
+>
+> **Effect:** With Sync Off, **Freq** controls the LFO rate manually and the
+> knob is labelled `Freq`. With Sync On, the LFO cycles at the host/sequencer
+> tempo selected on the **Rate** knob; the free-running Freq value is not used
+> while synced (the firmware ignores the manual Freq parameter in sync mode,
+> per the LXR manual). Switching Sync On starts at `1/4` (unless a division
+> was already selected before); switching Sync back off shows **Freq** again
+> and returns to the manual LFO rate.
+>
+> **Use:** Free-running modulation for organic textures and sync divisions
+> for tempo-locked movement (for example a 1/4-note filter wobble or a
+> 1/16-note pitch flutter). Use sync to make a pattern's modulation repeat
+> with the bar/host tempo.
+>
+> **Details:** The **Sync** control is a dedicated Off/On switch (`Off` /
+> `On`). In Sync Off the knob cell shows **Freq**; in Sync On the Freq knob is
+> hidden and a separate **Rate** knob is shown in the same cell with the
+> division labels. The engine parameters are p179..p184 (one per voice). The
+> LFO clock is driven by the host/sequencer position (the clock follows the
+> host PPQ, including CLAP block splits). The old hardware "Voice" destination
+> helper is hidden (see `Dest`), and the Dest dropdown directly selects the
+> target voice/parameter.
+
+<a id="LFO Amt, Retrig and Phase"></a>
+
+### Amt, Retrig, Phase
+
+> **What:** **Amt** is the modulation depth of the LFO; **Retrig** selects
+> the sequencer track/voice that retriggers the LFO (`off` or `v1`..`v6`);
+> **Phase** is the phase offset used when the LFO is retriggered.
+>
+> **Effect:** Amt scales how strongly the LFO moves the destination (0 = no
+> modulation). Retrig `off` lets the LFO run freely; selecting `v1`..`v6`
+> resets the LFO phase whenever a note is played on that voice/track and
+> restarts from the Phase offset. Phase sets the starting point of the shape
+> (useful to align a ramp or square with a hit).
+>
+> **Use:** Retrig from the kick track for a hit-synced filter sweep, or from
+> the hi-hat track for per-hat modulation; set Phase so a saw ramp starts high
+> or a square starts in the desired half. Free-running LFOs are good for
+> continuous movement across a pattern.
+>
+> **Details:** Retrig values are per voice (p173..p178) and Phase is 0..127
+> raw (p185..p190). The LFO phase resets to the Phase offset on retrigger.
+> The LFO Amt control is p121..p126; `Amt` is also the LFO "mod" value in the
+> LXR manual.
+
+<a id="LFO Dest"></a>
+
+### Dest
+
+> **What:** Selects the modulation destination parameter.
+>
+> **Effect:** The popup lists the full destination table grouped first by
+> voice and then by section (Oscillator, AEG, Modulation, FM, Transient,
+> Filter, LFO, Mix), with global targets and `Off` as trailing entries. The
+> LFO can therefore modulate a parameter on its own voice or on another
+> voice (six freely assignable LFOs).
+>
+> **Use:** Cross-voice modulation (kick retriggering an LFO that sweeps a
+> cymbal filter, as on the hardware), or self-modulation of cutoff, pitch,
+> FM amount, pan, sample rate and so on.
+>
+> **Details:** The old hardware helper `Drum x LFO Dest Voice` (p161..p166)
+> is hidden in SCHLAG; its index is still stored with the kit for
+> compatibility, but the destination menu directly covers every voice. The
+> LFO destination is an engine parameter index (0..228 in the choice list).
+> Use `Off` to disable modulation without losing the LFO settings.
+
+<a id="Mix and Voice Mixer"></a>
+
+## Mix and Voice Mixer
+
+The MIX card on every voice page contains the voice's output stage; the
+VOICE MIXER card below it holds the six voice volume faders.
+
+<a id="Mix Pan, Smp Rate and Drive"></a>
+
+### Pan
+
+> **What:** Panorama position of the voice in the stereo mix.
+>
+> **Effect:** Moves the voice between left and right; centre is the default
+> (displayed as 0; raw value 63 with a -63..+64 offset display). The actual
+> LXR pan gain/width is applied to the voice's stereo signal. Pan is
+> **disabled and dimmed** when the voice is
+> routed to its own mono output (Ch3..Ch8) in Settings, because a mono output
+> is centred.
+>
+> **Use:** Spread hats/percussion or create a wide kit; automate or LFO the
+> pan for motion. Leave centred for solid kick/snare placement.
+>
+> **Details:** Pan is part of the voice group (p94..p101). Legacy per-voice
+> `Output` routing (`p215..p220`, old Stereo 2/L/R/FX modes) is retired and
+> normalized to Stereo 1; routing is now done in Settings -> OUTPUT ROUTING.
+
+<a id="Smp Rate"></a>
+
+### Smp Rate
+
+> **What:** Sample-rate decimation of this voice.
+>
+> **Effect:** Lowers the effective sample rate, folding high frequencies back
+> as aliasing and producing lo-fi, gritty, digital textures. At the default
+> (maximum) the voice is clean; lower values become progressively more
+> crushed.
+>
+> **Use:** Dirty up snares/hats, add 8-bit/12-bit character to percussion,
+> or create metallic aliasing on cymbals. Combine with a high-cut filter to
+> tame harshness.
+>
+> **Details:** Each voice has its own Smp Rate (p108..p113); the header
+> SMP RATE (`p114`) is the master sample-rate control for all voices. Smp
+> Rate is part of the voice group and is copied by Copy/Paste Voice.
+
+<a id="Mix Drive"></a>
+
+### Drive
+
+> **What:** Soft clipping / drive amount at the voice output stage.
+>
+> **Effect:** Increases input gain and saturates the voice gently; louder/
+> denser voices get more harmonic grit. This is a per-voice stage, distinct
+> from the filter Drive and from the master Drive insert on the FX page.
+>
+> **Use:** Add warmth and density to kicks/toms, make snares cut through, or
+> use Drive as a sound-design colour before the master chain.
+>
+> **Details:** Drive parameters are p102..p107 (one per voice; Snare's
+> parameter is labelled "Snare Distortion" in the parameter table). It is
+> part of the voice group. Increasing Drive raises level, so compensate with
+> the VOICE MIXER fader (the LXR behaviour is deliberately kept).
+
+<a id="VOICE MIXER"></a>
+
+### Voice Mixer
+
+> **What:** Six vertical faders labelled `DR1`, `DR2`, `DR3`, `SNR`, `CYM`,
+> `HAT`, plus a 2-px level meter at the right of each fader.
+>
+> **Effect:** The faders are the kit's per-voice volume parameters
+> `p88..p93` (Drum 1..3, Snare, Cymbal, HiHat), so they are saved in the
+> preset and respond to automation. The meters show each mixer voice's peak
+> (peak-hold with release, fast attack).
+>
+> **Use:** Balance the kit, mute or feature individual drums, and confirm
+> which voice is playing while editing. The fader changes are one undo step
+> per gesture.
+>
+> **Details:** Click-dragging across the faders sets levels for all crossed
+> faders (vertical drag = value; horizontal sweep across channels paints the
+> same level). The Hi-Hat closed/open triggers share the HAT fader (engine
+> voice 5) and the HAT meter. Volume is also present in the voice group
+> (p88..p93), so Copy/Paste Voice pastes the source voice's volume into the
+> target voice. The master output level is shown in the header meter after
+> MASTER.
+
+<a id="Load Voice, Copy Voice, Paste Voice"></a>
+
+### Load Voice / Copy Voice / Paste Voice
+
+> **What:** Three buttons below the VOICE MIXER:
+>
+> - **Load Voice** opens the preset browser in `LOAD VOICE` mode and loads
+>   one voice's parameters from the chosen preset into the current voice.
+> - **Copy Voice** copies the current voice's parameter group to a clipboard.
+> - **Paste Voice** pastes that group into the current voice if the voice
+>   types match.
+>
+> **Effect:** Load/Copy/Paste affect all parameters of the voice group
+> (oscillator, envelopes, modulation, FM, transient, filter, LFO, mix and
+> volume) but not the other voices, master, FX or pattern. Paste is disabled
+> when the clipboard is empty or the types differ. Drum 1..3 share one type,
+> so a Drum 1 can be pasted into Drum 2/3; Snare, Cymbal and HiHat each form
+> their own type. Copy/Paste works only within the same voice type; Load Voice
+> loads one voice from a preset.
+>
+> **Use:** Quickly swap kick designs between Drum 1-3, duplicate a Snare or
+> Cymbal across kits, or audition a kick from another preset without touching
+> the rest of the kit.
+>
+> **Details:** Paste Voice is one undo transaction ("Paste Voice"). Load
+> Voice opens the browser with the current voice as the target; choosing a
+> preset applies `loadPresetVoice`. Loading a voice from a preset leaves
+> master/FX and all other voices untouched. The same per-voice load is
+> available from the preset context menu (`Load Drum 1`, ...).
+
+<a id="Scope"></a>
+
+## Scope
+
+The SCOPE card sits below CLICK in the first column on every voice page. The
+title line holds the `PRE | POST | LFO` mode switch; clicking the waveform
+also cycles the mode. The scope is live and display-paced (~60 fps via display
+VBlank, with a timer fallback), and background AEG/filter graphs pause while
+LFO mode is shown.
+
+### What, Effect, Use and Details
+
+> **What:** Three views of the selected voice:
+>
+> - **PRE** - the pre-filter oscillator/noise block of the voice, gated by
+>   the amp envelope.
+> - **POST** - the rendered voice block after the voice's filter/amp/voice
+>   processing (the decimated mono voice signal).
+> - **LFO** - the live LFO output of the selected voice.
+>
+> **Effect:** PRE helps you see the raw source/envelope while shaping the
+> oscillator, FM and AEG; POST shows the processed voice (filter/envelope/
+> drive result) and how it will contribute to the mix; LFO shows the
+> modulation waveform and its phase/retrigger behaviour. PRE/POST are
+> triggered/zoomed to the latest hit; LFO shows the continuous value trace.
+>
+> **Use:** Check whether a kick's click is in the oscillator or filter stage
+> (PRE vs POST), confirm that an LFO is running and retriggering from the
+> right track, or compare pre/post filter brightness while sweeping cutoff.
+>
+> **Details:** The PRE capture is taken before the filter but after the amp
+> envelope gain (the gain gates the trace). POST is captured before mixer
+> routing (decimated mono voice block), so it shows the voice signal even
+> when the voice is routed to a separate multi-out channel. LFO trace reads
+> the voice's LFO value (0..1 normalised on screen). Switching voice pages
+> automatically selects that voice's scope source. On the Hi-Hat page the
+> scope shows the shared hat voice.
+
+<a id="FX Page"></a>
+
+## FX Page
+
+SCHLAG has two FX engines, selected by **FX On** (`fxOn`, mirrored by the
+header power toggle):
+
+- **ON (default) - ENTROPIA MOD FX:** a master chain with per-voice sends to
+  Delay, Ring Mod and Reverb, followed by master Drive and Compressor. This is
+  the FX page shown in the editor and the mode that all FX page controls
+  drive.
+- **OFF - CLASSIC:** the original LXR single-FX bus (the firmware's own FX
+  path, one effect at a time on the LXR). In CLASSIC mode the ENTROPIA
+  parameters are not applied; use this mode to compare with the original LXR
+  behaviour or when using the legacy LXR FX routing. The SCHLAG FX page has no
+  classic FX parameter editors; switching the FX toggle OFF selects this mode.
+
+The page layout is a 3-column card grid: top row `SENDS`, `DELAY`, `REVERB`;
+bottom row `RING MOD` and `MASTER INSERTS` (containing `DRIVE` and
+`COMPRESSOR`). A value readout appears above a send cell while dragging;
+general knobs show values in their captions while dragging and reset to their
+defaults on double-click. Send cells reset to 0 on double-click.
+
+<a id="SENDS"></a>
+
+### SENDS Matrix
+
+> **What:** A 6 x 3 matrix of per-voice send levels: rows are `DLY` (Delay),
+> `RNG` (Ring Mod) and `REV` (Reverb); columns are the six voices `D1`, `D2`,
+> `D3`, `SN`, `CY`, `HH`. Each cell is a horizontal level bar with a handle.
+>
+> **Effect:** Sets how much of each voice (after panning) is sent to the
+> corresponding FX bus (18 sends `sendDelay1..6`, `sendRing1..6`,
+> `sendVerb1..6`, 0..127). The sends are independent: one voice can feed all
+> three buses simultaneously, and the returns are added to the master chain.
+>
+> **Use:** Build classic send-style drum mixes: a little snare into reverb,
+> hi-hats into delay, a single tom into ring mod off-beat. Sends are per voice
+> so each drum can have its own space.
+>
+> **Details:** Click/drag a cell horizontally to set its level; the active
+> cell shows the numerical value (0..127) above the bar. A double-click resets
+> that send to its default (0). Inactive sends (0) show a grey handle at the
+> left. Sends use the voice's pan position (`triggeredPanL/R`), so a panned
+> voice feeds the stereo bus accordingly. All sends default to 0, so the FX
+> page starts effectively dry until a send or the master inserts are dialled
+> in. The send parameters are stored in the preset/state.
+
+<a id="Delay"></a>
+
+### DELAY
+
+> **What:** The ENTROPIA delay bus (fed by the send matrix). Controls:
+>
+> - **Type**: `DELAY` (normal delay) or `PING-PONG` (alternating left/right
+>   repeats).
+> - **Time**: delay time.
+> - **Range**: delay time range/short-to-long scaling.
+> - **Tone**: filter/tone colour in the delay path.
+> - **Feedback**: number of repeats/feedback amount.
+> - **Return**: wet return level of the delay bus.
+>
+> **Effect:** Time/Range set the delay length (Range is useful for very short
+> delays/flanger-like modulation on the hardware); Feedback keeps repeats
+> regenerating; Tone darkens or brightens the repeats; Return sets how loud
+> the wet bus is mixed back. Type switches between straight stereo delay and
+> ping-pong. The delay is an algorithm from the LXR firmware's Delay
+> (`Delay.c`) used as an ENTROPIA send return.
+>
+> **Use:** Time short for slapback/ambience or long for echoes; high
+> Feedback for dub-style trails; Tone darker for natural echoes; Return to
+> balance against dry voices. Range low plus modulation can yield flanger/
+> comb-like effects (an LXR manual tip).
+>
+> **Details:** There is no Mix knob on Delay: the sends determine how much
+> signal enters and Return sets the bus level. Changing Type restarts the
+> delay from silence (the FX RAM is cleared). Defaults follow the ENTROPIA
+> reference (Time 62, Range 44, Tone 72, Feedback 50, Return 84; Type DELAY).
+> The delay is a shared bus: all voices with send > 0 are summed into it.
+
+<a id="Reverb"></a>
+
+### REVERB
+
+> **What:** The ENTROPIA reverb bus (fed by the send matrix). Controls:
+>
+> - **Size**: room/decay size (delay time of the reverb lines).
+> - **Decay**: reverb tail length/feedback.
+> - **Tone**: tonal colour/composition filter.
+> - **Variation**: modulation/character variation of the reverb.
+> - **Return**: wet return level.
+>
+> **Effect:** Size/Decay shape the room and tail, Tone colours the
+> reflections (darker/bright), Variation adds movement/randomness to the tail,
+> and Return sets how loud the wet reverb is mixed in. There is no Type
+> choice: the engine has no reverb type parameter (dead controls were removed
+> from UI and APVTS).
+>
+> **Use:** Small Size/short Decay for a tight drum room; large Size/long
+> Decay for huge snares and ambient percussion; dark Tone for vintage plates,
+> bright Tone for metallic cymbals; add Variation for a more lively tail.
+>
+> **Details:** Like Delay, Reverb is a send return without its own Mix knob.
+> Defaults are Size 82, Decay 94, Tone 66, Variation 40, Return 72. The
+> reverb uses the firmware's Reverb (`Reverb.c`) as the ENTROPIA return;
+> the memory is shared with the classic FX RAM, so switching FX mode resets
+> the effect buffers.
+
+<a id="Ring Mod"></a>
+
+### RING MOD
+
+> **What:** The ring modulator bus, with an LFO on its carrier frequency.
+> Controls:
+>
+> - **Wave**: carrier waveform `SIN`, `TRI`, `SAW`, `RECT`.
+> - **Freq**: carrier frequency (0..127 mapped to Hz; full-scale range marks
+>   880 Hz at the top parameter value and below at lower values).
+> - **Return**: wet level of the ring-mod bus.
+> - **LFO Wave**: `SINE`, `TRI`, `SAW`, `SQUARE`, `RANDOM`.
+> - **LFO Rate**: free-running LFO rate (0.05..20 Hz across the 0..127
+>   parameter range).
+> - **LFO Depth**: modulation depth of the carrier frequency, up to three
+>   octaves either way.
+> - **Sync**: `FREE` or a tempo-synchronised cycle length: `4 BARS`,
+>   `2 BARS`, `1 BAR`, `1/2 .`, `1/2`, `1/4 .`, `1/2 T`, `1/4`, `1/8 .`,
+>   `1/4 T`, `1/8`, `1/8 T`, `1/16`, `1/16 T`, `1/32`.
+>
+> **Effect:** The ring modulator multiplies the input with a second
+> oscillator signal, producing metallic/clangorous sidebands; Wave selects
+> the carrier shape. Freq tunes the carrier. With LFO Depth at 0 the ring
+> frequency is static (classic ring modulator); increasing Depth moves the
+> carrier up and down in octaves with the LFO Wave, creating sweeping
+> metallic/bell-like effects. LFO Rate sets the free speed; with Sync active
+> the LFO follows the host tempo and locks its phase to the host position
+> (so its cycle length is one of the listed note lengths). Return sets the
+> wet bus level.
+>
+> **Use:** Bass/percussion robot voices, bell-like snare/cymbal sidebands,
+> Dalek-style claps, slow sweeps for evolving percussion. Default: RECT
+> carrier, static (Depth 0), full return and slow LFO rate ready to be dialled
+> in.
+>
+> **Details:** Defaults follow the ENTROPIA reference: Wave RECT, Freq on the
+> 0.3 setting (about 264 Hz), Return 127, LFO Rate 0.4 (about 0.33 Hz), LFO
+> Depth 0, LFO Wave SINE, Sync FREE. Frequencies are clamped to 8 kHz
+> maximum in the engine. The ring modulator has no feedback tail: when its
+> input is silent it outputs nothing. Like the other ENTROPIA FX it is a
+> send return with no separate Mix knob. Sync uses the host/sequencer beat
+> clock (`lxr_fx_clock`), with the same PPQ compensation as the sequencer.
+
+<a id="Drive"></a>
+
+### DRIVE (Master Insert)
+
+> **What:** A master distortion insert that processes all voices (in the
+> `MASTER INSERTS` frame, together with Compressor). Controls:
+>
+> - **Type**: `TUBE` (tube saturation), `FOLD` (wavefolder), `RAT` (hard
+>   clip pedal emulation in the spirit of a RAT).
+> - **Drive**: input gain into the distortion.
+> - **Color**: type-dependent colour parameter (bias/offset/feedback
+>   colour; e.g. for hard clip it works as feedback and can self-oscillate
+>   at high values).
+> - **Tone**: tone-control filter after the clipping stage.
+> - **Level**: output volume of the drive stage.
+> - **Mix**: dry/wet blend; default 0 (off).
+>
+> **Effect:** All voices are summed through one distortion unit, creating
+> intermodulation between hits (unlike the per-voice filter/mix Drive). Type
+> chooses the saturation algorithm; higher Drive adds harmonics; Color changes
+> the character; Tone shapes the brightness; Level compensates volume; Mix
+> blends the processed signal with the dry signal.
+>
+> **Use:** Use TUBE for warm glue/body, FOLD for aggressive wavefolding,
+> RAT for hard clipped drums; push the master chain for dense techno or
+> industrial kits. Because Mix defaults to 0, the insert must be dialled in
+> explicitly.
+>
+> **Details:** Drive parameters are `fxDriveType`, `fxDriveAmount` (UI
+> caption "Drive"), `fxDriveColor`, `fxDriveTone`, `fxDriveLevel`,
+> `fxDriveMix`; defaults: TUBE, Drive 52, Color 64, Tone 72, Level 92,
+> Mix 0. The engine implements it with the firmware's MasterDistortion
+> (`Distortion.c`); dead bias/knee controls from older versions are removed.
+
+<a id="Compressor"></a>
+
+### COMPRESSOR (Master Insert)
+
+> **What:** A master dynamics processor for the whole kit. Controls:
+>
+> - **Ratio**: `1:1`, `2:1`, `3:1`, `4:1`, `6:1`, `8:1`.
+> - **Attack**: time until gain reduction engages.
+> - **Release**: time until gain recovers.
+> - **Threshold**: level above which compression starts.
+> - **Gain**: makeup gain.
+> - **Mix**: dry/wet blend; default 0 (off).
+>
+> **Effect:** A compressor reduces loud peaks and can lift quiet sounds,
+> reducing dynamic range and gluing the kit. Ratio sets compression strength,
+> Attack/Release shape the transient handling (fast attack clamps peaks,
+> slower attack lets transients through), Threshold sets the working point,
+> Gain restores level, Mix blends compressed and dry sound.
+>
+> **Use:** Use gentle 2:1-3:1 ratios with slow attack for glue, 4:1-8:1 with
+> fast attack for heavily pumped/limiting drum mixes; Mix below 100% for
+> parallel compression. Combine with Drive after the sends for a dense
+> master.
+>
+> **Details:** Parameters `fxCompRatio` (choice), `fxCompAttack`,
+> `fxCompRelease`, `fxCompThresh`, `fxCompGain`, `fxCompMix`; defaults ratio
+> 3:1, Attack 30, Release 52, Threshold 72, Gain 42, Mix 0. The engine uses
+> the firmware's Compressor. With Mix 0 the compressor is bypassed. There is
+> no separate Knee control (removed as a dead parameter).
+
+<a id="Master Filter"></a>
+
+### Master Filter (not exposed)
+
+> **What:** The ENTROPIA engine code contains a master stereo state-variable
+> filter (low pass left of centre, high pass right, with resonance), but the
+> SCHLAG FX page deliberately does not expose it yet.
+>
+> **Use:** Use the per-voice FILTER cards and the master Drive/Compressor for
+> tone shaping.
+>
+> **Details:** The engine's filter parameters are left at their neutral
+> default (0.5 = open/off), so no hidden filtering occurs. A future UI option
+> may expose it; it is not a current SCHLAG parameter.
+
+<a id="Sequencer"></a>
+
+## Sequencer
+
+The `SEQ` page is a 7-track, 64-step parameter-lock sequencer built from the
+LXR-02 `PatV03` pattern format (see [PatternModel.h](../src/model/PatternModel.h)).
+All 64 patterns live in the `PatternModel` and are saved into the host project
+state; pattern edits are mirrored to the engine on the audio thread.
+
+<a id="Pattern Selector and Transport"></a>
+
+### Pattern Selector, Prev / Next, LOAD / SAVE, COPY / PASTE, PLAY, REC
+
+> **What:** The first header row contains the **SEQ** title with its `OFF | ON`
+> switch, followed by the **KIT FOLLOW** and **NOTE LOCK** `OFF | ON` switches.
+> The second row contains the pattern dropdown (`PATTERN 01` .. `PATTERN 64`),
+> ` < ` / ` > ` buttons, `COPY` / `PASTE`, `LOAD` / `SAVE`, `DUPLICATE x2`,
+> `HALVE /2`, `PLAY` and `REC`; `RESET` sits in the left column below the
+> detail tabs. Pattern grid, detail lanes and lock rows sit one row lower
+> below the header rows.
+>
+> **Effect:** The dropdown or `<`/`>` selects one of the 64 pattern slots and
+> requests it immediately on the engine (`requestPattern(nr, immediate=true)`),
+> so a running sequence switches to the new pattern at step 0 instead of
+> waiting for the pattern end. PLAY toggles the internal transport; REC arms
+> live note capture into the playing pattern (red dot when active).
+>
+> **Use:** Audition patterns during playback, build variations with
+> Duplicate/Halve, record a manual percussion jam into a pattern with REC.
+>
+> **Details:** The pattern label shows `PATTERN xx` and, when a switch is
+> pending, `PATTERN xx -> yy`; the dropdown displays the pending pattern. When
+> the host transport runs, the sequencer follows the host clock even without
+> pressing PLAY; PLAY drives the internal clock when the host is stopped.
+> Pattern switching during playback restarts the new pattern at step 0. REC
+> captures incoming MIDI notes (velocity and note) into the active track when
+> transport is running and REC is active; a recorded note uses the engine's
+> live recording (`seqRecord`). Pattern edits use the pattern undo history,
+> not the APVTS undo.
+
+<a id="LOAD PATTERN"></a>
+
+### LOAD / SAVE (Patterns)
+
+> **What:** `LOAD` (between `<`/`>` and `SAVE`) opens the preset browser in
+> pattern mode; the browser header reads `LOAD PATTERN`. In this mode the
+> browser offers the presets that have associated patterns (presets without
+> pattern locations are filtered out, and imported user presets linked to a
+> pattern set are included) plus the `Pattern Sets` folder, split into
+> `Factory` (the 9 built-in sets) and `User Patterns` (sets imported from LXR
+> folders or saved with the `SAVE` button).
+>
+> **Effect:** Choosing a preset (including an imported user preset) loads its
+> associated pattern(s) into the sequencer (loading the matching pattern set,
+> built-in or user, if needed) and shows the first matching slot; if the
+> preset has several patterns, the `PRESET PATTERN` button on the SEQ page
+> cycles through them. Choosing a Pattern Set loads that set into the 64
+> pattern slots. Neither action changes the current kit; pattern loading in
+> SEQ never triggers kit follow. Pattern Sets are only offered in this
+> browser, not in the normal preset dropdown.
+>
+> **SAVE:** The `SAVE` button next to `LOAD` opens the `Save User Patterns`
+> dialog and stores the current 64 pattern slots (plus their kit-name mapping)
+> as a named user pattern set under
+> `Documents/SCHLAG/presets/.pattern_sets/`; it then appears in the
+> `Pattern Sets -> User Patterns` folder. Saving with the same name overwrites
+> that user pattern set. Saving an entirely empty pattern set is rejected.
+>
+> **Use:** Pull a groove from a kit library or an imported LXR project folder,
+> save your own pattern bank next to the factory sets, or switch to another
+> pattern set without leaving the SEQ page.
+>
+> **Details:** The browser shows only presets with pattern locations in this
+> mode; the Pattern Sets folder has `Factory` and `User Patterns` subfolders.
+> Pattern-set loading is undoable through the header `<` on the SEQ page.
+> Closing the browser cancels pattern mode without changing anything.
+
+<a id="Pattern Grid and Tracks"></a>
+
+### Pattern Grid and Tracks
+
+> **What:** Seven horizontal tracks: `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`,
+> `CLP/CYM`, `CL HH`, `OP HH`. Each track has 64 step columns (shown as 32
+> columns when all track lengths are <= 32, otherwise 64 columns in 4 bars),
+> with `BAR 1..4` headings, bar separators, a playhead outline, and per-track
+> controls at the left: `S` (solo), `M` (mute), and a Length box (`1..64`).
+>
+> **Effect:** Clicking a step toggles it on/off; active steps display a
+> velocity-dependent bar/gradient. On the selected track active steps are
+> drawn in the red accent colour; other tracks use the theme's ink/neutral
+> colour. The selected track's lane title at the left of the grid is red as
+> well; the detail title above the detail tabs stays neutral white. Muted
+> tracks are dimmed and silent; soloing a track dims all non-solo tracks (and
+> silences them). Clicking a track name/row selects the track for editing and
+> for the detail lane. The playhead follows the selected track's current
+> step.
+>
+> **Use:** Program beats step by step, use S/M to audition tracks, use the
+> adaptive 32/64 column display to keep 1-2 bar patterns readable.
+>
+> **Details:** Steps only toggle inside the track's current length (clicking
+> beyond the length does nothing). Track solo is a UI state combined with
+> user mutes into the engine's mute mask; mute bits are stored in the project
+> state (`mutes`). `CLP/CYM` is the Cymbal track; `CL HH` and `OP HH` both
+> trigger the single Hi-Hat voice and the closed hat chokes the open hat.
+> There is currently no pattern-level Rate/Division, shuffle, song mode or
+> Euclidean/PERF page in the SCHLAG UI (these are deferred; the engine has
+> song/Euclid/shuffle support, but the SEQ page exposes only per-track Length
+> and the parameters below). In particular, the "Length/Rate/Division"
+> controls of some LXR screens are represented here by the per-track Length
+> box only; no Rate or Division control exists on this page.
+
+<a id="Track Length"></a>
+
+### Track Length
+
+> **What:** The small box at the left of each track shows its length in
+> steps (1..64, default 16).
+>
+> **Effect:** Limits how far the pattern plays on that track and how many
+> step columns are interactive; steps beyond the length are ignored. Drag
+> the box horizontally to change the length (2 px per step; one undo step per
+> drag). Double-click the box to reset to the original track length of the
+> loaded preset pattern (16 for a custom/empty pattern).
+>
+> **Use:** Create polyrhythms by giving tracks different lengths (e.g. 16,
+> 12, 7), shorten a pattern to a one-bar fill, or extend a track to 32/64
+> steps.
+>
+> **Details:** The displayed grid switches from 32 to 64 steps as soon as any
+> track length exceeds 32. The Length box is also the drag handle; a plain
+> click selects the track. Increasing the length reveals previously hidden
+> steps (which may already contain stored values from editing at a longer
+> length earlier). `HALVE /2` halves lengths (integer division); `DUPLICATE x2`
+> copies the first half of each track into the second half and doubles the
+> length when it would not exceed 64.
+
+<a id="Detail Lanes"></a>
+
+### Detail Lanes: VELOCITY, PROB, NOTE, RATCHET, SHIFT, LOCK 1, LOCK 2
+
+> **What:** The detail area below the grid edits the selected track's step
+> data. The tabs on the left are `VELOCITY`, `PROB`, `NOTE`, `RATCHET`,
+> `SHIFT`, `LOCK 1`, `LOCK 2`. The lane shows bars only for active steps
+> inside the track length; dragging anywhere in the lane (also over inactive
+> steps) paints the value under the mouse across all crossed step columns
+> (interpolating on fast drags), one undo step per gesture.
+>
+> - **VELOCITY** (1..127): step loudness. Low values still fire.
+> - **PROB** (0..100%): probability that the step fires; 100% always fires.
+> - **NOTE** (0..127): MIDI note/pitch of this step. The default note is 60.
+>   Editing the NOTE lane automatically switches `NOTE LOCK` to OFF so the
+>   step note controls pitch (the kit pitch is used only when NOTE LOCK is
+>   ON).
+> - **RATCHET** (0..5): flam/ratchet repeats inside the step, displayed as
+>   off, x2, x3, x4, x6, x8.
+> - **SHIFT** (-7..+7): micro-timing shift. Negative = earlier (into the
+>   previous step), positive = later (within the step), up to 7/8 step (3
+>   ticks per level at 24 ticks/step, 96 PPQ).
+> - **LOCK 1 / LOCK 2** (0..127 value): per-step parameter lock. Click the
+>   `Parameter` selector (visible for the active lock tab) to choose the
+>   target; the full 221-entry lock target list is grouped by voice and
+>   section (Oscillator, Amp EG, Modulation, FM, Transient, Filter, LFO, Mix
+>   plus the global entries and OFF). The lane then paints the locked value
+>   per step.
+>
+> **Effect:** Each lane applies to the selected track only; switching tracks
+> selects that track's data. Inactive steps store painted values and use them
+> when activated (the bar is drawn only for active steps within length).
+>
+> **Use:** Accent important hits with VELOCITY, add human variation with
+> PROB, transpose individual steps with NOTE for melodies/tonal drums, create
+> rolls/flams with RATCHET, swing/nudge individual hits with SHIFT, and lock
+> filter/pitch/FX parameters per step with LOCK 1/2.
+>
+> **Details:** NOTE values are the engine note numbers; the kit's Base pitch
+> is note 60 when NOTE LOCK is ON. The lock target list is generated from the
+> firmware's full modulation target table (`modTargets`); the lock destination
+> is a choice parameter (`lock1Dest`/`lock2Dest`) and the stored target is the
+> firmware parameter number (including CC2 target 128). LOCK 1 and LOCK 2
+> share the value-painting behavior.
+
+<a id="Pattern Copy Paste"></a>
+
+### COPY / PASTE (Patterns)
+
+> **What:** `COPY` and `PASTE` sit in the pattern row directly to the right of
+> the pattern dropdown.
+>
+> **Effect:** `COPY` stores the currently selected pattern slot (all tracks,
+> step data, timing, lengths and locks) in the pattern clipboard and enables
+> `PASTE`. `PASTE` writes the clipboard into the currently selected pattern
+> slot (select the destination slot with the dropdown or `<`/`>` first). The
+> paste is one pattern undo step and marks the slot dirty for the engine.
+>
+> **Use:** Duplicate a whole groove into another pattern slot, build a variant
+> from a copied pattern, or move patterns between slots.
+>
+> **Details:** `PASTE` is disabled until a pattern has been copied. Copying
+> does not modify the pattern; pasting into the same slot is a no-op when the
+> bytes are identical. Pattern Copy/Paste is independent of voice Copy/Paste.
+
+<a id="Duplicate, Halve and Reset"></a>
+
+### DUPLICATE x2, HALVE /2, RESET
+
+> **What:** Pattern-wide editing actions in the top row / left column.
+>
+> **Effect:** `DUPLICATE x2` copies every track's steps from the first half
+> into the second half and doubles each track length (if the doubled length
+> stays <= 64; tracks that would exceed 64 are skipped). `HALVE /2` halves
+> each track length above 1 (steps beyond the new length are no longer shown
+> as active, but their data is kept). `RESET` clears the whole pattern: all
+> seven tracks are cleared to `emptyPattern` defaults (no active steps,
+> default step values, length 16). Each action is one pattern undo step.
+>
+> **Use:** Turn a 16-step idea into 32/64 steps, reduce a long pattern to its
+> first half, or start a clean pattern in the current slot.
+>
+> **Details:** Duplicate copies step data including velocity/probability/
+> note/ratchet/shift/parameter locks and timing. Halve is integer division
+> (`length/2`, minimum 1). RESET does not reset the engine's pattern-selection
+> state or kit; it only clears pattern content. These actions create pattern
+> undo entries, which header `<`/`>` navigate on the SEQ page.
+
+<a id="KIT FOLLOW and NOTE LOCK"></a>
+
+### KIT FOLLOW and NOTE LOCK
+
+> **What:** Two `OFF | ON` segment pairs at the top of the SEQ page:
+>
+> - **KIT FOLLOW** (default ON): selecting a preset from the main preset
+>   dropdown also loads that preset's associated pattern.
+> - **NOTE LOCK** (default OFF): every step plays at the pitch set in the
+>   kit; the note stored in the pattern is ignored.
+>
+> **Effect:** Kit Follow applies only from the main preset dropdown. With KIT
+> FOLLOW ON, choosing a preset loads its kit and, when associated patterns
+> exist, loads and shows the first matching pattern slot (the `PRESET
+> PATTERN` selector then cycles through all associated patterns). With KIT
+> FOLLOW OFF, choosing a preset loads only its kit and leaves the current
+> pattern untouched. Loading/choosing patterns in the SEQ page (pattern
+> selector, `<`/`>`, `LOAD`, `PRESET PATTERN`) never changes the kit. With
+> NOTE LOCK ON, the engine receives a copy of all patterns with every step
+> note set to 60 (kit pitch); OFF passes step notes through so the NOTE lane
+> controls pitch. Editing the NOTE lane automatically sets NOTE LOCK OFF.
+>
+> **Use:** Keep KIT FOLLOW ON to keep each preset paired with its intended
+> groove when browsing presets; turn it OFF to audition kits over the current
+> pattern without switching patterns. NOTE LOCK ON guarantees that a pattern
+> always plays at the kit's designed pitch even if stray step notes exist;
+> OFF enables tonal drum programming.
+>
+> **Details:** Changing NOTE LOCK marks all patterns dirty so the engine
+> receives the locked/unlocked versions. The kit map is stored in the host
+> state as `<PATTERN_KITS>` (64 preset indices) and is used by the preset ->
+> pattern association when KIT FOLLOW is on. Pattern-set loads are undoable
+> and restore the loaded project; loading a pattern set never changes the
+> current kit.
+
+<a id="PRESET PATTERN"></a>
+
+### PRESET PATTERN selector
+
+> **What:** A button that appears on the SEQ page only when the currently
+> loaded preset kit has **more than one** associated pattern across the
+> pattern sets.
+>
+> **Effect:** The button shows `PROJECT Pxx (n/total)`, for example
+> `FACTORY 3  P05  (1/3)`. Clicking cycles to the next associated pattern:
+> if needed, it loads that pattern set (undoable via `loadProjectPatterns`)
+> and shows its slot without changing the selected preset kit. The caption
+> updates to `(2/3)`, `(3/3)` and wraps.
+>
+> **Use:** Audition every groove written for a multi-pattern kit (for
+> example Badonka, which maps to three patterns in different Factory sets)
+> without leaving the current sound.
+>
+> **Details:** The button is hidden when <= 1 pattern exists. The preset's
+> pattern choices are rebuilt whenever a preset is loaded (or cleared when
+> none is available), and cleared when a pattern set is loaded manually.
+
+<a id="Pattern Undo and Storage"></a>
+
+### Pattern Undo / Redo and Storage
+
+> **What:** Pattern edits are tracked in the `PatternModel` history
+> independently from APVTS parameter undo. Header `<` / `>` on the SEQ page
+> invoke `PatternPage::undoEdit()/redoEdit()`.
+>
+> **Effect:** Each step paint drag, length drag, detail-lane gesture, duplicate/
+> halve/reset, pattern-set load and preset-pattern switch is one undo step.
+> Undo restores the full pattern bytes (and, for pattern-set loads, the
+> entire 64-slot snapshot + kit map + loaded project index). Redo reapplies
+> it. Up to 32 snapshots are kept as a deque; `clearHistory` runs on host
+> state restore.
+>
+> **Use:** Experiment freely with patterns, recover a previous variation, or
+> undo a pattern-set load that replaced all slots.
+>
+> **Details:** Host project state stores the 64 patterns + kit map + track
+> mutes + version; presets/kits do not contain patterns (pattern sets are
+> embedded/loaded separately). Changing NOTE LOCK or loading a pattern set
+> marks patterns dirty and updates the engine via the audio thread. A manual
+> browser pattern-set load triggers `patternSetLoaded` (which resets the page
+> to slot 0 and clears preset-pattern choices).
+
+<a id="Morph"></a>
+
+## Morph
+
+Morph blends the current sound (Kit A) toward a second embedded kit (Kit B)
+by a global amount. The Morph page holds the `KIT A`, `KIT B` and `MORPH`
+cards; the header MORPH knob is the same `morph` parameter.
+
+<a id="Morph Knob and Morph On"></a>
+
+### Morph Knob and Morph ON/OFF
+
+> **What:** **Morph** (0..100) is the A/B interpolation amount; the **Morph**
+> toggle (header/page `morphOn`) enables or disables morphing.
+>
+> **Effect:** At 0 the current kit (Kit A) is heard. Moving toward 100
+> interpolates every morph-eligible sound parameter from the current A value
+> toward the Kit B value (firmware interpolation: fixed-point lerp rounded up,
+> `morphValue`). Morphing affects voice parameters (including the selected
+> voices when voice selection is active), not modulation destination choices,
+> the old LFO destination-voice helper values or legacy output parameters.
+> With Morph OFF the engine uses the un-morphed parameters regardless of the
+> knob value. Moving the Morph knob after `Save Morph to Kit A` automatically
+> switches Morph back ON. The header MORPH knob mirrors the page knob.
+>
+> **Use:** Blend between a tight and a roomy kit, sweep between two kick
+> designs during a performance, or create a dynamic hybrid kit. Set a
+> morph amount and automate the `morph` parameter in the DAW.
+>
+> **Details:** Morph is applied in `syncParameters` on the audio thread by
+> computing each engine value from the base parameter and Kit B bytes; it
+> does not alter the stored parameters themselves until `Save Morph to Kit A`.
+> Defaults: `morph` 0, `morphOn` ON. Morphing is skipped while a voice is
+> deselected (see below). Loading a new Kit A via the Morph Kit A card resets
+> the morph knob to 0.
+
+<a id="Kit A and Kit B"></a>
+
+### Kit A and Kit B selectors
+
+> **What:** Each card has a drop-down, `<` / `>` buttons and a `Select` knob
+> listing the **167** embedded kits (Init Kit + 166 kits). The Kit A
+> selector also has a status overlay that can show `RANDOM` or
+> `Saved Morph Kit`.
+>
+> **Effect:** Kit A is the base/current kit; its selector loads a kit into the
+> current parameters (resets morph to 0).
+> Kit B is only a reference kit for morphing; its data is read from the
+> embedded kit table, not loaded into the parameters. `<`/`>` step through
+> the same list as the drop-down and are undoable ("Select Kit A"/"Select Kit
+> B"). The selectors include embedded factory and ELABS/library kits, not
+> user XML presets.
+>
+> **Use:** Pick a familiar base kit as A and a contrasting embedded kit as B;
+> use the arrows to audition kit combinations over a playing sequence.
+>
+> **Details:** The kit list is sorted in the drop-down; the `Select` knob and
+> drop-down edit the same `morphKitA`/`morphKitB` choice parameters. Loading
+> a header preset also loads Kit A (and clears the Kit A overlay).
+
+<a id="Morph Voice Selection"></a>
+
+### Only for selected Voice (DR1..HAT switches)
+
+> **What:** Six toggle buttons `DR1`, `DR2`, `DR3`, `SNR`, `CYM`, `HAT`
+> under "Only for selected Voice" select which voices take part in morphing
+> (and in the Lucky Dice).
+>
+> **Effect:** A plain click on a voice makes it the solo selection (only
+> that voice morphs); clicking the already-only-active voice selects all
+> voices again. Ctrl/Shift/Command-click adds or removes one voice from the
+> selection (multi-select). If all six are OFF, morphing is treated as "all
+> voices" so the morph never silently becomes a no-op. With a partial
+> selection, only parameters belonging to the selected voices are
+> interpolated; non-voice/global parameters keep their base values.
+>
+> **Use:** Morph only the kick while keeping the rest of the kit fixed, or
+> blend just cymbals/hats between two kits; use the same selection to limit
+> the random generator to one drum.
+>
+> **Details:** The selection is stored in `morphVoice1..6` (OFF/ON, default
+> ON) as part of the preset state. It affects both morph interpolation and
+> `I feel lucky`. A button click is its own undo transaction ("Morph Voices").
+
+<a id="I Feel Lucky"></a>
+
+### I FEEL LUCKY (Lucky Dice)
+
+> **What:** The dice button next to the Morph knob generates a musically
+> constrained random kit for the selected voices.
+>
+> **Effect:** It follows the open-source CLATTER archetype recipes
+> (kick/tom/perc/snare/clap/hat/cymbal with flavours such as machine, electro,
+> acoustic, industrial, glitch, dub), mapped to SCHLAG/LXR-02 parameters, and
+> applies hard limits on loudness, envelope length, drive, resonance, FM and
+> mix so results stay usable: calibrated decay ranges, moderate volumes,
+> Velocity > Volume, `morph=0`. It only randomises the selected voices (all
+> when no voice is selected). The Kit A status overlay shows `RANDOM` after a
+> roll. Disabled/dimmed while Morph is OFF.
+>
+> **Use:** Quickly explore new kits or generate a variation of a single drum;
+> roll repeatedly and keep the best result with normal preset save.
+>
+> **Details:** Each roll is one undo step named "I feel lucky". A fresh seed
+> is used per roll (system random + millisecond counter). The randomiser
+> respects the current voice selection and does not change the FX page or
+> pattern data. In the plugin it runs through `SchlagController::randomizeKit`
+> / `schlag::randomizeVoices`.
+
+<a id="Save Morph to Kit A"></a>
+
+### Save Morph to Kit A
+
+> **What:** Button at the bottom of the MORPH card; it bakes the currently
+> heard morph into the base parameters.
+>
+> **Effect:** The current interpolated values (respecting the selected
+> voices) are written into the `p<idx>` base parameters (Kit A), the morph
+> amount is reset to 0 and Morph is switched OFF. No new user preset is
+> created; the header preset name stays unchanged. The Kit A status overlay
+> shows `Saved Morph Kit`. The action is its own undo transaction.
+>
+> **Use:** When a morph blend sounds right, freeze it as the new kit sound
+> and continue editing from there; then save the kit normally with Save/Save
+> As if desired.
+>
+> **Details:** "Save Morph as New Preset" from older prototypes is replaced by
+> this in-place Save Morph to Kit A; create a new preset file with the
+> header's **Save As** instead. After saving, the first movement of the Morph
+> knob switches Morph back ON. Because the baked values become normal
+> parameters, they are covered by the APVTS undo manager and saved with the
+> preset.
+
+<a id="Settings"></a>
+
+## Settings
+
+The Settings page holds the global appearance and I/O configuration.
+`GENERAL` and `OUTPUT ROUTING` sit side by side in the top row, with the
+`MIDI` card below and the `CREDITS` card at the bottom. The `GENERAL` card
+contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
+`IMPORT FOLDER` / `IMPORT LXR-01`) directly beneath it. Settings values are stored in
+`Documents/SCHLAG/ui/gui-state.json` as user-global preferences.
+
+<a id="Theme"></a>
+
+### THEME (Dark / Mid-Dark / Cream)
+
+> **What:** Segmented toggle `DARK | MID-DARK | CREAM`.
+>
+> **Effect:** Applies the colour theme immediately (also reachable by clicking
+> the SCHLAG title/subtitle: Dark -> Mid-Dark -> Cream).
+>
+> **Use:** Choose a comfortable contrast for the room; theme has no audio
+> effect.
+>
+> **Details:** Default is Mid-Dark. Theme is saved per user, not per preset;
+> loading a preset or DAW project state never changes the theme.
+
+<a id="User Folder Settings"></a>
+
+### USER FOLDER (Rescan Folder / Open Folder)
+
+> **What:** `RESCAN FOLDER` and `OPEN FOLDER` buttons.
+>
+> **Effect:** Rescan rebuilds the factory/user preset list (recursively) and
+> refreshes cached metadata; Open creates `Documents/SCHLAG` if needed and
+> reveals it in the OS. No folder path is shown in the card.
+>
+> **Use:** After copying/modifying preset XMLs externally or after an import,
+> rescan; open the folder to manage files directly.
+>
+> **Details:** See [Import Preset / Import Folder](#Import%20Preset%20and%20Folder).
+> IMPORT PRESET / IMPORT FOLDER / IMPORT LXR-01 sit in the same `GENERAL` card
+> directly under the RESCAN FOLDER / OPEN FOLDER row (labelled `IMPORT`).
+
+<a id="Output Routing"></a>
+
+### OUTPUT ROUTING
+
+> **What:** Six rows `Voice 1..6` with segment toggles `Stereo` and
+> `Ch3`..`Ch8` (voice 1 -> Ch3, ..., voice 6 -> Ch8). Parameters
+> `voiceOut1..6`, default Stereo.
+>
+> **Effect:** A voice set to its own channel is written as mono to the
+> corresponding host output bus (the buses are named `Drum 1`, `Drum 2`,
+> `Drum 3`, `Snare`, `Cymbal`, `Hihat` in the plugin), and its dry stereo
+> contribution is removed from the main mix. If the host has not enabled that
+> output bus, the voice automatically falls back into the main stereo mix so
+> nothing is lost. Setting the voice back to Stereo restores its pan control
+> and stereo mix contribution.
+>
+> **Use:** Route kick/snare/hats to separate DAW channels for individual
+> processing/reverb in the host, while keeping other voices in the stereo
+> mix (for example only Snare on Ch6 and HiHat on Ch8). Enable the additional
+> output chains in the host (e.g. Bitwig Additional Outputs/Chains).
+>
+> **Details:** The main output is a stereo bus (Ch1/2, always active); six
+> optional mono buses make Ch3..Ch8 total. There is no 7.1/8-channel bus. The
+> voice->channel routing is stored in `gui-state.json` and in the APVTS
+> (`voiceOut1..6`), so it follows the project state. Sends to ENTROPIA Delay/
+> Ring/Reverb remain active (the voice still feeds the send buses even when
+> its dry signal goes to its own output). Per-voice PAN is disabled/dimmed
+> while routed to a mono output. The voice mixer faders/meters remain on the
+> main UI; `post-volume` direct outs also follow the MASTER knob. Old LXR
+> legacy output parameters (`p215..p220`) are retired and normalized to
+> Stereo.
+
+<a id="MIDI"></a>
+
+### MIDI (INPUT START NOTE, INPUT PAD LAYOUT, MIDI OUTPUT)
+
+> **What:** The **MIDI** card contains:
+>
+> - **INPUT START NOTE** (`C1`, `C2`, `C3`, `C4`): base note for channel-1
+>   pad mapping, corresponding to MIDI notes 36, 48, 60 and 72 (default
+>   C1/36).
+> - **INPUT PAD LAYOUT**: `White + Black` or `White only`:
+>   - `White + Black`: seven chromatic notes from Start Note trigger
+>     `DR1, DR2, DR3, SNR, CYM, HH CL, HH OP` (offsets 0..6).
+>   - `White only`: white-key offsets 0,2,4,5,7,9,11 (C D E F G A B) trigger
+>     the same seven voices; non-white notes do nothing.
+> - **MIDI OUTPUT** (`Off` / `On`, default **Off**): an `Off | On` switch on
+>   the right side of the card, beside the two input options. When ON, the plugin
+>   sends the sequencer's notes as plugin MIDI output to the host: Note On and
+>   Note Off messages with the step's note number and step velocity. When
+>   OFF, no MIDI is sent to the host.
+>
+> **Effect:** Channel 1 pads trigger the seven LXR trigger identities at the
+> kit's programmed pitch (note 60 passed to the engine), with the incoming
+> velocity. Channels 2-8 trigger voices chromatically per voice (channel 2 =
+> Drum 1, ..., channel 8 = Hi-Hat open; the note number sets pitch). The
+> note lines explain: `Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP` and
+> `White only: C D E F G A B`.
+>
+> **Use:** Play pads from a controller start at C1 to map to the seven drum
+> voices, or remap to C4 for controllers with smaller pads; use White only
+> for keyboard-style finger drumming where the seven voices sit on white
+> keys. Use channels 2-8 for melodic drum voices. MIDI Output lets the
+> sequencer drive external drum modules, DAW tracks or MIDI recording with
+> the actual step notes and velocities.
+>
+> **Details:** The card is titled `MIDI`. Channel 1 is also the SOLO KEYS
+> channel: with SOLO KEYS active, channel-1 notes play the selected voice with
+> keyboard pitch and velocity instead of the pad map. Channels 2-8 always
+> trigger voice `channel - 2` (Drum 1..Hat; channel 7 = closed hat, channel 8
+> = open hat). INPUT START NOTE, INPUT PAD LAYOUT and MIDI OUTPUT are saved in
+> `gui-state.json` (keys `midiStartNote`, `midiPadKeyLayout`, `midiOut`) and
+> in the APVTS parameters of the same names; the MIDI OUTPUT switch is the
+> `midiOut` choice parameter (`OFF`/`ON`). Turning MIDI Output off sends All
+> Notes Off so no notes hang in the host. The host/DAW must be configured to
+> expose the plugin's MIDI output (or route it to an external MIDI port).
+
+<a id="Credits and GitHub"></a>
+
+### CREDITS / GitHub
+
+> **What:** The two-column CREDITS card lists the project and its open-source
+> dependencies: SCHLAG v0.2.0, the clickable project link
+> `https://github.com/studioBischof/SCHLAG` ("Open SCHLAG on GitHub"),
+> "THANKS TO THE OPEN SOURCE FROM" with Erica Synths - LXR-02 firmware
+> (GPL-3.0), ELABS RLX / EntropiaLabs - original LXR-02 port, and CLATTER -
+> random kit archetype recipes (GPL-3.0, https://github.com/clickysteve/clatter),
+> plus a LICENSE column (AGPL-3.0, Engine GPL-3.0-only).
+>
+> **Effect:** Clicking the GitHub link opens the project page in the default
+> browser.
+>
+> **Use:** Find the repository, licence texts and issue tracker; the full
+> licence terms ship as `LICENSE` and `NOTICE.md` in the repository/release.
+>
+> **Details:** SCHLAG is AGPL-3.0; the embedded LXR-02 engine subset is
+> GPL-3.0-only with Erica Synths' additional terms (see
+> `engine/firmware/NOTICE.md` and `NOTICE.md`). JUCE and the KLANG UI kit are
+> AGPL-3.0 (JUCE alternatively commercial).
+
+<a id="MIDI and Multi-Output"></a>
+
+## MIDI and Multi-Output
+
+### MIDI Input and MIDI Solo
+
+> **What:** The plugin is an instrument with MIDI input on VST3, CLAP and
+> Standalone. MIDI handling (see [MIDI](#MIDI)):
+>
+> - Channel 1: pad mapping of the seven trigger voices via Start Note and
+>   White+Black / White only layout; or SOLO KEYS mode for the selected voice.
+> - Channels 2-8: chromatic per-voice triggering (ch2 Drum 1, ch3 Drum 2,
+>   ch4 Drum 3, ch5 Snare, ch6 Cymbal, ch7 Hi-Hat closed, ch8 Hi-Hat open).
+> - SOLO KEYS (MIDI Solo): selected voice played with keyboard pitch and
+>   velocity; button with red dot; active voice tab highlighted red.
+>
+> **Effect:** Pad notes on channel 1 trigger at kit pitch with incoming
+> velocity; channels 2-8 pass the note number as pitch (plus TUNE) and are
+> also recorded into the pattern when REC is armed and transport is running.
+> SOLO KEYS redirects channel-1 notes to the selected engine voice (Hi-Hat
+> uses closed engine voice 5) and bypasses the pad mapping.
+>
+> **Use:** Finger-drum pads on channel 1, sequence a melodic bass/tom voice on
+> channel 2, or use keyboard soloing for sound design.
+>
+> **Details:** Incoming note-off messages are accepted but ignored (one-shot
+> drum voices). MIDI velocity is clamped to 1..127. Channel-1 pad triggers
+> pass note 60 to the engine (kit pitch); channel-2-8 triggers pass the
+> incoming note. The MIDI OUTPUT switch (Settings -> MIDI, default Off) sends
+> sequencer Note On/Off messages with the step note and velocity from the
+> plugin to the host MIDI output; turning it off sends All Notes Off so no
+> notes hang (see [MIDI](#MIDI)).
+
+### Host Sync, Transport and Latency
+
+> **What:** The sequencer and synced FX follow the host transport and PPQ
+> when the host is playing; PLAY in the SEQ page runs an internal fallback
+> clock when the host is stopped.
+>
+> **Effect:** Host tempo (20..300 BPM) drives the 96-PPQ `SeqClock`;
+> shuffle from the pattern is honoured; pattern changes request immediate or
+> end-of-pattern mode on the engine. The plugin reports **latency 1 sample**
+> (resampler alignment n -> n*step - 1) and a **tail length of 8 seconds** so
+> the host lets reverb/delay tails ring out. CLAP block-splitting compensation
+> keeps the sequencer/FX clock continuous when the host splits blocks at
+> parameter events with repeated PPQ. A host project state restores APVTS,
+> patterns, kit map and track mutes (state XML version 1, validated before
+> touching live state); loading state starts a fresh undo history.
+>
+> **Use:** Sync patterns to DAW tempo, let the DAW transport start/stop the
+> sequence, and rely on the reported tail/latency for offline bounce.
+>
+> **Details:** If the host is playing but reports no PPQ, a fallback internal
+> beat is used. The synced ENTROPIA ring-mod LFO follows the host beat
+> position (jumping to host phase after a start/locate, otherwise leaning
+> toward it) and its tempo. The plugin is a VST3 + CLAP instrument built with
+> JUCE; the standalone executable uses the same processor/editor.
+
+### Multi-Output
+
+> **What:** Main stereo output `Output` (Ch1/Ch2) plus six optional mono
+> output buses `Drum 1`, `Drum 2`, `Drum 3`, `Snare`, `Cymbal`, `Hihat`
+> (Ch3..Ch8). The Settings OUTPUT ROUTING selects, per voice, `Stereo` or its
+> own channel.
+>
+> **Effect:** A voice routed to its own channel is removed from the stereo
+> dry mix (its ENTROPIA sends still feed the FX) and written as mono to that
+> bus. If the host has not enabled the bus, the voice falls back to the
+> stereo mix. The main mix sums Out1 + Out2 and is scaled by MASTER.
+>
+> **Use:** Route individual drums to separate DAW tracks for per-voice EQ,
+> compression or sends, while keeping the rest in the stereo mix. Enable
+> additional outputs in the host's plugin/chain settings.
+>
+> **Details:** Bus layout is validated as stereo main + any subset of six
+> mono buses; there is no 7.1/8-channel single bus. Pan/FX/panning details
+> are in [Output Routing](#Output%20Routing). The direct voice block is
+> captured before mixer routing and passes through the output safety stage
+> (subsonic guard and soft ceiling).
+
+<a id="Engine and Architecture Notes"></a>
+
+## Engine and Architecture Notes
+
+> **What:** SCHLAG embeds the **original Erica Synths LXR-02 firmware sound
+> engine** for the six voices and the classic LXR FX bus, plus **ENTROPIA
+> MOD FX** (a port/modification of the LXR FX for delay, ring, reverb, master
+> filter, drive and compressor). The engine is built as a DLL
+> (`lxr_engine_dll`) containing a compiled subset of the firmware C sources;
+> each `LxrEngine` instance loads its own private copy from
+> `%TEMP%/SCHLAG/engines/` so multiple plugin/engine instances in one process
+> do not share C globals.
+>
+> **Effect:** The engine runs at its fixed native rate **44,140 Hz** in
+> 64-frame blocks (`LXR_BLOCK_FRAMES`) and is resampled to the host rate by a
+> 10-channel resampler (Out1 L/R, Out2 L/R, six decimated mono voices for
+> multi-out). Signals and parameters match the LXR-02 parameter table
+> (`SchlagData.h` generated from `LXR-02/src/param_table.rs`; 234 LXR
+> parameters plus non-LXR parameters such as master volume/tune/morph, MIDI
+> settings, sends and FX). Parameter changes reach the engine only on the
+> audio thread via APVTS raw values.
+>
+> **Use:** Understanding this explains why SCHLAG sounds like an LXR-02, why
+> drum voices are one-shot and fixed in pitch/character, why the master
+> sample-rate control exists, and why the engine is resampled to 44.1/48/96
+> kHz host rates. The LXR architecture is six voices/seven triggers:
+> - Drum 1-3: oscillator + FM + click + pitch/mod EG + AEG + filter + LFO +
+>   mix (subtractive with FM).
+> - Snare: pitched oscillator + noise, noise through filter, no FM, AEG
+>   repeat.
+> - Cymbal: 3-operator FM (main oscillator modulated by two modulation
+>   oscillators), AEG repeat.
+> - Hi-Hat: same 3-operator FM family with two amplitude decay times; shared
+>   voice, closed chokes open; two sequencer tracks.
+>
+> Modulators: per-voice LFO (8 waves, free/sync, retrig from a chosen track,
+> phase, any destination via the full modulation target table), velocity
+> modulation (`Velo Dest/Amt`, `Velo>Vol`), pitch modulation envelope, and
+> sequencer parameter locks/automation. Synced LFOs and the synced
+> ring-mod LFO use the host/sequencer clock. The scope taps pre-filter,
+> post-voice and LFO signals from the engine. MIDI input, MIDI Solo, the
+> optional MIDI output and multi-out are described above.
+>
+> **Details:** The plugin's reported tail is 8 s and latency 1 sample. The
+> engine is deterministic (fixed LFO seed/rate/block size); parameter and
+> pattern edits are synchronised per audio block; track mutes are an atomic
+> mask; the host state is XML version 1 with `<parameters>`, `<morph>`,
+> `<patterns base64>` (dirty/active patterns, 3663 bytes each) and
+> `<PATTERN_KITS>` plus `mutes`/`activePattern` attributes. Parameter IDs are
+> `p<index>` raw 0..127 (with display offsets/choices for UI only); master
+> sample rate `p114` is ranged 1..127 and 0 is clamped to 1. Dead FX
+> parameters (reverb type, drive bias, compressor knee) were removed. The
+> plugin is licensed AGPL-3.0; the engine subset is GPL-3.0-only with Erica
+> Synths' terms; JUCE and KLANG UI kit are AGPL-3.0. See `NOTICE.md`,
+> `LICENSE`, `docs/ARCHITECTURE.md` and `docs/HANDOFF.md` for the full
+> architecture and implementation history.
+
+<a id="Sources and Acknowledgements"></a>
+
+## Sources and Acknowledgements
+
+The synthesis-parameter descriptions in this manual are based on the
+instrument design and the original LXR documentation:
+
+- **Erica Synths x Sonic Potions LXR-02 Owner's Manual** (Julian Schmidt;
+  Erica Synths / Sonic Potions, LXR-02 User Manual, September 2021 / 2025
+  revision): voice structure (Drum voices 1-3, Snare voice 4, Cymbal/Clap
+  voice 5, Hi-Hat voice 6), the voice parameter pages (OSC, AEG, MOD, FM,
+  CLICK, FIL, LFO, MIX), filter description (2-pole 12 dB SVF, non-linear
+  zero-delay-feedback model), transient generator modes (`Snp`, offset,
+  samples), LFO waveforms/sync/retrigger/phase, FX mode (Drive, Ringmodulator,
+  Compressor, Delay) and sequencer notes.
+  Official manual: https://ericasynths.lv/media/LXR_manual_2_2_w7qUSHI.pdf
+- **Sonic Potions LXR Owners Manual (LXR-01)** (Julian Schmidt, Sonic Potions,
+  Owners Manual v0.91 / 2013; original LXR-01 manual): voice types and
+  synthesis structure, OSC/AEG/MOD/FM/Click/Filter/LFO/MIX descriptions, FM
+  mode/mix semantics, transient generator modes, filter types and the classic
+  LXR FX bus.
+  Manual: https://sonic-potions.com/public/SonicPotions_LXR_OwnersManual.pdf
+  (also https://www.polynominal.com/sample-packs/Sonic-potion-LXR-drum-synthesizer/SonicPotions_LXR_OwnersManual.pdf)
+- **Catalyst Edition LXR-01 firmware** (brendanclarke/LXR, based on the
+  Sonic Potions LXR 0.37 source; legacy file-format reference only):
+  the 8-pattern/128-sub-step `.PAT` layout, Catalyst `.ALL`/`.PRF` headers
+  and embedded kit layout, and the LXR-01 sound parameter numbering used by
+  `IMPORT LXR-01`.
+  https://github.com/brendanclarke/LXR (factory files in `SD_CARD/`)
+- **SCHLAG project sources and docs** (the actual control set, ranges,
+  defaults, UI labels and behaviour): `src/SchlagParameters.cpp`,
+  `src/SchlagData.h`, `src/ui/*`, `src/model/*`, `src/PluginProcessor.*`,
+  `engine/lxr_bridge.h`, `engine/lxr_entropia.c`, `docs/ARCHITECTURE.md`,
+  `docs/HANDOFF.md`, `docs/ROADMAP.md`, `README.md`,
+  `docs/RELEASE-NOTES-0.2.0-alpha.md`.
+
+Thanks to the open-source people and projects that make SCHLAG possible:
+
+- **Erica Synths** - LXR-02 firmware and sound engine (GPL-3.0, with Erica
+  Synths terms; see `engine/firmware/NOTICE.md` and `LICENSE`)
+- **Sonic Potions / Julian Schmidt** - the original LXR design and manuals
+- **Catalyst Edition (brendanclarke/LXR)** - documentation of the extended
+  LXR-01 `.PAT`/`.ALL`/`.PRF` file layout used by the LXR-01 import
+- **ELABS RLX / EntropiaLabs** - original LXR-02 port and the ENTROPIA MOD FX
+  reference (pattern sets, library kits)
+- **CLATTER** (https://github.com/clickysteve/clatter, GPL-3.0) - random kit
+  archetype recipes used by "I feel lucky"
+- **JUCE** (AGPL-3.0 or commercial) and the **KLANG UI kit** (AGPL-3.0)
+- All LXR-02/LXR-01 manual authors and the community whose documentation
+  makes the LXR synthesis and sequencer behaviour understandable.
+
+The PDF manuals were consulted as functional references; the parameter texts
+above are independent summaries written for SCHLAG's actual controls, not
+verbatim extracts. If a future firmware or manual revision changes a
+parameter name or range, the code and defaults in SCHLAG take precedence.

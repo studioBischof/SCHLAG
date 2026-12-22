@@ -5,12 +5,158 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
+#include <vector>
 
 using namespace juce;
 using namespace klangtheme;
 using namespace polyui;
 using namespace schlagui;
+
+namespace
+{
+struct LockSection
+{
+    const char* name;
+    int first;
+    int count;
+};
+
+struct LockVoice
+{
+    const char* name;
+    const char* prefix;
+    int start;
+    int count;
+    const LockSection* sections;
+    int sectionCount;
+};
+
+constexpr LockSection kDrumLockSections[] = {
+    { "Oscillator", 0, 4 },
+    { "Amp EG", 4, 3 },
+    { "Modulation", 7, 6 },
+    { "FM", 13, 4 },
+    { "Transient", 17, 3 },
+    { "Filter", 20, 4 },
+    { "LFO", 24, 8 },
+    { "Mix", 32, 4 }
+};
+
+constexpr LockSection kSnareLockSections[] = {
+    { "Oscillator", 0, 6 },
+    { "Amp EG", 6, 4 },
+    { "Modulation", 10, 6 },
+    { "Transient", 16, 3 },
+    { "Filter", 19, 4 },
+    { "LFO", 23, 8 },
+    { "Mix", 31, 4 }
+};
+
+constexpr LockSection kCymbalLockSections[] = {
+    { "Oscillator", 0, 4 },
+    { "Amp EG", 4, 4 },
+    { "Modulation", 8, 3 },
+    { "FM", 11, 6 },
+    { "Transient", 17, 3 },
+    { "Filter", 20, 4 },
+    { "LFO", 24, 8 },
+    { "Mix", 32, 4 }
+};
+
+constexpr LockVoice kLockVoices[] = {
+    { "Drum 1", "D1 ", 2, 36, kDrumLockSections, 8 },
+    { "Drum 2", "D2 ", 42, 36, kDrumLockSections, 8 },
+    { "Drum 3", "D3 ", 78, 36, kDrumLockSections, 8 },
+    { "Snare", "Snare ", 114, 35, kSnareLockSections, 7 },
+    { "Cymbal", "Cym ", 149, 36, kCymbalLockSections, 8 },
+    { "Hi-Hat", "Hat ", 185, 36, kCymbalLockSections, 8 }
+};
+
+String lockTargetLabel(int choiceIndex, const char* prefix = nullptr)
+{
+    if (choiceIndex < 0 || choiceIndex >= schlag::kLockTargetCount)
+        return {};
+    String label(schlag::kLockTargets[(size_t) choiceIndex].label);
+    if (prefix != nullptr)
+    {
+        const String prefixText(prefix);
+        if (prefixText.isNotEmpty() && label.startsWith(prefixText))
+            label = label.substring(prefixText.length()).trim();
+    }
+    return label;
+}
+
+// Sequencer LOCK 1/2 parameter menu: same grouping as the modulation
+// destination menus (voices first in fixed order, sections and entries
+// alphabetically), with the folderless entries alphabetically below.
+PopupMenu makeLockTargetPopup(int currentIndex)
+{
+    PopupMenu menu;
+    menu.setLookAndFeel(&editorLookAndFeel());
+
+    auto addItem = [currentIndex](PopupMenu& target, int choiceIndex,
+                                  const String& label)
+    {
+        if (choiceIndex < 0 || choiceIndex >= schlag::kLockTargetCount)
+            return;
+        target.addItem(choiceIndex + 1, label, true, choiceIndex == currentIndex);
+    };
+
+    for (const auto& voice : kLockVoices)
+    {
+        PopupMenu voiceMenu;
+        std::vector<int> sectionOrder;
+        for (int s = 0; s < voice.sectionCount; ++s)
+            sectionOrder.push_back(s);
+        std::stable_sort(sectionOrder.begin(), sectionOrder.end(),
+                         [&voice](int a, int b)
+        {
+            return String(voice.sections[a].name).compareIgnoreCase(
+                       String(voice.sections[b].name)) < 0;
+        });
+
+        for (int sectionIndex : sectionOrder)
+        {
+            const auto& section = voice.sections[sectionIndex];
+            PopupMenu sectionMenu;
+            std::vector<int> itemOrder;
+            for (int i = 0; i < section.count; ++i)
+                itemOrder.push_back(i);
+            std::stable_sort(itemOrder.begin(), itemOrder.end(),
+                             [&voice, &section](int a, int b)
+            {
+                const int ia = voice.start + section.first + a;
+                const int ib = voice.start + section.first + b;
+                return lockTargetLabel(ia, voice.prefix)
+                           .compareIgnoreCase(lockTargetLabel(ib, voice.prefix)) < 0;
+            });
+            for (int offset : itemOrder)
+            {
+                const int choiceIndex = voice.start + section.first + offset;
+                addItem(sectionMenu, choiceIndex,
+                        lockTargetLabel(choiceIndex, voice.prefix));
+            }
+            voiceMenu.addSubMenu(String(section.name), sectionMenu);
+        }
+        menu.addSubMenu(String(voice.name), voiceMenu);
+    }
+
+    std::vector<int> leaves;
+    for (int index : { 0, 1, 38, 39, 40, 41 })
+        if (index >= 0 && index < schlag::kLockTargetCount)
+            leaves.push_back(index);
+    std::stable_sort(leaves.begin(), leaves.end(), [](int a, int b)
+    {
+        return lockTargetLabel(a).compareIgnoreCase(lockTargetLabel(b)) < 0;
+    });
+    for (int index : leaves)
+        addItem(menu, index, lockTargetLabel(index));
+
+    return menu;
+}
+} // namespace
 
 PatternPage::PatternPage(AudioProcessorValueTreeState& state,
                          SchlagController* controllerIn)
@@ -19,16 +165,33 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     onToggle = std::make_unique<MacroSixToggle>(apvts, "seqOn", "");
     onToggle->setLabelVisible(false);
     addAndMakeVisible(*onToggle);
-    onToggle->setBounds(0, 4, 84, 26);
+    onToggle->setBounds(38, 4, 84, 26);
 
-    patternLabel.setText("PATTERN 01", dontSendNotification);
-    patternLabel.setFont(Font(klangfont::options(
-        designtokens::typography::heading, Font::bold)));
-    patternLabel.setColour(Label::textColourId, color::text::primaryWhite);
-    patternLabel.setJustificationType(Justification::centredLeft);
-    patternLabel.setInterceptsMouseClicks(false, false);
-    patternLabel.setMinimumHorizontalScale(0.68f);
-    addAndMakeVisible(patternLabel);
+    patternBox.setLookAndFeel(&editorLookAndFeel());
+    patternBox.setColour(ComboBox::backgroundColourId, color::surface::controlWell);
+    patternBox.setColour(ComboBox::textColourId, color::text::primaryWhite);
+    patternBox.setColour(ComboBox::outlineColourId, color::border::hairline);
+    patternBox.setColour(ComboBox::arrowColourId, polytheme::accent);
+    for (int i = 0; i < schlag::kNumPatterns; ++i)
+        patternBox.addItem("PATTERN " + String(i + 1).paddedLeft('0', 2), i + 1);
+    patternBox.setSelectedId(patternIndex + 1, dontSendNotification);
+    patternBox.onChange = [this]
+    {
+        const int selected = patternBox.getSelectedItemIndex();
+        if (selected < 0 || selected >= schlag::kNumPatterns)
+            return;
+        patternIndex = selected;
+        playhead = 0;
+        if (auto* model = activeModel())
+        {
+            model->requestPattern(patternIndex, true);
+            refreshFromModel();
+        }
+        updatePatternLabel();
+        repaint();
+    };
+    patternBox.setTooltip("Select pattern");
+    addAndMakeVisible(patternBox);
 
     auto setupButton = [this](MacroSixPushButton& b, const String& text)
     {
@@ -41,6 +204,10 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
 
     setupButton(prevButton, "<");
     setupButton(nextButton, ">");
+    setupButton(loadPatternButton, "LOAD");
+    setupButton(savePatternButton, "SAVE");
+    setupButton(copyPatternButton, "COPY");
+    setupButton(pastePatternButton, "PASTE");
     setupButton(duplicateButton, "DUPLICATE x2");
     setupButton(halveButton, "HALVE /2");
     setupButton(playButton, "PLAY");
@@ -48,14 +215,22 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     recButton.setRedDotWhenActive(true);
     setupButton(resetButton, "RESET");
 
-    prevButton.setBounds(96, 4, 26, 26);
-    patternLabel.setBounds(126, 4, 100, 26);
-    nextButton.setBounds(230, 4, 26, 26);
-    duplicateButton.setBounds(268, 4, 98, 26);
-    halveButton.setBounds(374, 4, 90, 26);
-    playButton.setBounds(472, 4, 96, 26);
-    recButton.setBounds(576, 4, 96, 26);
-    resetButton.setBounds(56, 232, 48, 18);
+    const int patternRowY = 4 + rowShift;
+    patternBox.setBounds(96, patternRowY, 114, 26);
+    prevButton.setBounds(214, patternRowY, 24, 26);
+    nextButton.setBounds(242, patternRowY, 24, 26);
+    copyPatternButton.setBounds(270, patternRowY, 44, 26);
+    pastePatternButton.setBounds(318, patternRowY, 46, 26);
+    loadPatternButton.setBounds(368, patternRowY, 42, 26);
+    savePatternButton.setBounds(414, patternRowY, 44, 26);
+    duplicateButton.setBounds(462, patternRowY, 64, 26);
+    halveButton.setBounds(530, patternRowY, 58, 26);
+    playButton.setBounds(592, patternRowY, 52, 26);
+    recButton.setBounds(648, patternRowY, 52, 26);
+    resetButton.setBounds(56, detailY, 48, 18);
+    pastePatternButton.setEnabled(false);
+    copyPatternButton.setTooltip("Copy the selected pattern slot to the pattern clipboard.");
+    pastePatternButton.setTooltip("Paste the copied pattern into the selected pattern slot.");
 
     prevButton.onClick = [this]
     {
@@ -82,6 +257,54 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         nextButton.flashFor(120);
         playhead = 0;
         repaint();
+    };
+    loadPatternButton.onClick = [this]
+    {
+        if (onLoadPattern)
+            onLoadPattern();
+        loadPatternButton.flashFor(120);
+    };
+    savePatternButton.onClick = [this]
+    {
+        if (onSavePattern)
+            onSavePattern();
+        savePatternButton.flashFor(120);
+    };
+    copyPatternButton.onClick = [this]
+    {
+        if (auto* model = activeModel())
+        {
+            std::lock_guard<std::mutex> lock(model->getMutex());
+            patternClipboard = model->pattern(patternIndex);
+            pastePatternButton.setEnabled(true);
+        }
+        copyPatternButton.flashFor(120);
+    };
+    pastePatternButton.onClick = [this]
+    {
+        auto* model = activeModel();
+        if (model == nullptr || ! patternClipboard.has_value())
+            return;
+        schlag::PatternBytes next = *patternClipboard;
+        bool changed = false;
+        {
+            std::lock_guard<std::mutex> lock(model->getMutex());
+            changed = next != model->pattern(patternIndex);
+        }
+        if (changed)
+        {
+            model->beginEdit(patternIndex);
+            {
+                std::lock_guard<std::mutex> lock(model->getMutex());
+                model->pattern(patternIndex) = next;
+                cached = next;
+            }
+            model->markDirty(patternIndex);
+        }
+        refreshFromModel();
+        updatePatternLabel();
+        repaint();
+        pastePatternButton.flashFor(120);
     };
     auto patternAction = [this](MacroSixPushButton& button, auto&& fn)
     {
@@ -181,22 +404,49 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     for (int i = 0; i < (int) detailTabs.size(); ++i)
     {
         if (i < 5)
-            detailTabs[(size_t) i]->setBounds(0, 252 + i * 30, 104, 28);
+            detailTabs[(size_t) i]->setBounds(0, 252 + rowShift + i * 30, 104, 28);
         else if (i == 5)
-            detailTabs[(size_t) i]->setBounds(112, 426, 76, 28);
+            detailTabs[(size_t) i]->setBounds(112, 426 + rowShift, 76, 28);
         else
-            detailTabs[(size_t) i]->setBounds(192, 426, 76, 28);
+            detailTabs[(size_t) i]->setBounds(192, 426 + rowShift, 76, 28);
     }
     detailTabs[0]->setToggleState(true, dontSendNotification);
 
+    auto setupLockPopup = [this] (MacroSixChoice& choice, const String& paramId)
+    {
+        auto* choicePtr = &choice;
+        choice.setOnShowPopup([this, choicePtr, paramId]
+        {
+            Component::SafePointer<MacroSixChoice> safeChoice(choicePtr);
+            auto* parameter = dynamic_cast<AudioParameterChoice*>(apvts.getParameter(paramId));
+            if (safeChoice == nullptr || parameter == nullptr)
+                return;
+            auto menu = makeLockTargetPopup(parameter->getIndex());
+            Component::SafePointer<PatternPage> safeThis(this);
+            menu.showMenuAsync(
+                PopupMenu::Options().withTargetComponent(&safeChoice->comboBox()),
+                [safeThis, paramId](int result)
+                {
+                    if (safeThis == nullptr || result <= 0)
+                        return;
+                    if (auto* p = dynamic_cast<AudioParameterChoice*>(
+                            safeThis->apvts.getParameter(paramId)))
+                        p->setValueNotifyingHost(
+                            p->convertTo0to1((float) (result - 1)));
+                });
+        });
+    };
+
     lock1Choice = std::make_unique<MacroSixChoice>(
         apvts, "lock1Dest", "Parameter");
+    setupLockPopup(*lock1Choice, "lock1Dest");
     addAndMakeVisible(*lock1Choice);
-    lock1Choice->setBounds(276, 408, 200, 46);
+    lock1Choice->setBounds(276, 408 + rowShift, 200, 46);
     lock2Choice = std::make_unique<MacroSixChoice>(
         apvts, "lock2Dest", "Parameter");
+    setupLockPopup(*lock2Choice, "lock2Dest");
     addChildComponent(*lock2Choice);
-    lock2Choice->setBounds(276, 408, 200, 46);
+    lock2Choice->setBounds(276, 408 + rowShift, 200, 46);
     updateLockChooser();
 
     // KIT FOLLOW / NOTE LOCK segment pairs below the lock row.
@@ -215,12 +465,13 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     setupOptionButton(1, "ON", 1);
     setupOptionButton(2, "OFF", 0);
     setupOptionButton(3, "ON", 1);
-    seqOptionButtons[0]->setBounds(112, 486, 52, 26);
-    seqOptionButtons[1]->setBounds(164, 486, 52, 26);
-    seqOptionButtons[2]->setBounds(252, 486, 52, 26);
-    seqOptionButtons[3]->setBounds(304, 486, 52, 26);
-    seqOptionButtons[0]->setTooltip("ON: switching patterns loads the kit that pattern was made with.");
-    seqOptionButtons[1]->setTooltip("ON: switching patterns loads the kit that pattern was made with.");
+    // First row: KIT FOLLOW and NOTE LOCK sit beside SEQ ON/OFF.
+    seqOptionButtons[0]->setBounds(208, 4, 52, 26);
+    seqOptionButtons[1]->setBounds(260, 4, 52, 26);
+    seqOptionButtons[2]->setBounds(394, 4, 52, 26);
+    seqOptionButtons[3]->setBounds(446, 4, 52, 26);
+    seqOptionButtons[0]->setTooltip("ON: choosing a preset in the main preset dropdown also loads its associated pattern.");
+    seqOptionButtons[1]->setTooltip("ON: choosing a preset in the main preset dropdown also loads its associated pattern.");
     seqOptionButtons[2]->setTooltip("ON: every step plays at the pitch set in the kit; the note stored in the pattern is ignored.");
     seqOptionButtons[3]->setTooltip("ON: every step plays at the pitch set in the kit; the note stored in the pattern is ignored.");
 
@@ -257,14 +508,14 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     presetPatternButton.setDrawsBox(true);
     presetPatternButton.setCalmText(false);
     presetPatternButton.setV05MaxFontHeight(9.5f);
-    presetPatternButton.setBounds(410, 486, 250, 26);
+    presetPatternButton.setBounds(410, 486 + rowShift, 250, 26);
     presetPatternButton.setTooltip("Switch between the patterns that belong to the selected preset kit.");
     presetPatternButton.onClick = [this]
     {
         if (presetPatternChoices.size() <= 1)
             return;
         presetPatternChoice = (presetPatternChoice + 1) % (int) presetPatternChoices.size();
-        loadPatternLocation (presetPatternChoices[(size_t) presetPatternChoice], true);
+        loadPatternLocation (presetPatternChoices[(size_t) presetPatternChoice]);
         updatePresetPatternButton();
         presetPatternButton.flashFor(120);
         repaint();
@@ -316,14 +567,8 @@ void PatternPage::patternSetLoaded()
     selectedTrack = 0;
     playhead = 0;
     refreshFromModel();
-    // Load slot 0's kit right away (the engine may still report the old
-    // active pattern for one block).
-    if (controller != nullptr)
-    {
-        const int presetIndex = controller->followKitForPattern (0);
-        if (presetIndex >= 0 && onPresetLoaded != nullptr)
-            onPresetLoaded (presetIndex);
-    }
+    // Loading a pattern set in SEQ only replaces the pattern slots; the
+    // current kit stays untouched.
     presetPatternChoices.clear();
     presetPatternChoice = 0;
     updatePresetPatternButton();
@@ -379,7 +624,9 @@ void PatternPage::updatePresetPatternButton()
     }
     presetPatternChoice = jlimit (0, (int) presetPatternChoices.size() - 1, presetPatternChoice);
     const auto& location = presetPatternChoices[(size_t) presetPatternChoice];
-    const String project = schlag::PresetManager::getProjectName (location.project);
+    auto* pm = controller != nullptr ? controller->getPresetManager() : nullptr;
+    const String project = pm != nullptr ? pm->projectName (location.project)
+                                        : schlag::PresetManager::getProjectName (location.project);
     presetPatternButton.setButtonText (
         project + "  P" + String (location.slot + 1).paddedLeft ('0', 2)
         + "  (" + String (presetPatternChoice + 1) + "/"
@@ -391,8 +638,7 @@ void PatternPage::updatePresetPatternButton()
     presetPatternButton.setVisible (true);
 }
 
-void PatternPage::loadPatternLocation (const schlag::PresetManager::PatternLocation& location,
-                                       bool suppressKitFollow)
+void PatternPage::loadPatternLocation (const schlag::PresetManager::PatternLocation& location)
 {
     auto* model = activeModel();
     if (model == nullptr || controller == nullptr)
@@ -404,18 +650,16 @@ void PatternPage::loadPatternLocation (const schlag::PresetManager::PatternLocat
     if (model->loadedProject() != location.project)
         ok = pm->loadProjectPatterns (location.project, *model);
     if (ok)
-        showPattern (location.slot, suppressKitFollow);
+        showPattern (location.slot);
 }
 
-void PatternPage::showPattern (int nr, bool suppressKitFollow)
+void PatternPage::showPattern (int nr)
 {
     patternIndex = jlimit (0, schlag::kNumPatterns - 1, nr);
     playhead = 0;
     if (auto* model = activeModel())
     {
-        const int active = model->activePattern() % schlag::kNumPatterns;
-        const bool suppress = suppressKitFollow && active != patternIndex;
-        model->requestPattern (patternIndex, true, suppress);
+        model->requestPattern (patternIndex, true);
         refreshFromModel();
     }
     updatePatternLabel();
@@ -425,6 +669,11 @@ void PatternPage::showPattern (int nr, bool suppressKitFollow)
 void PatternPage::paint(Graphics& g)
 {
     g.fillAll(color::bg::saturnBlack);
+
+    // Page title left of the ON/OFF switch, matching the FX page heading.
+    g.setFont(Font(klangfont::options(15.0f, Font::bold)));
+    g.setColour(polytheme::accent);
+    g.drawText("SEQ", 0, 4, 36, 26, Justification::centredLeft, false);
 
     // 32 steps fill the whole section width while every track fits into 32;
     // the grid only expands to 64 columns when a track needs more than 32.
@@ -437,7 +686,7 @@ void PatternPage::paint(Graphics& g)
     g.setColour(color::text::mutedGray);
     for (int bar = 0; bar < barCount; ++bar)
         g.drawText("BAR " + String(bar + 1),
-                   gridX + roundToInt(bar * 16 * cellW) + 2, 36, 60, 12,
+                   gridX + roundToInt(bar * 16 * cellW) + 2, 36 + rowShift, 60, 12,
                    Justification::centredLeft, false);
 
     // Tracks + steps.
@@ -457,7 +706,7 @@ void PatternPage::paint(Graphics& g)
         const bool soloed = solos[(size_t) t];
         const bool silenced = muted || (anySolo && ! soloed);
         g.setFont(Font(klangfont::options(10.0f, Font::bold)));
-        g.setColour(t == selectedTrack ? color::text::primaryWhite
+        g.setColour(t == selectedTrack ? color::accent::red
                                        : (silenced ? color::text::mutedGray
                                                    : color::text::labelGray));
         g.drawText(trackNames[t], 2, y, 52, laneH,
@@ -506,7 +755,9 @@ void PatternPage::paint(Graphics& g)
             {
                 const float v = (float) velocityAt(t, s) / 127.0f;
                 const float alpha = silenced ? 0.30f : 0.45f + 0.55f * v;
-                g.setColour(color::indicator::ink.withAlpha(alpha));
+                const auto stepColour = t == selectedTrack ? color::accent::red
+                                                           : color::indicator::ink;
+                g.setColour(stepColour.withAlpha(alpha));
             }
             else
             {
@@ -537,11 +788,12 @@ void PatternPage::paint(Graphics& g)
         g.drawVerticalLine(x, (float) lanesY, (float) (lanesY + 7 * laneH));
     }
 
-    // Selected track name next to the detail tabs (top of the left column).
+    // Selected track name next to the detail tabs (top of the left column);
+    // only the track lane title and selected steps use the red accent.
     g.setFont(Font(klangfont::options(
         designtokens::typography::heading, Font::bold)));
     g.setColour(color::text::primaryWhite);
-    g.drawText(trackNames[selectedTrack], 0, 232, 54, 18,
+    g.drawText(trackNames[selectedTrack], 0, detailY, 54, 18,
                Justification::centredLeft, false);
 
     // Detail lane well.
@@ -585,15 +837,16 @@ void PatternPage::paint(Graphics& g)
         g.fillRoundedRectangle(bar, 1.5f);
     }
 
-    // KIT FOLLOW / NOTE LOCK captions above their segment pairs.
+    // First-row captions for KIT FOLLOW / NOTE LOCK, plus PRESET PATTERN
+    // above its bottom-row button.
     g.setFont(Font(klangfont::options(9.0f, Font::bold)));
     g.setColour(color::text::labelGray);
-    g.drawText("KIT FOLLOW", 112, 462, 104, 16,
+    g.drawText("KIT FOLLOW", 134, 4, 70, 26,
                Justification::centredLeft, false);
-    g.drawText("NOTE LOCK", 252, 462, 104, 16,
+    g.drawText("NOTE LOCK", 326, 4, 64, 26,
                Justification::centredLeft, false);
     if (presetPatternChoices.size() > 1)
-        g.drawText("PRESET PATTERN", 410, 462, 180, 16,
+        g.drawText("PRESET PATTERN", 410, 462 + rowShift, 180, 16,
                    Justification::centredLeft, false);
 }
 
@@ -1047,14 +1300,15 @@ void PatternPage::updatePatternLabel()
     {
         const int active = model->activePattern() % schlag::kNumPatterns;
         const int pending = model->pendingPattern() % schlag::kNumPatterns;
-        String text = "PATTERN " + String(active + 1).paddedLeft('0', 2);
+        const int shown = pending != active ? pending : active;
+        patternBox.setSelectedId(shown + 1, dontSendNotification);
+        String tip = "PATTERN " + String(active + 1).paddedLeft('0', 2);
         if (pending != active)
-            text += ">" + String(pending + 1).paddedLeft('0', 2);
-        patternLabel.setText(text, dontSendNotification);
+            tip += " -> " + String(pending + 1).paddedLeft('0', 2);
+        patternBox.setTooltip(tip);
         return;
     }
-    patternLabel.setText("PATTERN " + String(patternIndex + 1).paddedLeft('0', 2),
-                         dontSendNotification);
+    patternBox.setSelectedId(patternIndex + 1, dontSendNotification);
 }
 
 void PatternPage::updateLockChooser()
@@ -1067,13 +1321,6 @@ void PatternPage::updateLockChooser()
 
 void PatternPage::timerCallback()
 {
-    if (controller != nullptr && onPresetLoaded != nullptr)
-    {
-        const int followed = controller->takeKitFollowPreset();
-        if (followed >= 0)
-            onPresetLoaded (followed);
-    }
-
     if (auto* model = activeModel())
     {
         refreshFromModel();

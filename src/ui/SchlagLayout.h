@@ -6,7 +6,9 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <algorithm>
 #include <array>
+#include <vector>
 
 #include "DesignTokens.h"
 
@@ -58,10 +60,18 @@ inline juce::PopupMenu makeFactoryPresetMenu()
     const char* folders[2] = { "Drum Kits", "Factory" };
     for (auto* folder : folders)
     {
-        juce::PopupMenu sub;
+        std::vector<int> order;
         for (int i = 0; i < (int) kFactoryPresets.size(); ++i)
             if (juce::String(kFactoryPresets[(size_t) i].folder) == folder)
-                sub.addItem(i + 1, kFactoryPresets[(size_t) i].name);
+                order.push_back(i);
+        std::stable_sort(order.begin(), order.end(), [](int a, int b)
+        {
+            return juce::String(kFactoryPresets[(size_t) a].name)
+                       .compareIgnoreCase(kFactoryPresets[(size_t) b].name) < 0;
+        });
+        juce::PopupMenu sub;
+        for (int i : order)
+            sub.addItem(i + 1, kFactoryPresets[(size_t) i].name);
         if (sub.getNumItems() > 0)
             menu.addSubMenu(folder, sub);
     }

@@ -48,14 +48,8 @@ public:
     virtual bool isMidiSoloActive() const { return false; }
     virtual void setMidiSoloVoice (int /*engineVoice*/) {}
 
-    // Kit Follow is handled globally by the processor, independent of whether
-    // an editor is open. PatternPage uses followKitForPattern for an immediate
-    // load after a pattern set replaces the slots, takeKitFollowPreset to
-    // update the preset display after an audio-thread pattern switch, and
-    // cancelPendingKitFollow before a manual preset load.
-    virtual int followKitForPattern (int /*patternNr*/) { return -1; }
-    virtual int takeKitFollowPreset() { return -1; }
-    virtual void cancelPendingKitFollow() {}
+    // No pattern-triggered kit follow: only the main preset dropdown changes
+    // the kit, and the editor handles that preset -> pattern association.
 
     // "I feel lucky": randomize the six voices' sound parameters.
     virtual void randomizeKit (uint32_t /*seed*/) {}

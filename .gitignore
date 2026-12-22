@@ -16,3 +16,7 @@
 
 # Local render output from SCHLAGRender --logo
 /schlag_logo.png
+
+# Python caches
+__pycache__/
+*.pyc

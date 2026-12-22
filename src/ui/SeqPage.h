@@ -11,6 +11,8 @@
 
 #include "PolyWidgets.h"
 #include "SchlagLayout.h"
+
+#include <optional>
 #include "SchlagController.h"
 #include "model/PatternModel.h"
 #include "model/PresetManager.h"
@@ -30,13 +32,12 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
 
     // Call after PresetManager::loadProjectPatterns replaced the 64 slots:
-    // reloads the cache and loads slot 0's kit when kit-follow is on.
+    // reloads the cache (does not change the current kit).
     void patternSetLoaded();
 
     // Shows one pattern slot in the editor and requests it on the engine.
-    // suppressKitFollow skips one kit-follow load for the switch (used when a
-    // kit preset already loaded its own sound and its pattern is shown).
-    void showPattern (int nr, bool suppressKitFollow = false);
+    // Loading/switching patterns in SEQ never changes the current kit.
+    void showPattern (int nr);
 
     // A kit preset can belong to several patterns across the project sets.
     // The SEQ page shows a selector button when there is more than one; a
@@ -49,18 +50,24 @@ public:
     bool undoEdit();
     bool redoEdit();
 
-    // Called when kit-follow loaded a preset kit (so the header preset box
-    // can follow the sound loaded for a pattern).
-    std::function<void(int)> onPresetLoaded;
+    // Load button: opens the preset browser to load a pattern set/preset
+    // pattern. Save button: stores the current 64 patterns as a user pattern.
+    std::function<void()> onLoadPattern;
+    std::function<void()> onSavePattern;
+    juce::Component& getLoadPatternButton() { return loadPatternButton; }
 
 private:
     enum class DragMode { None, Step, Detail, Length };
 
     static constexpr int gridX = 112;
     static constexpr int gridW = 588;
-    static constexpr int lanesY = 52;
+    // First row now holds SEQ ON/OFF, KIT FOLLOW and NOTE LOCK; the pattern
+    // row and everything below it moved down by one row (46 px, with extra
+    // breathing room between the two header rows).
+    static constexpr int rowShift = 46;
+    static constexpr int lanesY = 52 + rowShift;
     static constexpr int laneH = 24;
-    static constexpr int detailY = 232;
+    static constexpr int detailY = 232 + rowShift;
     static constexpr int detailH = 168;
 
     static constexpr const char* trackNames[7] = {
@@ -78,8 +85,7 @@ private:
     void updatePatternLabel();
     void updateLockChooser();
     void ensureGestureUndo();
-    void loadPatternLocation (const schlag::PresetManager::PatternLocation& location,
-                              bool suppressKitFollow);
+    void loadPatternLocation (const schlag::PresetManager::PatternLocation& location);
     void updatePresetPatternButton();
     void timerCallback() override;
 
@@ -92,9 +98,13 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
     SchlagController* controller = nullptr;
     std::unique_ptr<polyui::MacroSixToggle> onToggle;
-    juce::Label patternLabel;
+    juce::ComboBox patternBox;
     polyui::MacroSixPushButton prevButton { "<" };
     polyui::MacroSixPushButton nextButton { ">" };
+    polyui::MacroSixPushButton loadPatternButton { "LOAD" };
+    polyui::MacroSixPushButton savePatternButton { "SAVE" };
+    polyui::MacroSixPushButton copyPatternButton { "COPY" };
+    polyui::MacroSixPushButton pastePatternButton { "PASTE" };
     polyui::MacroSixPushButton duplicateButton { "DUPLICATE x2" };
     polyui::MacroSixPushButton halveButton { "HALVE /2" };
     polyui::MacroSixPushButton playButton { "PLAY" };
@@ -111,6 +121,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> noteLockAttachment;
     std::vector<schlag::PresetManager::PatternLocation> presetPatternChoices;
     int presetPatternChoice = 0;
+    std::optional<schlag::PatternBytes> patternClipboard;
 
     int patternIndex = 0;
     int selectedTrack = 0;

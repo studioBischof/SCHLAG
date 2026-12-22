@@ -96,7 +96,6 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     morphPtr = apvts.getRawParameterValue ("morph");
     fxOnPtr = apvts.getRawParameterValue ("fxOn");
     seqOnPtr = apvts.getRawParameterValue ("seqOn");
-    kitFollowPtr = apvts.getRawParameterValue ("kitFollow");
     noteLockPtr = apvts.getRawParameterValue ("noteLock");
     morphOnPtr = apvts.getRawParameterValue ("morphOn");
     morphKitBPtr = apvts.getRawParameterValue ("morphKitB");
@@ -104,6 +103,7 @@ SchlagAudioProcessor::SchlagAudioProcessor()
         morphVoicePtrs[(size_t) i] = apvts.getRawParameterValue ("morphVoice" + juce::String (i + 1));
     midiStartNotePtr = apvts.getRawParameterValue ("midiStartNote");
     midiPadKeyLayoutPtr = apvts.getRawParameterValue ("midiPadKeyLayout");
+    midiOutPtr = apvts.getRawParameterValue ("midiOut");
     for (int i = 0; i < 6; ++i)
         voiceOutPtrs[(size_t) i] = apvts.getRawParameterValue ("voiceOut" + juce::String (i + 1));
 
@@ -184,6 +184,9 @@ void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
 
     const bool engineLoaded = engine.init();
     engine.setDirectMask (0);
+    engine.resetMidiOut();
+    pendingMidiOutCount = 0;
+    lastMidiOutputEnabled = false;
     resampler.setHostRate (currentSampleRate.load (std::memory_order_acquire));
     resampler.onBlockRendered = [this] { captureScopeBlock(); };
     scopeSource.store (-1, std::memory_order_release);
@@ -212,11 +215,6 @@ void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     engineReady.store (false, std::memory_order_release);
     resetSentState();
     patternModel.markAllDirty();
-
-    observedKitFollowActive = -1;
-    pendingKitFollowPattern.store (-1, std::memory_order_release);
-    pendingUiKitFollowPreset.store (-1, std::memory_order_release);
-    kitFollowHandledPattern.store (-1, std::memory_order_release);
 
     volumeSmoothed.reset (currentSampleRate.load (std::memory_order_acquire), 0.01);
     const float vol = masterVolumePtr != nullptr ? masterVolumePtr->load() / 100.0f : 0.8f;
@@ -481,7 +479,6 @@ void SchlagAudioProcessor::publishSequencer()
     const uint8_t activePattern = engine.seqActivePattern();
     patternModel.publish (activePattern, engine.seqPendingPattern(),
                           clock.isRunning(), steps);
-    updateKitFollow (activePattern);
     patternModel.addFired (engine.takeTriggered());
 
     if (recorded)
@@ -570,6 +567,10 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             trigger ((uint8_t) v, 60, 100);
 
     const bool seqEnabled = seqOnPtr != nullptr && seqOnPtr->load() > 0.5f;
+    const bool midiOutputEnabled = midiOutPtr != nullptr && midiOutPtr->load() > 0.5f;
+    const bool midiOutputWasEnabled = lastMidiOutputEnabled;
+    lastMidiOutputEnabled = midiOutputEnabled;
+    pendingMidiOutCount = 0;
     const bool hostClock = hostPlaying && hostHasPpq;
     const bool hostFallbackClock = hostPlaying && ! hostHasPpq;
     const bool internalWant = internalPlaying.load (std::memory_order_acquire) && ! hostPlaying;
@@ -677,6 +678,19 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             clock.advanceTo (engine, seqBeat + (double) i * beatsPerSample,
                              [] (LxrEngine&, int64_t) {});
 
+        // Collect MIDI notes produced by the firmware sequencer during this
+        // sample, keeping their offset for host MIDI output.
+        uint8_t midiStatus = 0, midiData1 = 0, midiData2 = 0;
+        while (engine.popMidiOut (midiStatus, midiData1, midiData2) != 0)
+        {
+            if (midiOutputEnabled
+                && pendingMidiOutCount < (int) pendingMidiOut.size())
+            {
+                pendingMidiOut[(size_t) pendingMidiOutCount++] =
+                    { midiStatus, midiData1, midiData2, i };
+            }
+        }
+
         const float gain = volumeSmoothed.getNextValue();
         const auto f = resampler.next (engine, directMask);
         float outL = (f[0] + f[2]) * gain;
@@ -713,6 +727,34 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             nextMidi = *midiIt;
         else
             hasMidi = false;
+    }
+
+    // Publish sequencer notes as host MIDI output. Input events were consumed
+    // above and must not pass through as output.
+    midiMessages.clear();
+    if (midiOutputEnabled)
+    {
+        for (int m = 0; m < pendingMidiOutCount; ++m)
+        {
+            const auto& ev = pendingMidiOut[(size_t) m];
+            const int channel = (ev.status & 0x0F) + 1;
+            const uint8_t type = ev.status & 0xF0;
+            if (type == 0x90 && ev.data2 > 0)
+                midiMessages.addEvent (
+                    juce::MidiMessage::noteOn (channel, (int) ev.data1,
+                                               (juce::uint8) ev.data2),
+                    ev.samplePosition);
+            else if (type == 0x90 || type == 0x80)
+                midiMessages.addEvent (
+                    juce::MidiMessage::noteOff (channel, (int) ev.data1),
+                    ev.samplePosition);
+        }
+    }
+    else if (midiOutputWasEnabled)
+    {
+        // Turning MIDI output off must not leave hanging notes in the host.
+        for (int channel = 1; channel <= 16; ++channel)
+            midiMessages.addEvent (juce::MidiMessage::allNotesOff (channel), 0);
     }
 
     if (hasSeqBeat)
@@ -861,48 +903,9 @@ void SchlagAudioProcessor::setStateInformation (const void* data, int sizeInByte
     }
 
     if (root->hasAttribute ("activePattern"))
-        patternModel.requestPattern (root->getIntAttribute ("activePattern", 0), true, true);
+        patternModel.requestPattern (root->getIntAttribute ("activePattern", 0), true);
 
-    cancelPendingKitFollow();
     forceSync.store (true, std::memory_order_release);
-}
-
-int SchlagAudioProcessor::applyKitFollowForPattern (int patternNr)
-{
-    if (patternNr < 0 || patternNr >= schlag::kNumPatterns)
-        return -1;
-    const int presetIndex = patternModel.patternKitPreset (patternNr);
-    if (presetIndex < 0 || presetIndex >= (int) presetManager.getPresets().size())
-        return -1;
-    if (! presetManager.loadPreset (presetIndex, apvts))
-        return -1;
-    return presetIndex;
-}
-
-int SchlagAudioProcessor::followKitForPattern (int patternNr)
-{
-    if (kitFollowPtr == nullptr || kitFollowPtr->load() <= 0.5f)
-        return -1;
-    if (patternNr < 0 || patternNr >= schlag::kNumPatterns)
-        return -1;
-
-    const int presetIndex = applyKitFollowForPattern (patternNr);
-    kitFollowHandledPattern.store (patternNr, std::memory_order_release);
-    // An audio-thread trigger for the same pattern was already handled here.
-    int expected = patternNr;
-    pendingKitFollowPattern.compare_exchange_strong (expected, -1, std::memory_order_acq_rel);
-    return presetIndex;
-}
-
-int SchlagAudioProcessor::takeKitFollowPreset()
-{
-    return pendingUiKitFollowPreset.exchange (-1, std::memory_order_acq_rel);
-}
-
-void SchlagAudioProcessor::cancelPendingKitFollow()
-{
-    pendingKitFollowPattern.store (-1, std::memory_order_release);
-    pendingUiKitFollowPreset.store (-1, std::memory_order_release);
 }
 
 void SchlagAudioProcessor::setMidiSolo (bool active)
@@ -1027,32 +1030,6 @@ void SchlagAudioProcessor::pushScopeSamples (const float* samples, int count)
     scopeRevision.fetch_add (1, std::memory_order_acq_rel);
 }
 
-void SchlagAudioProcessor::updateKitFollow (uint8_t activePattern)
-{
-    const int active = (int) (activePattern % (uint8_t) schlag::kNumPatterns);
-    if (observedKitFollowActive < 0)
-    {
-        // First block after prepare/start: remember the initial pattern
-        // without loading a kit over the current sound.
-        observedKitFollowActive = active;
-        kitFollowHandledPattern.store (active, std::memory_order_release);
-        return;
-    }
-    if (active == observedKitFollowActive)
-        return;
-    observedKitFollowActive = active;
-
-    const int suppressed = patternModel.takeKitFollowSuppressPattern();
-    const bool kitFollowOn = kitFollowPtr != nullptr && kitFollowPtr->load() > 0.5f;
-    const int handled = kitFollowHandledPattern.load (std::memory_order_acquire);
-    if (kitFollowOn && suppressed != active && active != handled)
-    {
-        pendingKitFollowPattern.store (active, std::memory_order_release);
-        triggerAsyncUpdate();
-    }
-    kitFollowHandledPattern.store (active, std::memory_order_release);
-}
-
 void SchlagAudioProcessor::applyMorphKitA (int index)
 {
     if (index < 0 || presetManager.isLoading())
@@ -1060,7 +1037,6 @@ void SchlagAudioProcessor::applyMorphKitA (int index)
     const auto& presets = presetManager.getPresets();
     if (index >= (int) presets.size())
         return;
-    cancelPendingKitFollow();
     if (! presetManager.loadPreset (index, apvts))
         return;
     // Loading a new Kit A starts a fresh morph: knob back to 0.
@@ -1075,14 +1051,6 @@ void SchlagAudioProcessor::handleAsyncUpdate()
     const int index = pendingMorphKitA.exchange (-1, std::memory_order_acq_rel);
     if (index >= 0)
         applyMorphKitA (index);
-
-    const int pattern = pendingKitFollowPattern.exchange (-1, std::memory_order_acq_rel);
-    if (pattern >= 0 && kitFollowPtr != nullptr && kitFollowPtr->load() > 0.5f)
-    {
-        const int presetIndex = applyKitFollowForPattern (pattern);
-        if (presetIndex >= 0)
-            pendingUiKitFollowPreset.store (presetIndex, std::memory_order_release);
-    }
 }
 
 void SchlagAudioProcessor::parameterChanged (const juce::String& parameterID, float newValue)

@@ -65,6 +65,39 @@ public:
     // Loads a preset into the APVTS (kit params p<idx> or a stored user preset).
     bool loadPreset (int index, juce::AudioProcessorValueTreeState& apvts) const;
 
+    // Loads only one voice (0 = Drum 1 .. 5 = Hihat) from a preset, leaving
+    // all other voices, master/FX and custom settings untouched.
+    bool loadPresetVoice (int index, int voice,
+                          juce::AudioProcessorValueTreeState& apvts) const;
+
+    // Renames a user preset file (name attribute + file name) and rescans.
+    // Returns the new preset index or -1 on failure / name collision.
+    int renameUserPreset (const juce::File& file, const juce::String& newName);
+
+    // Import presets into the user preset folder. Accepts native SCHLAG XML
+    // presets and LXR kit files (.SND, 8-byte name + 247 parameter bytes;
+    // LXR-01 files are zero-padded). .SND conversion needs the APVTS so the
+    // imported preset stores the current non-kit parameters around the kit.
+    // Returns the new preset index (or -1) for a single preset, and the number
+    // of imported presets for a folder. Relative subfolders are preserved.
+    int importPresetFile (const juce::File& sourceFile, const juce::String& folderKey,
+                          juce::AudioProcessorValueTreeState* apvts = nullptr);
+    int importPresetFolder (const juce::File& sourceFolder, const juce::String& folderKey,
+                            juce::AudioProcessorValueTreeState* apvts = nullptr);
+
+    // Imports an LXR-01 (including the Catalyst Edition) SD-card folder:
+    //  - .SND kits become user presets (existing kit names are skipped),
+    //  - .ALL/.PRF files also import their embedded kit and their 8-pattern
+    //    set,
+    //  - .PAT pattern sets are converted to LXR-02 PatV03 patterns and stored
+    //    as user pattern sets under .pattern_sets.
+    // Each pattern set becomes one user project whose 8 slots match the
+    // LXR-01 pattern numbers 0..7 and whose kit marker maps all slots to the
+    // kit name from the neighbouring Pxxx.SND / embedded .ALL/.PRF kit.
+    // Returns the number of imported kits plus user pattern sets.
+    int importLxr01Folder (const juce::File& sourceFolder, const juce::String& folderKey,
+                           juce::AudioProcessorValueTreeState* apvts = nullptr);
+
     // Saves the current APVTS state as a user preset. folderKey is a relative
     // subfolder under the user presets folder ("" = root). Same name in the
     // same folder overwrites; an optional description is stored in the XML.
@@ -76,6 +109,12 @@ public:
     int saveUserPresetToFile (const juce::File& file, const juce::String& name,
                               juce::AudioProcessorValueTreeState& apvts,
                               const juce::String& description = {});
+
+    // Saves the current 64 pattern slots (and their kit-name mapping) as a
+    // named user pattern set under Documents/SCHLAG/presets/.pattern_sets.
+    // A set with the same name is overwritten. Returns the project index
+    // (PresetManager::getProjectCount() + user index) or -1 on failure/empty.
+    int saveUserPatternSet (const juce::String& name, PatternModel& model);
 
     // "Save what you hear": bakes the active morph (morphOn + morph > 0, kit B
     // from morphKitB) into the p<idx> parameters, resets morph to 0 and saves
@@ -108,18 +147,36 @@ public:
     // 0 when the project/slot/track is invalid.
     int getProjectTrackLength (int project, int slot, int track) const;
 
-    // ---- imported pattern sets (ELABS RLX projects, PatV03)
+    // ---- imported pattern sets (ELABS RLX projects, PatV03) + user projects
+    // Static accessors cover the embedded project sets only (0..8); the
+    // instance methods below include pattern sets imported from LXR folders
+    // (stored under Documents/SCHLAG/presets/.pattern_sets).
     static int getProjectCount();
     static juce::String getProjectName (int project);
     static int getProjectNonEmptyPatterns (int project);
     static juce::String getProjectKitName (int project, int slot);
+    int projectCount() const;
+    juce::String projectName (int project) const;
+    int projectNonEmptyPatterns (int project) const;
+    juce::String projectKitName (int project, int slot) const;
 
     // Replaces the model's 64 pattern slots with the project's patterns and
     // marks them dirty; requests slot 0 on the engine.
     bool loadProjectPatterns (int project, PatternModel& model) const;
 
 private:
+    struct UserPatternProject
+    {
+        juce::String name;
+        juce::File dir;
+        std::array<bool, 64> hasPattern {};
+        std::array<PatternBytes, 64> patterns {};
+        std::array<juce::String, 64> kitNames {};
+        int nonEmpty = 0;
+    };
+
     void buildList();
+    void loadUserProjects();
     bool applyKit (const unsigned char* kit, juce::AudioProcessorValueTreeState& apvts) const;
     bool loadUserFile (const juce::File& file, juce::AudioProcessorValueTreeState& apvts) const;
 
@@ -142,5 +199,6 @@ private:
         PresetInfo info;
     };
     std::vector<CachedUserPreset> userPresetCache;
+    std::vector<UserPatternProject> userProjects;
 };
 } // namespace schlag

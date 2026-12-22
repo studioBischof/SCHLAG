@@ -275,6 +275,7 @@ void MorphPage::addKitCard(int index, const String& title,
     controls.push_back(std::move(knob));
 
     auto choice = std::make_unique<MacroSixChoice>(apvts, paramId, "Preset");
+    choice->setSortedItems(true);
     choice->setLabelVisible(false);
     card->addAndMakeVisible(*choice);
     choice->setBounds(12, 36, 144, 28);
@@ -330,7 +331,7 @@ void MorphPage::addMorphCard()
                 on->setValueNotifyingHost (on->convertTo0to1 (1.0f));
     };
     card->addAndMakeVisible(*knob);
-    knob->setBounds(20, 40, 72, 72);
+    knob->setBounds(20, 32, 72, 72);
     controls.push_back(std::move(knob));
 
     // "I feel lucky": vector dice button next to the morph knob + caption.
@@ -338,7 +339,7 @@ void MorphPage::addMorphCard()
     auto* diceRaw = dice.get();
     diceButton = diceRaw;
     card->addAndMakeVisible(*diceRaw);
-    diceRaw->setBounds(139, 40, 58, 58);
+    diceRaw->setBounds(139, 32, 58, 58);
     diceRaw->onClick = [this, diceRaw]
     {
         // Morph section off -> the random effect is off too.
@@ -369,18 +370,18 @@ void MorphPage::addMorphCard()
     luckyLabel->setJustificationType (Justification::centred);
     luckyLabel->setInterceptsMouseClicks (false, false);
     card->addAndMakeVisible (*luckyLabel);
-    luckyLabel->setBounds (124, 98, 88, 14);
+    luckyLabel->setBounds (124, 90, 88, 14);
     controls.push_back (std::move (luckyLabel));
 
     // Heading above the per-voice switches (used by Morph and the dice).
     auto heading = std::make_unique<Label>();
-    heading->setText("Only for selected Voices", dontSendNotification);
+    heading->setText("Only for selected Voice", dontSendNotification);
     heading->setFont(Font(klangfont::options(8.5f)));
     heading->setColour(Label::textColourId, color::text::mutedGray);
     heading->setJustificationType(Justification::centredLeft);
     heading->setInterceptsMouseClicks(false, false);
     card->addAndMakeVisible(*heading);
-    heading->setBounds(12, 116, 200, 12);
+    heading->setBounds(12, 112, 200, 12);
     controls.push_back(std::move(heading));
 
     // One segment toggle per voice (0..5); several can be active at once.
@@ -396,7 +397,7 @@ void MorphPage::addMorphCard()
         button->setV05SegmentGroup(i, 6, false);
         auto* raw = button.get();
         card->addAndMakeVisible(*raw);
-        raw->setBounds(14 + i * 33, 130, 31, 20);
+        raw->setBounds(14 + i * 33, 126, 31, 20);
 
         const String paramId = "morphVoice" + String(i + 1);
         if (auto* param = apvts.getParameter(paramId))
@@ -456,7 +457,7 @@ void MorphPage::addMorphCard()
     }
 
     card->addAndMakeVisible(saveMorphButton);
-    saveMorphButton.setBounds(12, 154, 200, 28);
+    saveMorphButton.setBounds(12, 156, 200, 28);
 }
 
 void MorphPage::showKitAOverlay (const juce::String& text)
