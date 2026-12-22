@@ -1502,7 +1502,7 @@ void SchlagEditorComponent::updateVisualCurves()
     const int filterType = std::clamp (effective (kFilterTypeParam[(size_t) v]), 0, 7);
     const int filterFreq = effective (kFilterFreqParam[(size_t) v]);
     const int filterReso = effective (kFilterResoParam[(size_t) v]);
-    (void) effective (kFilterDriveParam[(size_t) v]);
+    const int filterDrive = effective (kFilterDriveParam[(size_t) v]);
 
     std::array<int, 16> key {};
     key[0] = attack;
@@ -1514,6 +1514,7 @@ void SchlagEditorComponent::updateVisualCurves()
     key[6] = filterReso;
     key[7] = v;
     key[8] = openDecay;
+    key[9] = filterDrive;
     if (lastCurveKeyValid && key == lastCurveKey)
         return;
 
@@ -1554,11 +1555,11 @@ void SchlagEditorComponent::updateVisualCurves()
         const double t = (double) i / (double) (kFilterPoints - 1);
         const double hz = 20.0 * std::pow (1000.0, t); // 20 Hz .. 20 kHz log
         const float mag = schlag::visualcurves::filterMagnitude (
-            filterType, filterFreq, filterReso, hz);
+            filterType, filterFreq, filterReso, hz, filterDrive);
         const float db = 20.0f * std::log10 (jmax (1.0e-4f, mag));
-        filterValues.push_back (jlimit (0.0f, 1.0f, (db + 30.0f) / 48.0f));
+        filterValues.push_back (jlimit (0.0f, 1.0f, (db + 30.0f) / 54.0f));
     }
-    filterCurve.setCurve (std::move (filterValues), 30.0f / 48.0f);
+    filterCurve.setCurve (std::move (filterValues), 30.0f / 54.0f);
 
     lastCurveKey = key;
     lastCurveKeyValid = true;
@@ -1739,19 +1740,21 @@ void SchlagEditorComponent::resized()
         const int mixerX = designtokens::edgeMargin
                            + 2 * (designtokens::columnWidth
                                   + designtokens::columnGap);
+        const int voiceBottom = kBodyTop + kBodyHeight - 6;
+        const int buttonY = voiceBottom - 28;
         int columnBottom = kBodyTop;
         for (const auto& s : sections)
             if (s.visible && s.column == 2)
                 columnBottom = jmax(columnBottom, s.y + s.height);
         const int mixerY = columnBottom + designtokens::sectionGap;
         const int mixerW = designtokens::columnWidth;
-        const int mixerH = designtokens::contentTop + kMixerFaderH + 18;
+        const int minMixerH = designtokens::contentTop + kMixerFaderH + 18;
+        const int mixerH = jmax(minMixerH,
+                                buttonY - designtokens::sectionGap - mixerY);
         mixerFrame->setBounds(mixerX, mixerY, mixerW, mixerH);
         layoutMixer();
 
-        // Copy/Paste sit under the Voice Mixer in the third column, where
-        // there is free space at the bottom edge.
-        const int buttonY = mixerY + mixerH + designtokens::sectionGap;
+        // Copy/Paste sit under the Voice Mixer, flush with the common bottom edge.
         copyButton.setBounds(mixerX, buttonY, 108, 28);
         pasteButton.setBounds(mixerX + 116, buttonY, 108, 28);
     }
@@ -2146,31 +2149,37 @@ void SchlagEditorComponent::layoutMixer()
 {
     // Per channel: fader (24 px, drawn slider 16 px centred) with the thin level
     // meter line (2 px) right at its edge (2 px beside the drawn slider), pitch 34 px.
+    // The fader grows with the VOICE MIXER card so its bottom edge can align
+    // with the other columns.
     const int faderW = 24;
     const int channelPitch = 34;
     const int meterW = 2;
     const int labelH = 12;
+    const int cardH = mixerFrame != nullptr && mixerFrame->getHeight() > 0
+                          ? mixerFrame->getHeight()
+                          : designtokens::contentTop + kMixerFaderH + 18;
+    const int faderH = jmax (64, cardH - designtokens::contentTop - 18);
+    const int meterH = jmax (24, faderH - 25);
     // Captions sit centred between the lower end of the drawn fader (the track
     // bottom, 12.5 px above the fader component's bottom) and the card border.
-    const int visibleFaderBottom = 32 + kMixerFaderH - kMixerMeterTop;
-    const int cardH = designtokens::contentTop + kMixerFaderH + 18;
+    const int visibleFaderBottom = 32 + faderH - kMixerMeterTop;
     const int labelY = (visibleFaderBottom + cardH) / 2 - labelH / 2;
     for (int i = 0; i < 6; ++i)
     {
         const int faderX = 12 + i * channelPitch;
         auto* fader = mixerControls[(size_t) i].get();
-        fader->setBounds(faderX, 32, faderW, kMixerFaderH);
+        fader->setBounds(faderX, 32, faderW, faderH);
 
         if (auto* meter = mixerLevelMeters[(size_t) i].get())
             meter->setBounds(faderX + faderW - 2, 32 + kMixerMeterTop, meterW,
-                             kMixerMeterH);
+                             meterH);
 
         if (auto* label = mixerCaptionLabels[(size_t) i].get())
             label->setBounds(faderX - 5, labelY, channelPitch, labelH);
     }
 
     if (mixerCurveOverlay != nullptr)
-        mixerCurveOverlay->setBounds(12, 32, 198, kMixerFaderH);
+        mixerCurveOverlay->setBounds(12, 32, 198, faderH);
 }
 
 std::unique_ptr<Component> SchlagEditorComponent::makeKnob(const String& id,
@@ -2399,6 +2408,23 @@ void SchlagEditorComponent::rebuildVoiceControls()
         s.frame->setBounds(s.x, s.y, s.width, s.height);
     }
 
+    // Nudge the LFO card down to the common bottom edge when it is only a
+    // small step away (regular voice pages: 8 px). Columns with a large
+    // natural gap (e.g. Hi-Hat) stay as they are; SCOPE is never stretched.
+    const int voiceBottom = kBodyTop + kBodyHeight - 6;
+    for (auto& s : sections)
+    {
+        if (s.visible && s.group == 6)
+        {
+            const int deficit = voiceBottom - (s.y + s.height);
+            if (deficit > 0 && deficit <= 40)
+            {
+                s.height += deficit;
+                s.frame->setBounds (s.x, s.y, s.width, s.height);
+                layoutSectionControls (s);
+            }
+        }
+    }
     if (scopeSection != nullptr)
     {
         int colBottom = kBodyTop;
@@ -2420,11 +2446,13 @@ void SchlagEditorComponent::rebuildVoiceControls()
         const int mixerX = designtokens::edgeMargin
                            + 2 * (designtokens::columnWidth
                                   + designtokens::columnGap);
-        mixerFrame->setBounds(mixerX, colBottom + designtokens::sectionGap,
-                              designtokens::columnWidth,
-                              designtokens::contentTop + kMixerFaderH + 18);
+        const int mixerY = colBottom + designtokens::sectionGap;
+        const int buttonY = kBodyTop + kBodyHeight - 6 - 28;
+        const int minMixerH = designtokens::contentTop + kMixerFaderH + 18;
+        const int mixerH = jmax(minMixerH,
+                                buttonY - designtokens::sectionGap - mixerY);
+        mixerFrame->setBounds(mixerX, mixerY, designtokens::columnWidth, mixerH);
         layoutMixer();
-        const int buttonY = mixerFrame->getBottom() + designtokens::sectionGap;
         copyButton.setBounds(mixerX, buttonY, 108, 28);
         pasteButton.setBounds(mixerX + 116, buttonY, 108, 28);
     }

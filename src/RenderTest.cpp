@@ -329,6 +329,12 @@ int runGraphsTest()
                "filter BP curve peaks around the cutoff");
         check (std::abs (filterMagnitude (7, 64, 64, 1000.0) - 1.0f) < 1.0e-5f,
                "filter off curve is flat unity");
+        const float noDrive = filterMagnitude (0, 64, 0, 1000.0, 0);
+        const float highDrive = filterMagnitude (0, 64, 0, 1000.0, 127);
+        check (highDrive > noDrive * 8.0f,
+               "filter drive rises the drawn response");
+        check (std::abs (filterMagnitude (7, 64, 0, 1000.0, 127) - 1.0f) < 1.0e-5f,
+               "filter off ignores drive");
         bool allFinite = true;
         for (int type = 0; type < 8; ++type)
             for (double hz : { 20.0, 100.0, 1000.0, 5000.0, 20000.0 })

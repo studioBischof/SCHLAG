@@ -504,7 +504,8 @@ inline AegGraph aegGraph (int attack, int decay, int slope, int repeat,
     return graph;
 }
 
-inline float filterMagnitude (int typeChoice, int cutoff, int resonance, double frequencyHz)
+inline float filterMagnitude (int typeChoice, int cutoff, int resonance,
+                              double frequencyHz, int drive = 0)
 {
     const int type = std::max (0, std::min (7, typeChoice));
     if (type == 7) // "off"
@@ -591,13 +592,23 @@ inline float filterMagnitude (int typeChoice, int cutoff, int resonance, double 
     if (! std::isfinite (mag))
         return std::isnan (mag) ? 0.0f : 100.0f;
 
+    // Filter Drive scales the input into the filter's soft clipper
+    // (drive = 0.4 + d^2 * 6 in the firmware). Display it relative to the
+    // default drive setting (0 dB at drive 0, up to ~+24 dB at drive 127) as
+    // a visual hint; the nonlinear harmonic saturation itself is not modelled.
+    const double d = static_cast<double> (detail::clampParam (drive)) / 127.0;
+    const double relativeDriveGain = (0.4 + d * d * 6.0) / 0.4;
+    mag *= relativeDriveGain;
+
     return static_cast<float> (detail::clampd (mag, 0.0, 100.0));
 }
 
 // Optional: gleicher Wert in dB (für Skalen/Beschriftungen).
-inline double filterMagnitudeDb (int typeChoice, int cutoff, int resonance, double frequencyHz)
+inline double filterMagnitudeDb (int typeChoice, int cutoff, int resonance,
+                                 double frequencyHz, int drive = 0)
 {
-    const double mag = static_cast<double> (filterMagnitude (typeChoice, cutoff, resonance, frequencyHz));
+    const double mag = static_cast<double> (
+        filterMagnitude (typeChoice, cutoff, resonance, frequencyHz, drive));
     return 20.0 * std::log10 (std::max (mag, 1.0e-6));
 }
 
