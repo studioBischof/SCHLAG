@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SCHLAG - LXR-inspired drum synthesizer</title>
-<meta name="description" content="SCHLAG is an LXR-02-inspired drum synthesizer built on the LXR-02 firmware engine: six drum voices, a 64-step parameter-lock sequencer, morph and random kits, multi-output routing and 167 embedded kits. VST3, CLAP and Standalone for Windows x64.">
+<meta name="description" content="SCHLAG is an alpha, work-in-progress LXR-02-inspired drum synthesizer built on the LXR-02 code by Erica Synths / Sonic Potions: six drum voices, a 64-step parameter-lock sequencer and per-voice multi-output routing. VST3, CLAP and Standalone for Windows x64.">
 <meta property="og:title" content="SCHLAG - LXR-inspired drum synthesizer">
-<meta property="og:description" content="LXR-02 firmware drum engine, 7-track / 64-step parameter-lock sequencer, KIT A/B morph, 'I feel lucky' random kits and 167 embedded kits. VST3 + CLAP for Windows x64.">
+<meta property="og:description" content="Alpha / work in progress: an LXR-02-inspired drum synthesizer with the LXR-02 firmware drum engine, a 7-track / 64-step parameter-lock sequencer and per-voice multi-out. VST3 + CLAP for Windows x64.">
 <meta property="og:image" content="https://raw.githubusercontent.com/studioBischof/SCHLAG/main/docs/screenshot-middark.png">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A//www.w3.org/2000/svg'%20viewBox%3D'0%200%2064%2064'%3E%3Crect%20width%3D'64'%20height%3D'64'%20rx%3D'8'%20fill%3D'%2323272e'/%3E%3Ctext%20x%3D'7'%20y%3D'45'%20font-family%3D'Segoe%20UI%2CArial%2Csans-serif'%20font-size%3D'38'%20font-weight%3D'700'%20fill%3D'%23d8dde6'%3ES%3C/text%3E%3Cpath%20d%3D'M46%208%20L44%2022%20L54%2019%20L45%2036%20L50%2028%20L42%2052%20L44%2036%20L36%2038%20Z'%20fill%3D'%23d93b3b'/%3E%3C/svg%3E">
@@ -521,17 +521,17 @@
     <h1 class="hero-logo"><svg class="logo-lockup" role="img" aria-label="SCHLAG"><use href="#schlag-logo"/></svg></h1>
     <p class="tagline">LXR-02 inspired drum synthesizer</p>
     <p class="lead">
-      Six drum voices and seven sequencer tracks running on the LXR-02 firmware DSP engine.
-      Parameter-lock automation, a 64-step sequencer with undo and live recording, KIT A/B morph,
-      &ldquo;I feel lucky&rdquo; random kits, 167 embedded kits, multi-output routing and the
-      KLANG-style Mid-Dark, Dark and Cream themes &mdash; with every plugin instance running its own isolated engine.
+      SCHLAG is still alpha &ndash; work in progress. It builds on the LXR-02 code by
+      Erica Synths / Sonic Potions and is intended to gain more voice models over time.
+      The sequencer will keep growing (including MIDI out); polyphonic modulation
+      via CLAP and a manual are also planned.
     </p>
     <div class="actions">
       <a class="btn btn-primary" href="https://github.com/studioBischof/SCHLAG/releases">Download builds</a>
       <a class="btn btn-secondary" href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">Read the README</a>
       <a class="btn btn-secondary" href="https://github.com/studioBischof/SCHLAG">View source</a>
     </div>
-    <p class="hero-note">Fast, direct, loud &mdash; built on the LXR-02 firmware (GPL-3.0)</p>
+    <p class="hero-note">Fast, direct, loud &mdash; built on the LXR-02 firmware by Erica Synths / Sonic Potions (GPL-3.0)</p>
   </section>
 
   <figure class="shot wrap">
@@ -548,7 +548,7 @@
 
   <section class="wrap" id="features">
     <h2>Features</h2>
-    <p class="section-intro">A complete drum synth in the spirit of the Erica Synths LXR-02 with the workflow and visual language of KLANG.</p>
+    <p class="section-intro">An alpha-stage drum synth in the spirit of the Erica Synths LXR-02.</p>
     <div class="features">
       <article class="card">
         <span class="num">01 / ENGINE</span>
@@ -558,34 +558,29 @@
       <article class="card">
         <span class="num">02 / SEQUENCER</span>
         <h3>7 tracks &times; 64 steps with parameter locks</h3>
-        <p>Per-step velocity, probability, note, ratchet/flam, shift and two parameter locks. Pattern undo/redo, live MIDI recording, instant pattern switching while playing, track length drag with preset reset, and a 32/64-step grid that fits the section width.</p>
+        <p>Per-step velocity, probability, note, ratchet/flam, shift and two parameter locks. Pattern undo/redo, live MIDI recording, instant pattern switching while playing, track length drag with reset to the original length, and a 32/64-step grid that fits the section width.</p>
       </article>
       <article class="card">
-        <span class="num">03 / KITS &amp; PATTERNS</span>
-        <h3>167 embedded kits, 9 pattern sets</h3>
-        <p>Init Kit, 11 ELABS factory kits and 155 imported ELABS RLX kits, plus imported project sets and the built-in ELABS and ENTROPIA demo projects. Selecting a kit loads its associated pattern automatically; kits used by several patterns get a pattern selector.</p>
-      </article>
-      <article class="card">
-        <span class="num">04 / MORPH &amp; RANDOM</span>
+        <span class="num">03 / MORPH &amp; RANDOM</span>
         <h3>KIT A/B morph and &ldquo;I feel lucky&rdquo;</h3>
         <p>Morph between Kit A and Kit B per selected voice or across all six voices. &ldquo;I feel lucky&rdquo; rolls a fresh kit from CLATTER-inspired archetype recipes, and <em>Save Morph to Kit A</em> bakes the current morph state into the kit.</p>
       </article>
       <article class="card">
-        <span class="num">05 / FX &amp; OUTPUT</span>
-        <h3>ENTROPIA MOD FX and multi-out</h3>
-        <p>Classic LXR FX bus with an interactive 3&times;6 send matrix (delay, ring and reverb per voice), plus delay, reverb, ring-mod and master drive/compressor inserts. Output routing sends each voice to stereo or its own mono bus: Drum 1&ndash;3, Snare, Cymbal and Hi-Hat.</p>
+        <span class="num">04 / MULTI-OUT</span>
+        <h3>Multi-out per voice</h3>
+        <p>Each voice &mdash; Drum 1&ndash;3, Snare, Cymbal and Hi-Hat &mdash; can be routed to the stereo main output or its own dedicated mono output for separate processing in the DAW.</p>
       </article>
       <article class="card">
-        <span class="num">06 / WORKFLOW</span>
-        <h3>KLANG UI, presets and isolation</h3>
-        <p>Mid-Dark (default), Dark and Cream themes, resizable editor, MIDI start note C1&ndash;C4, maskable white/black or white-only pad layout, voice copy/paste, KLANG-style Save/Save As with descriptions and isolated engine copies for every plugin instance.</p>
+        <span class="num">05 / WORKFLOW</span>
+        <h3>Editor, themes and isolation</h3>
+        <p>Mid-Dark (default), Dark and Cream themes, resizable editor, MIDI start note C1&ndash;C4, selectable white/black or white-only pad layout, voice copy/paste, and an isolated engine copy for every plugin instance. The editor shares components with the partner project <a href="https://studiobischof.github.io/KLANG/">KLANG</a>.</p>
       </article>
     </div>
   </section>
 
   <section class="wrap" id="download">
     <h2>Download &amp; install</h2>
-    <p class="section-intro">SCHLAG 0.1.0 is available as VST3, CLAP and Standalone for Windows x64. Builds and release notes are published on GitHub.</p>
+    <p class="section-intro">SCHLAG 0.1.0 is an alpha build for VST3, CLAP and Standalone on Windows x64. Builds and release notes are published on GitHub.</p>
     <div class="install">
       <ol class="steps">
         <li>
@@ -598,7 +593,7 @@
         </li>
         <li>
           <strong>Rescan in your DAW</strong>
-          Your user presets live in <code>Documents/SCHLAG/presets</code>; settings such as theme, MIDI mapping and output routing are kept in <code>Documents/SCHLAG/ui/gui-state.json</code>. Use <em>Save</em> / <em>Save As</em> in the header to store kits with an optional description.
+          Settings such as theme, MIDI mapping and output routing are kept in <code>Documents/SCHLAG/ui/gui-state.json</code>.
         </li>
       </ol>
       <table class="specs" aria-label="Release details">
@@ -608,7 +603,7 @@
           <tr><th>Platform</th><td>Windows x64</td></tr>
           <tr><th>Sound engine</th><td>LXR-02 firmware DSP (GPL-3.0)</td></tr>
           <tr><th>Sequencer</th><td>7 tracks &times; 64 steps</td></tr>
-          <tr><th>Sound library</th><td>167 kits, 9 pattern sets</td></tr>
+          <tr><th>Outputs</th><td>Stereo main + per-voice multi-out</td></tr>
           <tr><th>License</th><td><a href="https://github.com/studioBischof/SCHLAG/blob/main/engine/firmware/LICENSE">GPL-3.0</a></td></tr>
         </tbody>
       </table>
@@ -634,6 +629,7 @@
     <a href="https://github.com/studioBischof/SCHLAG/releases">Releases</a>
     <a href="https://github.com/studioBischof/SCHLAG/blob/main/engine/firmware/NOTICE.md">Credits</a>
     <a href="https://github.com/studioBischof/SCHLAG/blob/main/engine/firmware/LICENSE">License</a>
+    <a href="https://studiobischof.github.io/KLANG/">Partner: KLANG</a>
   </nav>
 </footer>
 
