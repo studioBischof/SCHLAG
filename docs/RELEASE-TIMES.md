@@ -8,6 +8,15 @@ vorhandenem Build-Verzeichnis gemessen.
 
 ## SCHLAG
 
+### GitHub Actions `release-checks` (Release `v0.2.0-alpha`)
+
+| Lauf | Commit | Ergebnis | Dauer |
+|---|---|---|---:|
+| `51088944752` (UI-Graphen, Scope, MIDI Solo, Audit-Fixes) | `0971d5f` | erfolgreich | **17m 16s** (Job `pinned-checks`) |
+
+Lokal mit vorhandenem Build: `pwsh tools/run-checks.ps1` (23 Gates inkl.
+5280 Unit-Checks und Audio-Safety) ca. **90–95 s**.
+
 ### GitHub Actions `release-checks` (Release `v0.1.0-alpha`)
 
 | Lauf | Commit | Ergebnis | Dauer |
@@ -29,14 +38,14 @@ Aufschlüsselung des Laufs `51025085612`:
 | CMake Configure + Build CLAP (separates Build-Verzeichnis) | 300 s (5m 00s) |
 | Post-Checkout | 3 s |
 
-**Einkalkulieren für einen SCHLAG-Release:** ca. **19–20 Minuten** für den
+**Einkalkulieren für einen SCHLAG-Release:** ca. **17–20 Minuten** für den
 GitHub-Release-Check (Cold Build) plus wenige Sekunden bis ~1 Minute für
 Paketierung/Upload.
 
 Lokal mit vorhandenem Build:
 
-- `pwsh tools/run-checks.ps1` (22 Gates inkl. 5280 Unit-Checks und Audio-Safety):
-  ca. **95–100 s**
+- `pwsh tools/run-checks.ps1` (23 Gates inkl. 5280 Unit-Checks und Audio-Safety):
+  ca. **90–95 s**
 - `pwsh tools/run-checks.ps1 -SkipBuild -SafetyOnly`: ca. **1 s**
 - `SCHLAGRender --check-audio-safety quick` (6 Fälle): ca. **1 s**
 
