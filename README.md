@@ -1,4 +1,8 @@
-# SCHLAG — LXR-inspired Drum Synthesizer
+# SCHLAG - LXR-inspired Drum Synthesizer
+
+<p align="center">
+  <img src="docs/screenshot-middark.png" width="740" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme">
+</p>
 
 SCHLAG is a drum synthesizer plugin (VST3 + CLAP, plus Standalone) built with
 JUCE around the LXR-02 firmware DSP engine. The UI follows the KLANG design
