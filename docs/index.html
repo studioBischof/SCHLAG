@@ -63,8 +63,6 @@
   }
 
   .brand {
-    display: inline-flex;
-    align-items: center;
     font-weight: 700;
     letter-spacing: 0.18em;
     font-size: 1.05rem;
@@ -78,6 +76,7 @@
     margin-left: 0.08em;
     vertical-align: -0.15em;
     color: var(--signal);
+    overflow: visible;
   }
 
   .brand:hover { text-decoration: none; color: #fff; }
@@ -125,9 +124,6 @@
 
   h1 {
     margin: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     font-size: clamp(3rem, 10vw, 6rem);
     line-height: 1;
     letter-spacing: 0.12em;
@@ -139,7 +135,7 @@
     width: 0.82em;
     height: 0.94em;
     margin-left: 0.08em;
-    vertical-align: baseline;
+    vertical-align: -0.15em;
   }
 
   .tagline {
