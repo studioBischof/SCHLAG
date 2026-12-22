@@ -1,0 +1,97 @@
+name: release-checks
+
+# Official gate: runs when a GitHub release is published (or manually via
+# workflow_dispatch). Checks out SCHLAG with its pinned KLANG submodule
+# (external/KLANG) so the release is verified against the exact design-kit
+# commit recorded in the repository. Local builds stay quick and unpinned.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-checks:
+    runs-on: windows-latest
+    steps:
+      - name: Check out SCHLAG with pinned KLANG submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Report pinned KLANG commit
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'external/KLANG/shared/CMakeLists.txt')) {
+            throw 'Pinned KLANG submodule is missing. Check .gitmodules and the gitlink in external/KLANG.'
+          }
+          git -C external/KLANG log -1 --format='KLANG pin: %H %s'
+
+      - name: Install Zig 0.17.1
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'zig.zip'
+          Invoke-WebRequest -Uri 'https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip' -OutFile $zip
+          New-Item -ItemType Directory -Force '.toolchain' | Out-Null
+          Expand-Archive -Path $zip -DestinationPath '.toolchain' -Force
+          $zig = Get-ChildItem '.toolchain' -Recurse -Filter 'zig.exe' | Select-Object -First 1
+          if ($null -eq $zig) { throw 'zig.exe not found after extracting Zig 0.17.1' }
+          "SCHLAG_ZIG=$($zig.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $zig.FullName version
+
+      - name: Configure (pinned KLANG)
+        shell: pwsh
+        run: >
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          -DSCHLAG_ZIG="$env:SCHLAG_ZIG"
+
+      - name: Build VST3, tests and headless harness
+        shell: pwsh
+        run: >
+          cmake --build build --config Release --parallel 8
+          --target SCHLAG_VST3 SCHLAGTests SCHLAGRender
+
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          & '.\build\SCHLAGTests_artefacts\Release\SCHLAGTests.exe'
+          if ($LASTEXITCODE -ne 0) { throw "SCHLAGTests failed ($LASTEXITCODE)" }
+
+      - name: Run headless checks
+        shell: pwsh
+        run: |
+          $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
+          $modes = @(
+            '--engine', '--multiinstance', '--state', '--seqedit', '--meter',
+            '--hihat', '--fx', '--resize', '--morph', '--voiceclip',
+            '--midiinput', '--morphdisplay', '--presets', '--presetbrowser',
+            '--idle processor', '--idle engine-classic', '--idle engine-entropia',
+            '--idle processor-fxoff'
+          )
+          foreach ($mode in $modes) {
+            Write-Host "== SCHLAGRender $mode"
+            Invoke-Expression "& '$r' $mode"
+            if ($LASTEXITCODE -ne 0) { throw "SCHLAGRender $mode failed ($LASTEXITCODE)" }
+          }
+          & $r --smoke (Join-Path $env:RUNNER_TEMP 'schlag-smoke.wav') 36
+          if ($LASTEXITCODE -ne 0) { throw "SCHLAGRender --smoke failed ($LASTEXITCODE)" }
+          & $r --seq (Join-Path $env:RUNNER_TEMP 'schlag-seq.wav') 120
+          if ($LASTEXITCODE -ne 0) { throw "SCHLAGRender --seq failed ($LASTEXITCODE)" }
+          & $r --snapshot (Join-Path $env:RUNNER_TEMP 'mockup')
+          if ($LASTEXITCODE -ne 0) { throw "SCHLAGRender --snapshot failed ($LASTEXITCODE)" }
+
+      - name: Compare mockup snapshots
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 `
+            -RefDir preview -RefPrefix mockup -TestPrefix (Join-Path $env:RUNNER_TEMP 'mockup')
+          if ($LASTEXITCODE -ne 0) { throw "snapshot comparison failed ($LASTEXITCODE)" }
+
+      - name: Configure and build CLAP (pinned KLANG)
+        shell: pwsh
+        run: |
+          cmake -S . -B build-clap -G "Visual Studio 17 2022" -A x64 `
+            -DSCHLAG_CLAP=ON -DSCHLAG_ZIG="$env:SCHLAG_ZIG"
+          cmake --build build-clap --config Release --parallel 8 --target SCHLAG_CLAP
