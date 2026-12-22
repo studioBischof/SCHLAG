@@ -104,6 +104,7 @@ Artefacts:
 
 ```powershell
 $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
+& $r --check-audio-safety   # extreme-parameter audio-safety matrix (quick: add "quick")
 & $r --engine                 # 7 trigger voices, peaks
 & $r --smoke out.wav 36       # MIDI note 36..42 through the processor (48 kHz), writes WAV
 & $r --seq out.wav 120        # plays a 2-bar test pattern, checks sequencer triggers
@@ -123,11 +124,16 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -TestPrefix out\mockup
 
 & '.\build\SCHLAGTests_artefacts\Release\SCHLAGTests.exe'
+
+# Full verification pipeline (builds tests + SCHLAGRender, unit tests, all
+# headless modes, audio safety, smoke/seq; -SkipBuild / -Quick / -SafetyOnly)
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
 ```
 
 ## Layout
 
-- `src/PluginProcessor.*`, `src/PluginEditor.*` — plugin processor/editor
+- `src/PluginProcessor.*`, `src/PluginEditor.*` - plugin processor/editor; `src/SafetyStage.h` holds the zero-latency output safety stage (gated 20 Hz DC/subsonic guard + soft ceiling)
+- `tools/run-checks.ps1` - local/CI verification pipeline (units, headless gates, audio safety); limits live in `tools/audio-safety-limits.json`
 - `src/engine/*` — C++ facade (`LxrEngine`), resampler, sequencer clock
 - `src/model/PatternModel.*` — 64 patterns × 7 tracks × 64 steps (PatV03)
 - `src/SchlagParameters.*` — APVTS layout (`schlag::createParameterLayout`)

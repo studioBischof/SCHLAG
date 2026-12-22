@@ -274,6 +274,18 @@ static void insert(Insert process, void *fx, float mix, float *master)
 {
 	if (mix <= 0.f)
 		return;
+	// The firmware distortion/compressor effects can produce a DC offset even
+	// for an all-zero input block (the tube/fold shapers are not centred at 0).
+	// Skip the insert when the master block is completely silent so an idle
+	// processor stays silent instead of emitting that offset as idle noise.
+	int any = 0;
+	for (int i = 0; i < N * 2; i++)
+		if (master[i] != 0.f) {
+			any = 1;
+			break;
+		}
+	if (!any)
+		return;
 	int16_t in[N * 2], out[N * 2];
 	for (int i = 0; i < N * 2; i++)
 		in[i] = (int16_t)sat16(master[i]);

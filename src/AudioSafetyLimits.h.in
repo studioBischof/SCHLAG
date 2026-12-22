@@ -1,0 +1,19 @@
+#pragma once
+// Generated from tools/audio-safety-limits.json by CMake. Do not edit.
+
+namespace schlag_safety
+{
+inline constexpr double hpfHz = @SCHLAG_SAFETY_HPF_HZ@;
+inline constexpr double kneeStart = @SCHLAG_SAFETY_KNEE_START@;
+inline constexpr double ceilingLinear = @SCHLAG_SAFETY_CEILING_LINEAR@;
+inline constexpr double dcGuardThreshold = @SCHLAG_SAFETY_DC_GUARD_THRESHOLD@;
+inline constexpr double dcGuardRelease = @SCHLAG_SAFETY_DC_GUARD_RELEASE@;
+inline constexpr double maxPeak = @SCHLAG_SAFETY_MAX_PEAK@;
+inline constexpr double maxRms100 = @SCHLAG_SAFETY_MAX_RMS100@;
+inline constexpr double maxDc = @SCHLAG_SAFETY_MAX_DC@;
+inline constexpr double maxSlew = @SCHLAG_SAFETY_MAX_SLEW@;
+inline constexpr double maxSubRms = @SCHLAG_SAFETY_MAX_SUB_RMS@;
+inline constexpr double maxUltraRms = @SCHLAG_SAFETY_MAX_ULTRA_RMS@;
+inline constexpr double idlePeak = @SCHLAG_SAFETY_IDLE_PEAK@;
+inline constexpr double sustainedTailMinRms = @SCHLAG_SAFETY_SUSTAINED_TAIL_MIN_RMS@;
+}

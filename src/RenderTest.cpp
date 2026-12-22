@@ -48,6 +48,7 @@
 #include "PluginEditor.h"
 #include "SchlagData.h"
 #include "SchlagParameters.h"
+#include "AudioSafetyLimits.h"
 #include "model/LockTargets.h"
 #include "model/Morph.h"
 #include "model/PresetManager.h"
@@ -65,6 +66,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -2987,6 +2989,397 @@ int runIdle (const juce::String& scenario)
 }
 
 // ---------------------------------------------------------------------------
+// Audio safety: deterministic extreme-parameter stress matrix mirroring the
+// KLANG audio-safety gate. Limits come from tools/audio-safety-limits.json via
+// the generated AudioSafetyLimits.h header.
+// Usage: SCHLAGRender --check-audio-safety [quick]
+// ---------------------------------------------------------------------------
+struct AudioSafetyMetrics
+{
+    juce::String label;
+    double peak = 0.0;
+    double maxRms100 = 0.0;
+    double maxDc = 0.0;
+    double firstChunkDc = 0.0;
+    double maxSlew = 0.0;
+    double subRms = 0.0;
+    double ultraRms = 0.0;
+    double tailRms = 0.0;
+    long nonFinite = 0;
+    long samples = 0;
+};
+
+AudioSafetyMetrics analyzeAudioSafetyBuffer (const juce::AudioBuffer<float>& buf, double sr)
+{
+    AudioSafetyMetrics m;
+    const int n = buf.getNumSamples();
+    const int chans = buf.getNumChannels();
+    constexpr double kPi = 3.14159265358979323846;
+    const int win = juce::jmax (1, (int) std::llround (sr * 0.1));
+    const double ultraCut = juce::jmin (20000.0, sr * 0.45);
+    const double aSub = 1.0 - std::exp (-2.0 * kPi * 20.0 / juce::jmax (1.0, sr));
+    const double aUltra = 1.0 - std::exp (-2.0 * kPi * ultraCut / juce::jmax (1.0, sr));
+    double subSq = 0.0, ultraSq = 0.0;
+    long subCount = 0, ultraCount = 0;
+
+    for (int ch = 0; ch < chans; ++ch)
+    {
+        const float* x = buf.getReadPointer (ch);
+        double prev = 0.0;
+        double subState = 0.0;
+        double ultraLp = 0.0;
+
+        for (int i = 0; i < n; ++i)
+        {
+            const double raw = (double) x[i];
+            if (! std::isfinite (raw))
+            {
+                ++m.nonFinite;
+                continue;
+            }
+            ++m.samples;
+            const double a = std::abs (raw);
+            m.peak = juce::jmax (m.peak, a);
+            if (i > 0)
+                m.maxSlew = juce::jmax (m.maxSlew, std::abs (raw - prev));
+            prev = raw;
+
+            subState += aSub * (raw - subState);
+            ultraLp += aUltra * (raw - ultraLp);
+            const double high = raw - ultraLp;
+            if (i >= win)
+            {
+                subSq += subState * subState;
+                ++subCount;
+                ultraSq += high * high;
+                ++ultraCount;
+            }
+        }
+
+        int chunk = 0;
+        for (int start = 0; start + win <= n; start += win, ++chunk)
+        {
+            double sumSq = 0.0, sum = 0.0;
+            int count = 0;
+            for (int i = start; i < start + win; ++i)
+            {
+                const double raw = (double) x[i];
+                if (! std::isfinite (raw))
+                    continue;
+                sumSq += raw * raw;
+                sum += raw;
+                ++count;
+            }
+            if (count > 0)
+            {
+                m.maxRms100 = juce::jmax (m.maxRms100, std::sqrt (sumSq / (double) count));
+                const double dc = std::abs (sum / (double) count);
+                if (chunk == 0)
+                    m.firstChunkDc = juce::jmax (m.firstChunkDc, dc);
+                else
+                    m.maxDc = juce::jmax (m.maxDc, dc);
+            }
+        }
+
+        double tailSq = 0.0;
+        int tailCount = 0;
+        const int tailStart = juce::jmax (0, n - win);
+        for (int i = tailStart; i < n; ++i)
+        {
+            const double raw = (double) x[i];
+            if (! std::isfinite (raw))
+                continue;
+            tailSq += raw * raw;
+            ++tailCount;
+        }
+        if (tailCount > 0)
+            m.tailRms = juce::jmax (m.tailRms, std::sqrt (tailSq / (double) tailCount));
+    }
+
+    m.subRms = subCount > 0 ? std::sqrt (subSq / (double) subCount) : 0.0;
+    m.ultraRms = ultraCount > 0 ? std::sqrt (ultraSq / (double) ultraCount) : 0.0;
+    return m;
+}
+
+int runAudioSafetyTest (bool quickMode)
+{
+    using namespace schlag_safety;
+
+    auto setN = [] (SchlagAudioProcessor& p, const juce::String& id, float v)
+    {
+        if (auto* param = p.getAPVTS().getParameter (id))
+            param->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, v));
+    };
+
+    static const char* kFxIds[] = {
+        "fxDelayType", "fxDelayTime", "fxDelayRange", "fxDelayTone",
+        "fxDelayFeedback", "fxDelayReturn", "fxVerbSize", "fxVerbDecay",
+        "fxVerbTone", "fxVerbVariation", "fxVerbReturn", "fxRingWave",
+        "fxRingFreq", "fxRingReturn", "fxRingLfoRate", "fxRingLfoDepth",
+        "fxRingLfoWave", "fxRingLfoSync", "fxDriveType", "fxDriveAmount",
+        "fxDriveColor", "fxDriveTone", "fxDriveLevel", "fxDriveMix",
+        "fxCompRatio", "fxCompAttack", "fxCompRelease", "fxCompThresh",
+        "fxCompGain", "fxCompMix"
+    };
+    const char* busIds[3] = { "sendDelay", "sendRing", "sendVerb" };
+
+    auto setFxGroup = [&] (SchlagAudioProcessor& p, float fxValue, float sendValue)
+    {
+        for (const char* id : kFxIds)
+            setN (p, id, fxValue);
+        for (int bus = 0; bus < 3; ++bus)
+            for (int voice = 0; voice < 6; ++voice)
+                setN (p, juce::String (busIds[bus]) + juce::String (voice + 1), sendValue);
+        setN (p, "fxOn", fxValue > 0.5f ? 1.0f : 0.0f);
+    };
+
+    auto configureExtremeAll = [&] (SchlagAudioProcessor& p, bool fxHot,
+                                    bool filterLow, bool sampleRateMin)
+    {
+        // Put every engine parameter at its legal maximum. The hidden legacy
+        // LXR FX parameters (p234..p245) are not exposed by the SCHLAG FX page
+        // (which uses the ENTROPIA MOD FX); keep them at their neutral default
+        // so they do not switch the unused classic FX bus on.
+        for (const auto& def : mockParams())
+            if (def.index < 234 || def.index > 245)
+                setN (p, "p" + juce::String (def.index), 1.0f);
+        setN (p, "morphOn", 0.0f);
+        setN (p, "morph", 0.0f);
+        setN (p, "masterVolume", 1.0f);
+        setN (p, "masterTune", sampleRateMin ? 0.0f : 1.0f);
+        if (filterLow)
+            for (int idx : { 37, 38, 39, 40, 41, 42 })
+                setN (p, "p" + juce::String (idx), 0.0f);
+        if (sampleRateMin)
+            setN (p, "p114", 0.0f);
+        setFxGroup (p, fxHot ? 1.0f : 0.0f, fxHot ? 1.0f : 0.0f);
+    };
+
+    auto sweepParameters = [&] (SchlagAudioProcessor& p, double t, bool fxSweep)
+    {
+        constexpr double twoPi = 6.283185307179586;
+        const float u1 = (float) (0.5 + 0.5 * std::sin (twoPi * 0.37 * t));
+        const float u2 = (float) (0.5 + 0.5 * std::sin (twoPi * 0.91 * t + 1.3));
+        for (const auto& def : mockParams())
+        {
+            if (def.index >= 234 && def.index <= 245)
+                continue;
+            float v = ((def.index % 2) == 0) ? u1 : u2;
+            if (def.index == 114)
+                v = std::sin (twoPi * 0.5 * t) >= 0.0 ? 1.0f : 0.0f;
+            setN (p, "p" + juce::String (def.index), v);
+        }
+        setN (p, "morphOn", 0.0f);
+        setN (p, "morph", 0.0f);
+        setN (p, "masterVolume", 0.75f + 0.25f * u1);
+        setN (p, "masterTune", u2);
+        if (fxSweep)
+        {
+            for (const char* id : kFxIds)
+                setN (p, id, u1);
+            for (int bus = 0; bus < 3; ++bus)
+                for (int voice = 0; voice < 6; ++voice)
+                    setN (p, juce::String (busIds[bus]) + juce::String (voice + 1), u2);
+            setN (p, "fxOn", 1.0f);
+        }
+        else
+            setN (p, "fxOn", 0.0f);
+    };
+
+    auto runCase = [&] (const juce::String& label, double sr, int blockSize,
+                        double seconds, bool idle, int retriggerBlocks,
+                        const std::function<void (SchlagAudioProcessor&)>& setup,
+                        const std::function<void (SchlagAudioProcessor&, double)>& update)
+        -> AudioSafetyMetrics
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        setup (*processor);
+        processor->setPlayConfigDetails (0, 2, sr, blockSize);
+        processor->prepareToPlay (sr, blockSize);
+
+        const int blocks = (int) std::ceil (seconds * sr / (double) blockSize);
+        juce::AudioBuffer<float> full (2, blocks * blockSize);
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+
+        if (! idle)
+            for (int v = 0; v < 7; ++v)
+                processor->triggerVoice (v, 127);
+
+        for (int b = 0; b < blocks; ++b)
+        {
+            const double t = (double) b * (double) blockSize / sr;
+            if (update)
+                update (*processor, t);
+            if (! idle && retriggerBlocks > 0 && b > 0 && (b % retriggerBlocks) == 0)
+                for (int v = 0; v < 7; ++v)
+                    processor->triggerVoice (v, 127);
+
+            buffer.clear();
+            midi.clear();
+            processor->processBlock (buffer, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                full.copyFrom (ch, b * blockSize, buffer, ch, 0, blockSize);
+        }
+
+        auto m = analyzeAudioSafetyBuffer (full, sr);
+        m.label = label;
+        return m;
+    };
+
+    struct Result
+    {
+        AudioSafetyMetrics metrics;
+        bool idle = false;
+        bool sustained = false;
+    };
+
+    std::vector<Result> results;
+    auto add = [&] (const juce::String& label, double sr, int blockSize,
+                    double seconds, bool idle, int retriggerBlocks, bool sustained,
+                    const std::function<void (SchlagAudioProcessor&)>& setup,
+                    const std::function<void (SchlagAudioProcessor&, double)>& update = {})
+    {
+        results.push_back ({ runCase (label, sr, blockSize, seconds, idle,
+                                      retriggerBlocks, setup, update),
+                             idle, sustained });
+    };
+
+    // A: all engine parameters at legal maximum, FX off.
+    add ("A all-max voice path (48k)", 48000.0, 512, 0.6, false, 16, false,
+         [&] (SchlagAudioProcessor& p) { configureExtremeAll (p, false, false, false); });
+    // B: low filter cutoff + max resonance/drive + hot FX sends/returns.
+    add ("B extreme low filter + hot FX (48k)", 48000.0, 512, 1.0, false, 12, false,
+         [&] (SchlagAudioProcessor& p) { configureExtremeAll (p, true, true, false); });
+    // C: long hot-FX stress with repeated triggers (sustained output check).
+    add ("C hot FX long tail (48k)", 48000.0, 512, 1.5, false, 8, true,
+         [&] (SchlagAudioProcessor& p) { configureExtremeAll (p, true, false, false); });
+    // D: master sample-rate parameter at its minimum legal value.
+    add ("D p114 minimum + hot FX (48k)", 48000.0, 512, 0.8, false, 12, false,
+         [&] (SchlagAudioProcessor& p) { configureExtremeAll (p, true, true, true); });
+
+    if (! quickMode)
+    {
+        for (double sr : { 44100.0, 96000.0 })
+        {
+            const juce::String label = "E sr=" + juce::String ((int) sr) + " all-max + hot FX";
+            add (label, sr, 512, 0.6, false, 12, false,
+                 [&] (SchlagAudioProcessor& p) { configureExtremeAll (p, true, true, false); });
+        }
+        for (int bs : { 64, 1024 })
+        {
+            const juce::String label = "F block=" + juce::String (bs) + " all-max + hot FX";
+            add (label, 48000.0, bs, 0.5, false, 8, false,
+                 [&] (SchlagAudioProcessor& p) { configureExtremeAll (p, true, true, false); });
+        }
+        add ("G sweep voices/filter", 48000.0, 512, 2.0, false, 4, false,
+             [] (SchlagAudioProcessor& p) { juce::ignoreUnused (p); },
+             [&] (SchlagAudioProcessor& p, double t) { sweepParameters (p, t, false); });
+        add ("H sweep voices/FX/sends", 48000.0, 512, 2.0, false, 4, false,
+             [] (SchlagAudioProcessor& p) { juce::ignoreUnused (p); },
+             [&] (SchlagAudioProcessor& p, double t) { sweepParameters (p, t, true); });
+    }
+    else
+    {
+        add ("G sweep voices/FX (quick)", 48000.0, 512, 1.0, false, 4, false,
+             [] (SchlagAudioProcessor& p) { juce::ignoreUnused (p); },
+             [&] (SchlagAudioProcessor& p, double t) { sweepParameters (p, t, true); });
+    }
+
+    // I: idle processor with hot FX must stay silent.
+    add ("I idle hot FX (48k)", 48000.0, 512, 0.5, true, 0, false,
+         [&] (SchlagAudioProcessor& p) { configureExtremeAll (p, true, true, false); });
+
+    int violations = 0;
+    int printed = 0;
+    double worstPeak = 0.0, worstRms = 0.0, worstDc = 0.0, worstSlew = 0.0;
+    double worstSub = 0.0, worstUltra = 0.0, worstTail = 0.0, worstFirstDc = 0.0;
+    long totalNonFinite = 0;
+
+    for (const auto& r : results)
+    {
+        const auto& m = r.metrics;
+        std::vector<juce::String> bad;
+        if (m.nonFinite > 0)
+            bad.push_back ("nonFinite=" + juce::String (m.nonFinite));
+        if (r.idle)
+        {
+            if (m.peak > idlePeak)
+                bad.push_back ("idlePeak=" + juce::String (m.peak, 8));
+        }
+        else
+        {
+            if (m.peak > maxPeak)
+                bad.push_back ("peak=" + juce::String (m.peak, 4) + " > " + juce::String (maxPeak, 2));
+            if (m.maxRms100 > maxRms100)
+                bad.push_back ("rms100=" + juce::String (m.maxRms100, 4) + " > " + juce::String (maxRms100, 2));
+            if (m.maxDc > maxDc)
+                bad.push_back ("dc=" + juce::String (m.maxDc, 4) + " > " + juce::String (maxDc, 2));
+            if (m.maxSlew > maxSlew)
+                bad.push_back ("slew=" + juce::String (m.maxSlew, 4) + " > " + juce::String (maxSlew, 2));
+            if (m.subRms > maxSubRms)
+                bad.push_back ("subRms=" + juce::String (m.subRms, 5) + " > " + juce::String (maxSubRms, 3));
+            if (m.ultraRms > maxUltraRms)
+                bad.push_back ("ultraRms=" + juce::String (m.ultraRms, 5) + " > " + juce::String (maxUltraRms, 3));
+            if (r.sustained && m.tailRms < sustainedTailMinRms)
+                bad.push_back ("tailRms=" + juce::String (m.tailRms, 5) + " < " + juce::String (sustainedTailMinRms, 3));
+        }
+
+        worstPeak = juce::jmax (worstPeak, m.peak);
+        worstRms = juce::jmax (worstRms, m.maxRms100);
+        worstDc = juce::jmax (worstDc, m.maxDc);
+        worstSlew = juce::jmax (worstSlew, m.maxSlew);
+        worstSub = juce::jmax (worstSub, m.subRms);
+        worstUltra = juce::jmax (worstUltra, m.ultraRms);
+        worstTail = juce::jmax (worstTail, m.tailRms);
+        worstFirstDc = juce::jmax (worstFirstDc, m.firstChunkDc);
+        totalNonFinite += m.nonFinite;
+
+        std::cout << "audio-safety: " << (bad.empty() ? "ok   " : "FAIL ")
+                  << m.label << " peak=" << juce::String (m.peak, 5)
+                  << " rms100=" << juce::String (m.maxRms100, 5)
+                  << " dc=" << juce::String (m.maxDc, 5)
+                  << " slew=" << juce::String (m.maxSlew, 4)
+                  << " sub=" << juce::String (m.subRms, 5)
+                  << " ultra=" << juce::String (m.ultraRms, 5)
+                  << " tail=" << juce::String (m.tailRms, 5)
+                  << " nonFinite=" << m.nonFinite << "\n";
+        if (! bad.empty())
+        {
+            ++violations;
+            if (printed < 40)
+            {
+                juce::String line = "  " + m.label + ": ";
+                for (size_t i = 0; i < bad.size(); ++i)
+                    line += (i > 0 ? ", " : "") + bad[i];
+                std::cout << line << "\n";
+                ++printed;
+            }
+        }
+    }
+
+    std::cout << "audio-safety: cases=" << (int) results.size()
+              << " quick=" << (quickMode ? "yes" : "no")
+              << " worstPeak=" << juce::String (worstPeak, 5)
+              << " worstRms100=" << juce::String (worstRms, 5)
+              << " worstDc=" << juce::String (worstDc, 5)
+              << " worstSlew=" << juce::String (worstSlew, 4)
+              << " worstSub=" << juce::String (worstSub, 5)
+              << " worstUltra=" << juce::String (worstUltra, 5)
+              << " worstTail=" << juce::String (worstTail, 5)
+              << " worstFirstChunkDc=" << juce::String (worstFirstDc, 5)
+              << " nonFinite=" << totalNonFinite << "\n";
+
+    if (violations == 0)
+    {
+        std::cout << "audio-safety check OK\n";
+        return 0;
+    }
+    std::cout << "audio-safety check FAILED: " << violations << " case(s)\n";
+    return 1;
+}
+
+// ---------------------------------------------------------------------------
 int runSnapshots (const juce::String& prefix)
 {
     auto processor = std::make_unique<SchlagAudioProcessor>();
@@ -3100,6 +3493,12 @@ int main (int argc, char** argv)
     {
         const juce::String scenario = argc > 2 ? juce::String (argv[2]) : juce::String ("processor");
         return runIdle (scenario);
+    }
+
+    if (mode == "--check-audio-safety")
+    {
+        const bool quick = argc > 2 && juce::String (argv[2]) == "quick";
+        return runAudioSafetyTest (quick);
     }
 
     if (mode == "--snapshot")

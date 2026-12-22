@@ -17,6 +17,7 @@
 #include "model/PatternModel.h"
 #include "model/PresetManager.h"
 #include "ui/SchlagController.h"
+#include "SafetyStage.h"
 
 struct MockParamDef;
 
@@ -132,6 +133,7 @@ private:
     LxrEngine engine;
     LxrResampler resampler;
     SeqClock clock;
+    schlag::SafetyStage safetyStage;
 
     double currentSampleRate = 48000.0;
     int currentBlockSize = 512;

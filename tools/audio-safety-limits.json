@@ -1,0 +1,19 @@
+{
+  "outputStage": {
+    "hpfHz": 20.0,
+    "kneeStart": 0.95,
+    "ceilingLinear": 0.988553,
+    "dcGuardThreshold": 0.15,
+    "dcGuardRelease": 0.08
+  },
+  "checks": {
+    "maxPeak": 2.0,
+    "maxRms100": 1.0,
+    "maxDc": 0.3,
+    "maxSlew": 4.0,
+    "maxSubRms": 0.3,
+    "maxUltraRms": 0.35,
+    "idlePeak": 1e-06,
+    "sustainedTailMinRms": 0.01
+  }
+}

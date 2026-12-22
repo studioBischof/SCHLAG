@@ -180,6 +180,7 @@ void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     engine.init();
     engine.setDirectMask (0);
     resampler.setHostRate (currentSampleRate);
+    safetyStage.prepare (currentSampleRate);
     clock = SeqClock();
 
     // Voice level now comes from the kit's Volume parameters (p88..p93, the
@@ -614,8 +615,11 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
         const float gain = volumeSmoothed.getNextValue();
         const auto f = resampler.next (engine);
-        const float outL = (f[0] + f[2]) * gain;
-        const float outR = (f[1] + f[3]) * gain;
+        float outL = (f[0] + f[2]) * gain;
+        float outR = (f[1] + f[3]) * gain;
+        outL = safetyStage.subsonicGuard (0, outL);
+        outR = safetyStage.subsonicGuard (1, outR);
+        safetyStage.softCeilingStereo (outL, outR);
         if (outputBuses[0].left != nullptr)
             outputBuses[0].left[i] = outL;
         if (outputBuses[0].right != nullptr)
@@ -626,9 +630,11 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         {
             if (! outputBuses[(size_t) (1 + v)].active)
                 continue;
-            const float direct = ((directMask & (1u << v)) != 0)
-                                     ? f[(size_t) (4 + v)] * gain
-                                     : 0.0f;
+            float direct = ((directMask & (1u << v)) != 0)
+                               ? f[(size_t) (4 + v)] * gain
+                               : 0.0f;
+            direct = safetyStage.subsonicGuard (2 + v, direct);
+            direct = safetyStage.softCeilingMono (direct);
             outputBuses[(size_t) (1 + v)].left[i] = direct;
             samplePeak = std::max (samplePeak, std::abs (direct));
         }
