@@ -1,0 +1,3 @@
+[submodule "external/KLANG"]
+	path = external/KLANG
+	url = https://github.com/studioBischof/KLANG.git

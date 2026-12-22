@@ -11,8 +11,21 @@ if (MSVC)
     add_compile_definitions(_USE_MATH_DEFINES)
 endif()
 
-set(KLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../KLANG" CACHE PATH
-    "KLANG checkout providing the shared UI kit, JUCE and deploy helper")
+# KLANG is pinned as a git submodule (external/KLANG, currently v1.6.9) and
+# provides the shared UI kit (klang_ui), vendored JUCE, clap-juce-extensions
+# and the deploy helper. Bump deliberately:
+#   git -C external/KLANG fetch --tags
+#   git -C external/KLANG checkout vX.Y.Z
+#   git add external/KLANG
+# For local KLANG development override with -DKLANG_DIR=../KLANG.
+set(KLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/KLANG" CACHE PATH
+    "Pinned KLANG checkout providing the shared UI kit, JUCE and deploy helper")
+
+if (NOT EXISTS "${KLANG_DIR}/shared/CMakeLists.txt")
+    message(FATAL_ERROR
+        "KLANG checkout not found at ${KLANG_DIR}. Run "
+        "'git submodule update --init --recursive' or pass -DKLANG_DIR=<path>.")
+endif()
 
 add_subdirectory("${KLANG_DIR}/vendor/JUCE" "${CMAKE_CURRENT_BINARY_DIR}/JUCE")
 
