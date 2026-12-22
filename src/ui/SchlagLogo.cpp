@@ -14,7 +14,13 @@ struct Point2
 // each corner (outer spike, inner notch, valley) is the exact intersection of
 // its two adjacent edges, so no bevels, staircases or intermediate points are
 // left. The bottom outer edge and the far-left near-vertical outer edge run
-// straight into their corner. One closed area filled with the highlight red.
+// straight into their corner.
+//
+// Directional echo (KLANG-style staged transparency): the burst is drawn as
+// three stacked copies along the explosion direction (burst centroid to the
+// big upper-right spike tip, ~13 o'clock): outer 38 %, middle 62 %, core
+// 100 %. The copies are true semi-transparent fills, so where the 62 % copy
+// overlaps the 38 % copy the alphas combine to ~76 %.
 constexpr Point2 kSchlagBurstPoints[] = {
     { 201.76f, 85.91f }, { 200.31f, 82.19f }, { 208.14f, 81.84f },
     { 201.16f, 75.82f }, { 221.73f, 70.29f }, { 201.09f, 64.94f },
@@ -27,6 +33,17 @@ constexpr Point2 kSchlagBurstPoints[] = {
     { 214.44f, 62.31f }, { 242.90f, 70.10f }, { 213.69f, 78.69f },
     { 225.06f, 88.94f },
 };
+
+// Echo offsets in template units along the explosion direction (centroid
+// (207.18, 53.02) -> upper-right spike tip (228.99, 23.20), unit vector
+// (0.5904, -0.8071)): 2.4 and 4.8 units. Mirrors ECHO_SHIFTS in
+// preview/logo_vector/generate_vector_logo.py.
+constexpr float kSchlagEchoShift1X = 1.42f;
+constexpr float kSchlagEchoShift1Y = -1.94f;
+constexpr float kSchlagEchoShift2X = 2.83f;
+constexpr float kSchlagEchoShift2Y = -3.87f;
+constexpr float kSchlagEchoAlpha1 = 0.62f;
+constexpr float kSchlagEchoAlpha2 = 0.38f;
 
 // "SCHLAG" wordmark outlines, converted from Roboto Black (Apache 2.0) to
 // template coordinates: baseline y = 84, pen start x = 19, 44.3 px, tracking
@@ -217,8 +234,17 @@ void SchlagLogo::draw (juce::Graphics& g,
     static const juce::Path burst = createBurstPath();
     static const juce::Path wordmark = createWordmarkPath();
 
-    // Burst first, wordmark on top: the single highlight-red area keeps the
-    // template's burst line untouched by any second red tone.
+    // Burst first (outer echo layer, middle echo layer, solid core), wordmark
+    // on top. The echo copies are true semi-transparent fills, so overlapping
+    // layers combine their alpha like the KLANG sine-wave logo.
+    g.setColour (highlightColour.withMultipliedAlpha (kSchlagEchoAlpha2));
+    g.fillPath (burst, juce::AffineTransform::translation (kSchlagEchoShift2X,
+                                                          kSchlagEchoShift2Y));
+
+    g.setColour (highlightColour.withMultipliedAlpha (kSchlagEchoAlpha1));
+    g.fillPath (burst, juce::AffineTransform::translation (kSchlagEchoShift1X,
+                                                          kSchlagEchoShift1Y));
+
     g.setColour (highlightColour);
     g.fillPath (burst);
 

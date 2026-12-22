@@ -7,9 +7,12 @@ each corner (outer spike, inner notch, valley) is the exact intersection of
 its two adjacent edges. The former trace bevels/staircases and intermediate
 points are gone, the bottom outer edge and the far-left near-vertical outer
 edge run straight into their corner, and every spike is a single sharp tip.
-The burst is one filled outline in the template colour #D93B3B (theme accent
-red), so the former two-tone red/light-red line becomes a single highlight-red
-area.
+The burst is a filled outline in the template colour #D93B3B (theme accent
+red) with a KLANG-style directional echo: three stacked copies of the burst
+shifted along the explosion direction (burst centroid -> big upper-right
+spike tip, ~13 o'clock) at 38 %, 62 % and 100 % opacity. The copies are true
+semi-transparent fills, so the 62 % copy overlapping the 38 % copy combines
+to ~76 % alpha. The echo only extends outward in that direction.
 
 The wordmark is the Roboto Black outline (Apache 2.0) in the template
 position: baseline y = 84, pen start x = 19, 44.3 px, tracking +0.25 px.
@@ -46,6 +49,16 @@ BURST = [
     (182.31, 38.31), (195.12, 14.82), (195.94, 36.31), (202.19, 31.69),
     (201.44, 39.44), (228.99, 23.20), (211.19, 52.44), (226.06, 51.56),
     (214.44, 62.31), (242.90, 70.10), (213.69, 78.69), (225.06, 88.94),
+]
+
+# Directional echo layers in draw order (bottom to top): offset along the
+# explosion direction (unit vector (0.5904, -0.8071) from the burst centroid
+# to the upper-right spike tip (228.99, 23.20)) and fill opacity.
+# Mirrors kSchlagEchoShift1/2 and kSchlagEchoAlpha1/2 in src/ui/SchlagLogo.cpp.
+ECHO_LAYERS = [
+    (2.83, -3.87, 0.38),
+    (1.42, -1.94, 0.62),
+    (0.0, 0.0, 1.0),
 ]
 
 # Roboto Black "SCHLAG" glyph outlines in the same template coordinates.
@@ -88,10 +101,23 @@ WORDMARK = (
 )
 
 
-def burst_path():
+def burst_path(dx=0.0, dy=0.0):
     return " ".join(
-        ("M" if i == 0 else "L") + f"{x:.2f} {y:.2f}"
+        ("M" if i == 0 else "L") + f"{x + dx:.2f} {y + dy:.2f}"
         for i, (x, y) in enumerate(BURST)) + " Z"
+
+
+def burst_svg():
+    out = []
+    for index, (dx, dy, opacity) in enumerate(ECHO_LAYERS):
+        name = "burst" if index == len(ECHO_LAYERS) - 1 else f"burst-echo-{index + 1}"
+        if opacity < 1.0:
+            out.append(
+                f'  <path id="{name}" d="{burst_path(dx, dy)}" fill="{RED}" '
+                f'fill-opacity="{opacity:.2f}"/>\n')
+        else:
+            out.append(f'  <path id="{name}" d="{burst_path()}" fill="{RED}"/>\n')
+    return "".join(out)
 
 
 def write(name, body):
@@ -108,7 +134,7 @@ def write(name, body):
 
 
 def main():
-    burst = (f'  <path id="burst" d="{burst_path()}" fill="{RED}"/>\n')
+    burst = burst_svg()
     word = (f'  <path id="wordmark" d="{WORDMARK}" fill="{WHITE}"/>\n')
 
     write("SCHLAG_burst_vector.svg", burst)
