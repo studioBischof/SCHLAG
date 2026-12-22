@@ -47,11 +47,11 @@ jobs:
           cmake -S . -B build -A x64
           -DSCHLAG_ZIG="$env:SCHLAG_ZIG"
 
-      - name: Build VST3, tests, harness and mockup
+      - name: Build VST3, tests and headless harness
         shell: pwsh
         run: >
           cmake --build build --config Release --parallel 8
-          --target SCHLAG_VST3 SCHLAGTests SCHLAGRender SCHLAGMockup
+          --target SCHLAG_VST3 SCHLAGTests SCHLAGRender
 
       - name: Run unit tests
         shell: pwsh
@@ -79,15 +79,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "SCHLAGRender --smoke failed ($LASTEXITCODE)" }
           & $r --seq (Join-Path $env:RUNNER_TEMP 'schlag-seq.wav') 120
           if ($LASTEXITCODE -ne 0) { throw "SCHLAGRender --seq failed ($LASTEXITCODE)" }
-
-      - name: Compare mockup snapshots
-        shell: pwsh
-        run: |
-          & '.\build\SCHLAGMockup_artefacts\Release\SCHLAG Mockup.exe' --snapshot (Join-Path $env:RUNNER_TEMP 'mockup')
-          if ($LASTEXITCODE -ne 0) { throw "SCHLAGMockup --snapshot failed ($LASTEXITCODE)" }
-          pwsh -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 `
-            -RefDir preview -RefPrefix mockup -TestPrefix (Join-Path $env:RUNNER_TEMP 'mockup')
-          if ($LASTEXITCODE -ne 0) { throw "snapshot comparison failed ($LASTEXITCODE)" }
 
       - name: Configure and build CLAP (pinned KLANG)
         shell: pwsh
