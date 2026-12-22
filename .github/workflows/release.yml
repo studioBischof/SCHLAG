@@ -44,7 +44,7 @@ jobs:
       - name: Configure (pinned KLANG)
         shell: pwsh
         run: >
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake -S . -B build -A x64
           -DSCHLAG_ZIG="$env:SCHLAG_ZIG"
 
       - name: Build VST3, tests and headless harness
@@ -92,6 +92,6 @@ jobs:
       - name: Configure and build CLAP (pinned KLANG)
         shell: pwsh
         run: |
-          cmake -S . -B build-clap -G "Visual Studio 17 2022" -A x64 `
+          cmake -S . -B build-clap -A x64 `
             -DSCHLAG_CLAP=ON -DSCHLAG_ZIG="$env:SCHLAG_ZIG"
           cmake --build build-clap --config Release --parallel 8 --target SCHLAG_CLAP
