@@ -43,22 +43,28 @@ direkt mit der Vorlage überein.
 
 ### Zackenlinie
 
-- Extraktion aus der Vorlage als Alphakontur (`alpha >= 0.5`, 8-fach
-  hochskaliert), danach Ramer-Douglas-Peucker mit 0,7 px.
-- Ergebnis: **40-Punkt-Polygon** (geschlossen), das die komplette rote Fläche
-  der Vorlage in einer einzigen Kontur abbildet.
-- Die Spitzen bleiben unverändert erhalten, u. a.:
-  - höchste Spitze oben: `(194.44, 16.06)`
+- Aus der Vorlage als Alphakontur extrahiert (`alpha >= 0.5`, 8-fach
+  hochskaliert) und danach als sauberes **28-Punkt-Polygon** mit
+  ausschließlich spitzen Ecken neu aufgebaut: Jede lange Kante behält ihren
+  Winkel aus der Kontur, und jede Ecke (äußere Spitze, innere Kerbe, Tal) ist
+  der exakte Schnittpunkt ihrer beiden angrenzenden Kanten. Frühere
+  Bevel-/Treppen-Zwischenpunkte entfallen.
+- Die Außenlinien ganz unten und ganz links (fast senkrecht) laufen gerade bis
+  zu ihrer Ecke durch, ohne ihren Winkel zu ändern.
+- Die Spitzen sind einzelne scharfe Punkte, u. a.:
+  - höchste Spitze oben: `(195.12, 14.82)`
   - linke obere Spitze: `(176.31, 29.94)`
-  - rechte obere Spitze: `(227.31, 24.19)`
-  - weiteste rechte Spitze: `(240.94, 69.56)`
+  - rechte obere Spitze: `(228.99, 23.20)`
+  - weiteste rechte Spitze: `(242.90, 70.10)`
   - untere rechte Spitze: `(225.06, 88.94)`
+  - untere linke Spitze: `(175.12, 48.18)`
 - Es gibt **keinen Stroke** und keine zweite Kontur: der Pfad wird direkt mit
   der Highlight-Farbe gefüllt (`fillPath`). Die Strichstärke der Vorlage ist
   dadurch Teil der Kontur (dünne Linie, nicht der frühere breite Umriss).
-- Verifikation gegen die Vorlage: IoU der roten Fläche ca. 0,92 bei 1×
-  (Abweichung nur durch Kantenglättung/Resampling), Bounding-Box identisch
-  (`x 175–240`, `y 16–88`).
+- Verifikation gegen die Vorlage: IoU der roten Fläche ca. 0,90 bei 1×
+  (Abweichung durch Kantenglättung/Resampling der Vorlage sowie die auf
+  Schnittpunkte verlängerten Spitzen), Bounding-Box `x 175–243`,
+  `y 15–89`.
 
 ### Wortmarke
 
@@ -70,14 +76,14 @@ direkt mit der Vorlage überein.
 
 ### Gesamte Ink-Bounds
 
-`x = 20.38 … 240.94`, `y = 16.06 … 88.94` (ca. 220,6 × 72,9 px), in
+`x = 20.38 … 242.90`, `y = 14.82 … 88.94` (ca. 222,5 × 74,1 px), in
 `SchlagLogo::getInkBounds()` hinterlegt.
 
 ## 4. JUCE-Implementierung
 
 Dateien: `src/ui/SchlagLogo.h`, `src/ui/SchlagLogo.cpp`.
 
-- `SchlagLogo::createBurstPath()` – 40-Punkt-Polygon der roten Zackenlinie.
+- `SchlagLogo::createBurstPath()` – 28-Punkt-Polygon der roten Zackenlinie.
 - `SchlagLogo::createWordmarkPath()` – Glyphen-Outlines von `SCHLAG`.
 - `SchlagLogo::draw(g, wordmarkColour, highlightColour)` – zeichnet beide
   Pfade in Vorlagen-Koordinaten (Zacken zuerst, Wortmarke darüber).
@@ -129,16 +135,17 @@ PNG-Previews werden mit dem echten JUCE-Vektorpfad erzeugt:
 
 ## 6. Verifikation
 
-- `SCHLAGRender --logo` rendert das Logo direkt über `SchlagLogo::draw`.
-- Builds erfolgreich: `SCHLAGRender`, `SCHLAGMockup`, `SCHLAG_VST3`,
-  `SCHLAG_Standalone`, `SCHLAG_CLAP`.
-- `SCHLAGRender --state`, `--hihat` OK; `SCHLAGTests`: 5247 Checks OK.
-- Mockup-Snapshots: Die 30 Referenzbilder in `preview/mockup_*.png` wurden auf
-  den neuen Header aktualisiert; `tools/compare_snapshots.ps1` meldet
-  `30/30 images identical`. Die übrigen Pixel sind unverändert (Diff-BBox
-  ausschließlich `x 18–153`, `y 2–56`).
-- Das aktuelle VST3-Bundle wurde nach `Documents/OpenCode/VST3/SCHLAG.vst3`
-  kopiert (Bitwig-Plugin-Ordner).
+- `SCHLAGRender --logo` rendert das Logo direkt über `SchlagLogo::draw`;
+  `SCHLAG_logo_vector.png` (4×) und `SCHLAG_logo_vector_261.png` (1×) wurden
+  mit der 28-Punkt-Kontur neu erzeugt.
+- Builds erfolgreich: `SCHLAGRender` und `SCHLAG_VST3` (Release, echtes
+  CMake-Target); `SCHLAG_VST3` deployt dabei nach
+  `Documents/OpenCode/VST3/SCHLAG.vst3`.
+- `SCHLAGRender --state`, `--hihat` OK; `SCHLAGTests`: 5247 Checks OK
+  (Stand der vorherigen Logo-Änderung).
+- Die 30 Mockup-Referenzbilder in `preview/mockup_*.png` wurden für diese
+  Zackenlinien-Anpassung nicht neu erzeugt (Snapshot-Policy, siehe
+  `docs/HANDOFF.md`); sie zeigen im Header noch die vorherige 40-Punkt-Kontur.
 
 ## 7. Verworfene Ansätze
 

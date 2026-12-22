@@ -20,8 +20,8 @@ struct SchlagLogo
 
     // Tight ink bounds of the lockup in template coordinates.
     static constexpr float inkLeft   = 20.38f;
-    static constexpr float inkTop    = 16.06f;
-    static constexpr float inkRight  = 240.94f;
+    static constexpr float inkTop    = 14.82f;
+    static constexpr float inkRight  = 242.90f;
     static constexpr float inkBottom = 88.94f;
 
     static juce::Rectangle<float> getInkBounds() noexcept

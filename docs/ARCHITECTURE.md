@@ -981,7 +981,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   Sequencer, 167 Kits, 9 Pattern-Sets, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
   Multi-Instanz); Screenshots `docs/screenshot-dark.png`, `docs/screenshot-middark.png`,
   `docs/screenshot-cream.png` (aus SCHLAGMockup Drum-1-Snapshot); `docs/.nojekyll`; Inline-Burst-SVG
-  (40-Punkt-Polygon aus `SchlagLogo`) in Brand/H1/Favicon; Theme-Switch-JS Dark/Mid-Dark/Cream;
+  (28-Punkt-Polygon aus `SchlagLogo`) in Brand/H1/Favicon; Theme-Switch-JS Dark/Mid-Dark/Cream;
   Links auf GitHub `studioBischof/SCHLAG` (README/Releases/Architecture/Handoff/Roadmap,
   `engine/firmware/LICENSE` + `NOTICE.md`).
 - **User-Entscheidungen (22.12.2026):** Verifikationspunkt 2 (dedizierte Tests für Multi-Out,

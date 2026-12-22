@@ -1,10 +1,15 @@
 """Vectorised SCHLAG logo (template: Schlag_Logo_Vorlage.png, 261 x 129).
 
 The red burst line was traced from the template with sub-pixel contour
-extraction (alpha >= 0.5, 8x upsampled) and simplified with Ramer-Douglas-
-Peucker (0.7 px). The burst is one filled outline in the template colour
-#D93B3B (theme accent red), so the former two-tone red/light-red line becomes
-a single highlight-red area without changing any spike or its coordinates.
+extraction (alpha >= 0.5, 8x upsampled) and then rebuilt as a clean 28-point
+polygon with sharp corners only: every long edge keeps its traced angle, and
+each corner (outer spike, inner notch, valley) is the exact intersection of
+its two adjacent edges. The former trace bevels/staircases and intermediate
+points are gone, the bottom outer edge and the far-left near-vertical outer
+edge run straight into their corner, and every spike is a single sharp tip.
+The burst is one filled outline in the template colour #D93B3B (theme accent
+red), so the former two-tone red/light-red line becomes a single highlight-red
+area.
 
 The wordmark is the Roboto Black outline (Apache 2.0) in the template
 position: baseline y = 84, pen start x = 19, 44.3 px, tracking +0.25 px.
@@ -30,18 +35,17 @@ WHITE = "#EEF0F4"
 RED = "#D93B3B"
 
 # Burst outline in template coordinates (origin = top-left, x right, y down).
+# 28 points, sharp corners only: each vertex is the intersection of the two
+# straight edges meeting there (traced angles preserved, no bevels/steps).
 # Mirrors kSchlagBurstPoints in src/ui/SchlagLogo.cpp.
 BURST = [
-    (240.94, 69.56), (239.19, 71.19), (213.69, 78.69), (225.06, 88.94),
-    (203.94, 86.19), (201.19, 84.44), (200.31, 82.19), (205.94, 81.94),
-    (206.94, 80.81), (202.31, 76.81), (203.06, 75.31), (219.81, 70.81),
-    (218.44, 69.44), (202.06, 65.19), (202.06, 64.19), (208.19, 59.44),
-    (199.81, 58.94), (210.69, 41.19), (194.56, 51.06), (193.69, 50.81),
-    (193.44, 47.06), (190.69, 47.56), (190.31, 35.69), (183.56, 46.56),
-    (179.06, 41.56), (178.69, 45.56), (176.81, 46.94), (175.56, 41.44),
-    (176.31, 29.94), (182.31, 38.31), (194.44, 16.06), (195.19, 16.69),
-    (195.94, 36.31), (202.19, 31.69), (201.44, 39.44), (227.31, 24.19),
-    (225.19, 29.44), (211.19, 52.44), (226.06, 51.56), (214.44, 62.31),
+    (201.76, 85.91), (200.31, 82.19), (208.14, 81.84), (201.16, 75.82),
+    (221.73, 70.29), (201.09, 64.94), (208.19, 59.44), (199.81, 58.94),
+    (210.69, 41.19), (190.87, 53.32), (190.31, 35.69), (183.56, 46.56),
+    (179.06, 41.56), (178.69, 45.56), (175.12, 48.18), (176.31, 29.94),
+    (182.31, 38.31), (195.12, 14.82), (195.94, 36.31), (202.19, 31.69),
+    (201.44, 39.44), (228.99, 23.20), (211.19, 52.44), (226.06, 51.56),
+    (214.44, 62.31), (242.90, 70.10), (213.69, 78.69), (225.06, 88.94),
 ]
 
 # Roboto Black "SCHLAG" glyph outlines in the same template coordinates.

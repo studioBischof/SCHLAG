@@ -9,26 +9,23 @@ struct Point2
     float x, y;
 };
 
-// Red burst line outline in template coordinates (261 x 129). Traced from
-// Schlag_Logo_Vorlage.png at sub-pixel accuracy (alpha >= 0.5, 8x upsampled,
-// RDP 0.7 px). One closed polygon: every spike/valley of the template is kept,
-// but the shape is a single area filled with the highlight red instead of the
-// former red + light-red two-tone line.
+// Red burst line outline in template coordinates (261 x 129). Clean 28-point
+// polygon with sharp corners only: every long edge keeps its traced angle and
+// each corner (outer spike, inner notch, valley) is the exact intersection of
+// its two adjacent edges, so no bevels, staircases or intermediate points are
+// left. The bottom outer edge and the far-left near-vertical outer edge run
+// straight into their corner. One closed area filled with the highlight red.
 constexpr Point2 kSchlagBurstPoints[] = {
-    { 240.94f, 69.56f }, { 239.19f, 71.19f }, { 213.69f, 78.69f },
-    { 225.06f, 88.94f }, { 203.94f, 86.19f }, { 201.19f, 84.44f },
-    { 200.31f, 82.19f }, { 205.94f, 81.94f }, { 206.94f, 80.81f },
-    { 202.31f, 76.81f }, { 203.06f, 75.31f }, { 219.81f, 70.81f },
-    { 218.44f, 69.44f }, { 202.06f, 65.19f }, { 202.06f, 64.19f },
+    { 201.76f, 85.91f }, { 200.31f, 82.19f }, { 208.14f, 81.84f },
+    { 201.16f, 75.82f }, { 221.73f, 70.29f }, { 201.09f, 64.94f },
     { 208.19f, 59.44f }, { 199.81f, 58.94f }, { 210.69f, 41.19f },
-    { 194.56f, 51.06f }, { 193.69f, 50.81f }, { 193.44f, 47.06f },
-    { 190.69f, 47.56f }, { 190.31f, 35.69f }, { 183.56f, 46.56f },
-    { 179.06f, 41.56f }, { 178.69f, 45.56f }, { 176.81f, 46.94f },
-    { 175.56f, 41.44f }, { 176.31f, 29.94f }, { 182.31f, 38.31f },
-    { 194.44f, 16.06f }, { 195.19f, 16.69f }, { 195.94f, 36.31f },
-    { 202.19f, 31.69f }, { 201.44f, 39.44f }, { 227.31f, 24.19f },
-    { 225.19f, 29.44f }, { 211.19f, 52.44f }, { 226.06f, 51.56f },
-    { 214.44f, 62.31f },
+    { 190.87f, 53.32f }, { 190.31f, 35.69f }, { 183.56f, 46.56f },
+    { 179.06f, 41.56f }, { 178.69f, 45.56f }, { 175.12f, 48.18f },
+    { 176.31f, 29.94f }, { 182.31f, 38.31f }, { 195.12f, 14.82f },
+    { 195.94f, 36.31f }, { 202.19f, 31.69f }, { 201.44f, 39.44f },
+    { 228.99f, 23.20f }, { 211.19f, 52.44f }, { 226.06f, 51.56f },
+    { 214.44f, 62.31f }, { 242.90f, 70.10f }, { 213.69f, 78.69f },
+    { 225.06f, 88.94f },
 };
 
 // "SCHLAG" wordmark outlines, converted from Roboto Black (Apache 2.0) to
