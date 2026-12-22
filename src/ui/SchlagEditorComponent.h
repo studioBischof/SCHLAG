@@ -26,6 +26,7 @@
 #include "SeqPage.h"
 #include "MorphPage.h"
 #include "SettingsPage.h"
+#include "SchlagGraphWidgets.h"
 
 namespace polyui { class BrowserPopup; class PresetNameDialog; class HoverExplanationTipController; } // ui/BrowserPopup.h etc.
 
@@ -155,10 +156,14 @@ public:
 
     // 0..1 highlight strength; 0 = normal tab look.
     void setSignalLevel(float newLevel);
+    // MIDI Solo: the selected voice tab's title is highlighted red.
+    void setMidiSoloHighlight(bool shouldHighlight);
+    bool isMidiSoloHighlighted() const noexcept { return midiSoloHighlight; }
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
 
 private:
     float signalLevel = 0.0f;
+    bool midiSoloHighlight = false;
 };
 
 class SchlagEditorComponent : public juce::Component, private juce::Timer
@@ -174,10 +179,15 @@ public:
     int getTheme() const noexcept;
     void setVoice(int voice);
     void setPage(int page);
+    // MIDI Solo: channel-1 keyboard notes play the selected voice with the
+    // keyboard's pitch and velocity. The button shows a red dot when active.
+    void setMidiSoloActive(bool shouldBeActive);
+    bool isMidiSoloActive() const noexcept { return midiSoloActive; }
     // Morph preview: shows the morphed values of the current voice page in
     // the controls without changing any APVTS parameter (called by the 30 Hz
     // UI timer and after rebuilding the voice controls).
     void refreshMorphPreview();
+    bool lastMorphPreviewActive = false;
     // Greys out the Pan knob while the current voice is routed to a mono
     // direct output (Ch3..Ch8), where pan is not applied.
     void updatePanEnabledState();
@@ -233,6 +243,9 @@ private:
         int width = designtokens::columnWidth;
         int column = 0;
         int splitCount = 0;
+        // Hi-Hat full-width card control group sizes (OSC + AEG).
+        int hatOscCount = 0;
+        int hatAegCount = 0;
         bool visible = true;
         std::unique_ptr<polyui::MacroSixSectionFrame> frame;
         std::vector<SlotControl> controls;
@@ -249,12 +262,17 @@ private:
     void rebuildVoiceControls();
     void layoutSectionControls(VoiceSection& s);
     void updatePasteButtonState();
+    void syncMidiSoloVoice();
+    void updateMidiSoloHighlights();
+    void updateVisualCurves();
+    void applyHiHatOpenLabelColour();
 
     juce::AudioProcessorValueTreeState& apvts;
     SchlagController* controller = nullptr;
     int currentVoice = 0;
     int currentPage = 0;
     int currentTheme = 0;
+    bool midiSoloActive = false;
 
     std::vector<std::unique_ptr<polyui::MacroSixPushButton>> allTabs;
     std::array<polyui::MacroSixPushButton*, 6> voiceTabs { nullptr };
@@ -273,11 +291,11 @@ private:
     polyui::MacroSixPushButton nextPresetButton { ">" };
     polyui::MacroSixPushButton saveButton { "Save" };
     polyui::MacroSixPushButton saveAsButton { "Save As" };
+    polyui::MacroSixPushButton midiSoloButton { "MIDI SOLO" };
     polyui::MacroSixPushButton copyButton { "Copy Voice" };
     polyui::MacroSixPushButton pasteButton { "Paste Voice" };
 
     ClickableSectionFrame* oscFrame = nullptr;
-    bool hiHatOpen = false;
     std::unique_ptr<polyui::MacroSixKnob> masterTuneKnob;
     std::unique_ptr<polyui::MacroSixKnob> morphKnob;
     std::unique_ptr<polyui::MacroSixKnob> sampleRateKnob;
@@ -287,6 +305,12 @@ private:
     float headerMeterLevel = 0.0f;
 
     std::vector<VoiceSection> sections;
+
+    schlagui::CurvePlot aegCurve { false };
+    schlagui::CurvePlot filterCurve { true };
+    std::unique_ptr<schlagui::ScopeSection> scopeSection;
+    std::array<int, 16> lastCurveKey {};
+    bool lastCurveKeyValid = false;
 
     std::unique_ptr<polyui::MacroSixSectionFrame> mixerFrame;
     std::vector<std::unique_ptr<juce::Component>> mixerControls;

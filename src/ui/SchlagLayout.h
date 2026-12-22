@@ -15,11 +15,14 @@ namespace schlagui
 inline constexpr int kContentWidth = 3 * designtokens::columnWidth
                                      + 2 * designtokens::columnGap;
 inline constexpr int kEditorW = 2 * designtokens::edgeMargin + kContentWidth;
-inline constexpr int kEditorH = designtokens::editorHeight;
+// Taller than KLANG's 696 px: the voice pages need room for the AEG/filter
+// curve plots and the SCOPE section below CLICK; Copy/Paste sit under the
+// Voice Mixer in the third column so the height stays compact.
+inline constexpr int kEditorH = 776;
 inline constexpr int kTopBarHeight = designtokens::headerHeight;
 inline constexpr int kNavRowHeight = 28;
 inline constexpr int kBodyTop = kTopBarHeight + kNavRowHeight + 2;
-inline constexpr int kBodyHeight = designtokens::columnBottom - kBodyTop;
+inline constexpr int kBodyHeight = kEditorH - kBodyTop - designtokens::edgeMargin;
 inline constexpr int kContentRight = designtokens::edgeMargin + kContentWidth;
 
 inline constexpr const char* const kVoiceNames[6] = {

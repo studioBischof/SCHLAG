@@ -22,6 +22,9 @@
 #include "Soundengine/FxBus.h"
 
 INDTCMZ CymbalVoice cymbalVoice;
+
+// SCHLAG scope capture (engine/lxr_bridge.c)
+extern float lxr_pre_block[6][OUTPUT_DMA_SIZE];
 //---------------------------------------------------
 void Cymbal_setPan(const uint8_t pan)
 {
@@ -166,6 +169,9 @@ void Cymbal_calcSyncBlock(int16_t* buf, const uint8_t size)
 		bufferTool_addBuffersSaturating(mod,mod2,size);
 
 		calcNextOscSampleFmBlock(&cymbalVoice.osc,mod,buf,size,1.f, cymbalVoice.pwm) ;
+		// SCHLAG scope capture: pre-filter oscillator block (read-only)
+		for (int i = 0; i < size; i++)
+			lxr_pre_block[4][i] = (float) buf[i] * (1.f / 32768.f);
 #if USE_REVERB
 		if(fxBus.fxType != FX_REVERB)
 		{

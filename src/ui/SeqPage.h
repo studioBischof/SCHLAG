@@ -30,7 +30,7 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
 
     // Call after PresetManager::loadProjectPatterns replaced the 64 slots:
-    // reloads the cache and lets the kit-follow timer load slot 0's kit.
+    // reloads the cache and loads slot 0's kit when kit-follow is on.
     void patternSetLoaded();
 
     // Shows one pattern slot in the editor and requests it on the engine.
@@ -81,7 +81,6 @@ private:
     void loadPatternLocation (const schlag::PresetManager::PatternLocation& location,
                               bool suppressKitFollow);
     void updatePresetPatternButton();
-    void maybeFollowKit(int activePattern);
     void timerCallback() override;
 
     schlag::PatternModel* activeModel() const;
@@ -129,11 +128,6 @@ private:
     int lengthDragStartValue = 16;
     int detailDragTrack = -1;
     int detailDragLastStep = -1;
-
-    // -2 = no tick seen yet, -1 = force a kit load for the current pattern.
-    int lastFollowedActive = -2;
-    // Active pattern slot whose kit-follow load should be skipped once.
-    int suppressKitFollowActive = -1;
 
     schlag::PatternBytes cached {};
 

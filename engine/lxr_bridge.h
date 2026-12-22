@@ -49,6 +49,15 @@ void lxr_set_direct_mask(uint8_t mask);
 // Last rendered block of one decimated mono voice (0..5), LXR_BLOCK_FRAMES samples -1..1.
 void lxr_get_direct_block(uint8_t voice, float *out);
 
+// Pre-filter oscillator / noise block of one voice (0-2 Drum 1-3, 3 Snare, 4 Cymbal, 5 Hihat),
+// LXR_BLOCK_FRAMES samples, normalised like lxr_render() (-1..1).
+void lxr_get_pre_block(uint8_t voice, float *out);
+// Current LFO output value of one voice (0-2 Drum 1-3, 3 Snare, 4 Cymbal, 5 Hihat,
+// 6 Hihat open). Returns 0 for anything else.
+float lxr_get_lfo_value(uint8_t voice);
+// Current amp envelope gain of one voice (0..1, read-only). Gates the PRE scope.
+float lxr_get_voice_gain(uint8_t voice);
+
 // ---- ENTROPIA MOD FX (lxr_entropia.c): per-voice sends to delay, ring and reverb, then a master
 // filter, drive and compressor, all at once. Off = the LXR's own single FX bus (CLASSIC).
 enum {

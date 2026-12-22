@@ -31,6 +31,32 @@ public:
     virtual void copyVoice (int /*voice*/) {}
     virtual bool pasteVoice (int /*voice*/) { return false; }
     virtual bool canPasteVoice (int /*voice*/) const { return false; }
+
+    // Visual scope: selected engine voice (0..5) and mode 0=PRE, 1=POST,
+    // 2=LFO. The processor captures the chosen signal on the audio thread and
+    // exposes a lock-free sample history.
+    virtual void setScopeSelection (int /*engineVoice*/, int /*mode*/) {}
+    virtual std::uint64_t getScopeRevision() const { return 0; }
+    virtual int getScopeSource() const { return -1; }
+    virtual double getScopeSampleRate() const { return 0.0; }
+    virtual int readScopeSamples (float* /*dest*/, int /*maxSamples*/) const { return 0; }
+
+    // MIDI Solo: channel-1 keyboard notes play the selected voice with the
+    // keyboard's pitch and velocity. The editor keeps the processor's selected
+    // engine voice (0..6, Hi-Hat open = 6) and the Solo toggle in sync.
+    virtual void setMidiSolo (bool /*active*/) {}
+    virtual bool isMidiSoloActive() const { return false; }
+    virtual void setMidiSoloVoice (int /*engineVoice*/) {}
+
+    // Kit Follow is handled globally by the processor, independent of whether
+    // an editor is open. PatternPage uses followKitForPattern for an immediate
+    // load after a pattern set replaces the slots, takeKitFollowPreset to
+    // update the preset display after an audio-thread pattern switch, and
+    // cancelPendingKitFollow before a manual preset load.
+    virtual int followKitForPattern (int /*patternNr*/) { return -1; }
+    virtual int takeKitFollowPreset() { return -1; }
+    virtual void cancelPendingKitFollow() {}
+
     // "I feel lucky": randomize the six voices' sound parameters.
     virtual void randomizeKit (uint32_t /*seed*/) {}
 };

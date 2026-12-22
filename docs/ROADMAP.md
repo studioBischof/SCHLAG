@@ -4,6 +4,17 @@ Dieses Dokument ist die aktuelle Backlog-Liste nach Abschluss von MVP + Presets/
 Es ergänzt `docs/HANDOFF.md` (Design/Interaktion) und `docs/ARCHITECTURE.md` (Architektur, Status,
 Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge“** starten.
 
+**Release 0.2.0-alpha (22.12.2026):** gepackt als
+`SCHLAG-0.2.0-alpha-win64.zip` (Tag `v0.2.0-alpha`; `SCHLAG.vst3`, `SCHLAG.clap`,
+`SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`; Release-Notes
+`docs/RELEASE-NOTES-0.2.0-alpha.md`). Neu: AEG-/Filter-Kurvengrafiken, SCOPE (PRE/POST/LFO),
+MIDI Solo, Hi-Hat zweispaltig, Editor **740×776** (Copy/Paste unter VOICE MIXER in Spalte 3);
+Host Tail 8 s / Latenz 1 Sample; globales Kit Follow im Processor (auch headless);
+State-Mutes/Validierung; CLAP-Block-Split-Kompensation; Threading-/Preset-Fixes;
+Performance (applyKit-Cache, Rescan-/GuiState-Cache, `PatternModel`-Deque,
+Resampler-Ringpuffer, `SeqClock`-Mikrooptimierung, UI-Caches); Harness `--graphs`,
+`--skipbench`, **23 Gates** in `tools/run-checks.ps1`, `SCHLAGTests` 5280 Checks.
+
 ---
 
 ## 0. Kurzstatus (was bereits steht)
@@ -76,9 +87,18 @@ Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge�
   (0..127, Default 0) in der APVTS → `LXR_FX_SEND + bus*6 + voice`; tote Regler
   `fxVerbType` / `fxDriveBias` / `fxCompKnee` aus UI und APVTS entfernt; `preview/mockup_fx*.png`
   aktualisiert.
-- **UI-Skalierung (21.12.2026):** Plugin-Editor proportional skalierbar: Designgröße 740×696,
-  Fenster 555×522 bis 1480×1392, festes Seitenverhältnis 740/696, Inhalt per `AffineTransform`
-  skaliert und zentriert; Test `SCHLAGRender --resize`.
+- **UI-Skalierung (21.12.2026; Geometrie 0.2.0-alpha: 740×776):** Plugin-Editor proportional
+  skalierbar: Designgröße **740×776** (`kEditorH = 776`), Fenster 555×582 bis 1480×1552,
+  festes Seitenverhältnis 740/776, Inhalt per `AffineTransform` skaliert und zentriert;
+  Test `SCHLAGRender --resize`.
+- **UI 0.2.0-alpha (22.12.2026):** AEG-Envelope-Grafik (Firmware-`slopeEg2`-Simulation,
+  log-Zeitachse 1 ms–30 s, Repeat-Zyklen, Attack 0; Hi-Hat weiße Decay-Closed- + rote
+  Decay-Open-Kurve), Filter-Frequenzgang-Grafik, SCOPE unter CLICK mit PRE/POST/LFO
+  (PRE amp-EG-gated, POST Voice-Block, LFO live; VBlank-60fps-Pacing, Hintergrundkurven im
+  LFO-Modus pausiert), MIDI Solo (roter Punkt, Kanal-1-Keyboard spielt gewählte Voice mit
+  Pitch+Velocity, Voice-Tab rot), Hi-Hat wieder zweispaltig (HI-HAT-Karte OSC + ein AEG
+  Attack/Dec CL/Slope/Dec OP, Dec OP rot; FILTER/MIX/VOICE MIXER in Spalte 3),
+  Copy/Paste unter VOICE MIXER (Spalte 3). Test `SCHLAGRender --graphs`.
 - **Engine-Härtung (F1, 21.12.2026):** Firmware-Review-Fixes aus Tack/OpenElixir/AnalogModels,
   u. a. TiltEq-DC-Clamp, `clockSync`-Division durch 0, Decay-EG-NaN bei Slope 127,
   Snare-/Compressor-Sättigung, Ringmod-Mono-Fix, MIDI-CC-Bounds (`[0x100]`), NRPN-Guard,
@@ -156,7 +176,8 @@ Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge�
 - **Tests/Gates:** `SCHLAGTests` (5280 Checks, PatternModel inkl. `testUndoRedo`, 0 failed);
   `SCHLAGRender` Modi `--engine`, `--smoke`, `--seq`, `--seqedit`, `--state`, `--idle`, `--meter`,
   `--hihat`, `--presets`, `--presetbrowser`, `--fx`, `--resize`, `--morph`, `--morphdisplay`,
-  `--voiceclip`, `--midiinput`, `--multiinstance`, `--logo`, `--snapshot`; Idle zusätzlich
+  `--voiceclip`, `--midiinput`, `--graphs`, `--skipbench`, `--multiinstance`, `--logo`,
+  `--snapshot`; `tools/run-checks.ps1` bündelt 23 Gates; Idle zusätzlich
   `--idle processor-fx-sends`. `--seqedit` prüft: Lock-Liste/Mapping, kitFollow (Default ON) /
   noteLock (Default OFF, NOTE-Lane-Edit setzt noteLock=0), p114 Range/Clamp und Hörbarkeit bei 1,
   Detail-Felder-Roundtrip inkl. Param 128, Track-Länge (inkl. Doppelklick = Original-Länge),
@@ -197,7 +218,8 @@ Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge�
   Voices, Save Morph to Kit A, Settings-Persistenz und Pan-Dimmen sind als „im Stand so ok und
   abgenommen“ akzeptiert (= erledigt, keine zusätzlichen Tests); die bestehenden `SCHLAGRender`-Modi
   (u. a. `--morph`, `--morphdisplay`, `--state`, `--fx`, `--resize`, `--midiinput`, `--presets`,
-  `--presetbrowser`, `--seqedit`, `--multiinstance`) laufen grün.
+  `--presetbrowser`, `--seqedit`, `--graphs`, `--multiinstance`) laufen grün; `tools/run-checks.ps1`
+  bündelt 23 Gates; `--skipbench` ist ein diagnostischer SeqClock-Benchmark.
 - **Save / Save As Dialoge + Description (22.12.2026):** KLANG-`polyui::PresetNameDialog`
   (`ui/PresetDialog.h` aus KLANG shared) in `SchlagEditorComponent` eingebunden
   (`showSavePresetDialog`) und ersetzt den nativen FileChooser. Save bei User-Preset: Dialog
@@ -220,6 +242,16 @@ Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge�
   In-place-Description-Update, Ordner bleibt; `--seqedit` prüft Save-As öffnet PresetNameDialog,
   Name+Description-Felder, Accept schreibt XML, Save-Dialog zeigt gespeicherte Description und
   aktualisiert in place.
+- **Host/State/Performance 0.2.0-alpha (22.12.2026):** Tail **8 s** (`kTailLengthSeconds`) und
+  Latenz **1 Sample** (`setLatencySamples(1)`); globales Kit Follow läuft im Processor (auch
+  headless/ohne Editor); Track-Mutes werden im State (`mutes`) gespeichert, Version/Payloads
+  vor dem Anwenden validiert (unbekannte Version/fehlerhafte Base64 ignorieren); CLAP-Block-
+  Split-Kompensation (`hostSplitOffsetBeats`); Threading-/Preset-Fixes; Performance:
+  `applyKit`-Parameter-Pointer-Cache, Rescan-/User-Preset- und GuiState-Caches,
+  `PatternModel`-Deque, Resampler-Ringpuffer (`kRingSize = 4096`), `SeqClock`-
+  Mikrooptimierung, UI-Caches (Kurven-/Meter-Pfade). Bewusst offen/akzeptiert (Audit):
+  `SeqClock`-Shuffle/Large-Locate-Skip (`--skipbench`), `fxSetMode`-Memset, `SafetyStage`,
+  MIDI-Note-Off, CLAP-Bus-Wrapper.
 - **Mehrinstanz-Isolation (E.1 erledigt, 22.12.2026):** Engine nicht mehr STATIC-Lib, sondern
   `lxr_engine.dll` (`add_library(lxr_engine_dll SHARED ${SCHLAG_ENGINE_OBJS} engine/lxr_dll_anchor.c)`,
   `WINDOWS_EXPORT_ALL_SYMBOLS TRUE`; `engine/lxr_dll_anchor.c` liefert MSVC-CRT/DLL-Startup).
@@ -236,7 +268,7 @@ Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge�
   identische Werte; alle Tests grün.
 - **Landing Page (22.12.2026):** `docs/index.html` neu (analog KLANG `docs/index.html`, gleiche
   Mid-Dark-Optik/Sections Header/Hero/Screenshot mit Theme-Switch/Features/Download & Install/Docs/
-  Footer) mit SCHLAG-Inhalten (v0.1.0, Windows x64, VST3+CLAP+Standalone, 6 Voices/LXR-Firmware,
+  Footer) mit SCHLAG-Inhalten (Version 0.2.0-alpha, Windows x64, VST3+CLAP+Standalone, 6 Voices/LXR-Firmware,
   7×64 Sequencer, 167 Kits, 9 Pattern-Sets, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
   Multi-Instanz); Screenshots `docs/screenshot-dark.png`, `docs/screenshot-middark.png`,
   `docs/screenshot-cream.png` (aus SCHLAGMockup Drum-1-Snapshot); `docs/.nojekyll`; Inline-Burst-SVG
@@ -258,6 +290,10 @@ Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge�
   zurückgestellt/optional, nicht aktuell priorisiert. Übrige Optionen (B.3 MixerCurveOverlay,
   B.4 Meter-Position, D Preset-Kuration/Verwaltung/Live-Import, E.2 Release-Paketierung/pluginval/
   Manual, FIRMWARE-IDEAS F2–F7) bleiben als optionale/spätere Punkte gemerkt.
+- **Audit-Punkte bewusst offen/akzeptiert (22.12.2026):** `SeqClock`-Shuffle und
+  Large-Locate-Skip (O(steps)-Fast-Forward, `--skipbench`), `fxSetMode`-Memset, `SafetyStage`,
+  MIDI-Note-Off-Behandlung, CLAP-Bus-Wrapper — nicht geändert, Verhalten/Doku bleibt wie
+  auditiert.
 - **Deploy:** VST3/CLAP werden nach jedem Build automatisch per POST_BUILD über
   `../KLANG/cmake/deploy-vst3.ps1` nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`
   kopiert (Lock-Handling über `.old`); CLAP-Build in `build-clap` mit `-DSCHLAG_CLAP=ON`.
@@ -555,11 +591,13 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    `LXR-02/src/engine.rs`. Test `SCHLAGRender --multiinstance`: zwei LxrEngine gleichzeitig
    (Parameteränderung isoliert, B still) und zwei SchlagAudioProcessor gleichzeitig; Temp-Kopien
    entfernt.
-2. **Release-Paketierung:** POST_BUILD-Deploy für VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3`
-   und `../CLAP/SCHLAG.clap`); Root-`LICENSE` + `NOTICE.md` liegen im Repo, müssen aber noch in
-   den Release-Zip (Artefakte) mit; offen: kein `pluginval`-Lauf, Version v0.1.0 und
-   Manual/README für Endnutzer; Deploy-Skript liegt in
-   `../KLANG/cmake/deploy-vst3.ps1` (optional ins Projekt `cmake/` kopieren).
+2. **Release-Paketierung (0.2.0-alpha teilweise erledigt, 22.12.2026):** POST_BUILD-Deploy für
+   VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`);
+   Release-Zip `SCHLAG-0.2.0-alpha-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
+   `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md` (Release-Notes
+   `docs/RELEASE-NOTES-0.2.0-alpha.md`); offen/optional: `pluginval`-Lauf, Endnutzer-Manual;
+   Deploy-Skript liegt in `../KLANG/cmake/deploy-vst3.ps1` (optional ins Projekt `cmake/`
+   kopieren).
 3. **CLAP:** Basis-Build vorhanden; polyphone Modulation/CLAP-Parameter (wie KLANG) optional später.
 4. Tests/CI-Denken: bestehende `SCHLAGRender`-Modi als Gate nutzen; neue Features mit eigenem
    Modus/Check verifizieren (Unit-Tests nicht wieder löschen).
@@ -596,8 +634,9 @@ Repo-Push auf `https://github.com/studioBischof/SCHLAG`. Übrige Punkte sind **o
    (Preset → Pattern, 9 Pattern-Sets, Mehrfach-Pattern-Auswahl per `PRESET PATTERN`-Button) sowie
    die UI-/Seq-Fixes sind erledigt, s. §C.)
 2. **Paket B-Rest — MixerCurveOverlay (B.3), Levelmeter-Position (B.4)** (Entscheidung mit User).
-3. **Paket E.2 — Release-Paketierung** (`LICENSE`/`NOTICE.md` in die Release-Artefakte packen,
-   `pluginval`, Manual/README für Endnutzer; Deploy-Skript optional ins Projekt kopieren).
+3. **Paket E.2 — Release-Paketierung** (0.2.0-alpha-Zip mit `LICENSE`/`NOTICE.md`/`README.md`
+   erledigt; offen/optional: `pluginval`, Endnutzer-Manual; Deploy-Skript optional ins Projekt
+   kopieren).
 4. **Paket D — Factory-Presets kuratieren** (D.1) nach User-Entscheidung; Preset-Umfang (D.2)
    klären; Preset-Verwaltung (D.3 Umbenennen), ELABS-Live-Import (D.4).
 5. **Optionale Erweiterungen aus `FIRMWARE-IDEAS.md`:** F2 (Reverb aktivieren `USE_REVERB`,

@@ -93,7 +93,7 @@ try {
         $modes = @(
             '--engine', '--multiinstance', '--state', '--seqedit',
             '--meter', '--hihat', '--fx', '--resize', '--morph',
-            '--voiceclip', '--midiinput', '--morphdisplay',
+            '--voiceclip', '--midiinput', '--morphdisplay', '--graphs',
             '--presets', '--presetbrowser',
             '--idle processor', '--idle engine-classic', '--idle engine-entropia',
             '--idle processor-fxoff'

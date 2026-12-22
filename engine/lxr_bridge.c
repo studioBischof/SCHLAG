@@ -87,6 +87,8 @@ uint8_t lxr_meter_peak[6];
 // SCHLAG Multi-Out state (read by mixer.c).
 uint8_t lxr_direct_mask = 0;
 float lxr_direct_block[6][LXR_BLOCK_FRAMES];
+// SCHLAG scope capture: pre-filter voice blocks (written by the DSP voice files).
+float lxr_pre_block[6][LXR_BLOCK_FRAMES];
 
 void lxr_set_direct_mask(uint8_t mask)
 {
@@ -101,6 +103,45 @@ void lxr_get_direct_block(uint8_t voice, float *out)
 		out[i] = lxr_direct_block[voice][i];
 }
 
+void lxr_get_pre_block(uint8_t voice, float *out)
+{
+	if (voice >= 6 || out == NULL)
+		return;
+	for (int i = 0; i < LXR_BLOCK_FRAMES; i++)
+		out[i] = lxr_pre_block[voice][i];
+}
+
+float lxr_get_lfo_value(uint8_t voice)
+{
+	switch (voice) {
+	case 0:
+	case 1:
+	case 2: return voiceArray[voice].lfo.modTarget.lastVal;
+	case 3: return snareVoice.lfo.modTarget.lastVal;
+	case 4: return cymbalVoice.lfo.modTarget.lastVal;
+	case 5:
+	case 6: return hatVoice.lfo.modTarget.lastVal;
+	default: return 0.0f;
+	}
+}
+
+// Current amp envelope value of a voice (0..1, read-only). Used to gate the
+// PRE scope trace so the free-running oscillator is only shown while a note
+// actually sounds.
+float lxr_get_voice_gain(uint8_t voice)
+{
+	switch (voice) {
+	case 0:
+	case 1:
+	case 2: return (float)voiceArray[voice].ampFilterInput;
+	case 3: return snareVoice.egValueOscVol;
+	case 4: return cymbalVoice.egValueOscVol;
+	case 5:
+	case 6: return hatVoice.egValueOscVol;
+	default: return 0.0f;
+	}
+}
+
 void lxr_get_voice_levels(uint8_t *out6)
 {
 	for (int i = 0; i < 6; i++) {
@@ -113,6 +154,7 @@ void lxr_init(void)
 {
 	memset(lxr_meter_peak, 0, sizeof lxr_meter_peak);
 	memset(lxr_direct_block, 0, sizeof lxr_direct_block);
+	memset(lxr_pre_block, 0, sizeof lxr_pre_block);
 	lxr_direct_mask = 0;
 	mixer_init();
 	parameterArray_init();

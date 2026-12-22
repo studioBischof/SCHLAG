@@ -23,6 +23,9 @@
 //instance of the snare voice
 INDTCMZ SnareVoice snareVoice;
 
+// SCHLAG scope capture (engine/lxr_bridge.c)
+extern float lxr_pre_block[6][OUTPUT_DMA_SIZE];
+
 //---------------------------------------------------
 void Snare_setPan(const uint8_t pan)
 {
@@ -151,6 +154,9 @@ void Snare_calcSyncBlock(int16_t* buf, const uint8_t size)
 	int16_t oscBuf[size];
 
 	calcNoiseBlock(&snareVoice.noiseOsc,buf,size,0.9f);
+	// SCHLAG scope capture: pre-filter noise branch (read-only)
+	for (int i = 0; i < size; i++)
+		lxr_pre_block[3][i] = (float) buf[i] * (1.f / 32768.f);
 #if USE_REVERB
 	if(fxBus.fxType != FX_REVERB)
 	{

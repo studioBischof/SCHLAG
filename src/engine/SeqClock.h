@@ -30,18 +30,32 @@ public:
     template <typename OnBeat>
     void advanceTo (LxrEngine& engine, double beat, OnBeat&& onBeat)
     {
-        while (running && tickTime (engine, nextTick) <= beat)
+        // Micro-optimised tick loop: nextTick is always >= 0, so the floor
+        // division reduces to integer division and the tick time is computed
+        // inline with the exact same arithmetic as before.
+        while (running)
         {
-            if (nextTick % (int64_t) kTicksPerBeat == 0)
-                onBeat (engine, nextTick / (int64_t) kTicksPerBeat);
+            const int64_t step = nextTick / 24;
+            const double grid = (double) nextTick / kTicksPerBeat;
+            double when = grid;
+            if ((step & 1) != 0)
+            {
+                const double delay = (double) engine.seqShuffle() * 16.0;
+                const double delayed = (double) (step * 24) / kTicksPerBeat
+                                       + delay / kTicksPerBeat;
+                if (delayed > when)
+                    when = delayed;
+            }
+            if (when > beat)
+                break;
+            if (step % 4 == 0 && (nextTick % 24) == 0)
+                onBeat (engine, step / 4);
             engine.seqTick();
             ++nextTick;
         }
     }
 
 private:
-    static double tickTime (const LxrEngine& engine, int64_t tick);
-
     bool running = false;
     // next tick to play, counted from the host's beat 0
     int64_t nextTick = 0;

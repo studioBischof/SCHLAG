@@ -125,6 +125,10 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     sentFx.fill (std::numeric_limits<float>::quiet_NaN());
     resetSentState();
 
+    // The resampler maps host time n to engine time n*step - 1 sample; report
+    // that one-sample delay so the host can compensate it.
+    setLatencySamples (1);
+
     // Remembered Settings-page values (theme lives with the editor).
     // Headless test binaries disable this so they stay independent of the
     // user's Documents/SCHLAG/ui/gui-state.json.
@@ -137,6 +141,7 @@ SchlagAudioProcessor::SchlagAudioProcessor()
 
 SchlagAudioProcessor::~SchlagAudioProcessor()
 {
+    cancelPendingUpdate();
     apvts.removeParameterListener ("morphKitA", this);
 }
 
@@ -174,14 +179,23 @@ void SchlagAudioProcessor::resetSentState()
 
 void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    currentSampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
-    currentBlockSize = samplesPerBlock;
+    currentSampleRate.store (sampleRate > 0.0 ? sampleRate : 48000.0, std::memory_order_release);
+    currentBlockSize.store (samplesPerBlock, std::memory_order_release);
 
-    engine.init();
+    const bool engineLoaded = engine.init();
     engine.setDirectMask (0);
-    resampler.setHostRate (currentSampleRate);
-    safetyStage.prepare (currentSampleRate);
+    resampler.setHostRate (currentSampleRate.load (std::memory_order_acquire));
+    resampler.onBlockRendered = [this] { captureScopeBlock(); };
+    scopeSource.store (-1, std::memory_order_release);
+    scopeWritePos.store (0, std::memory_order_release);
+    scopeValidSamples.store (0, std::memory_order_release);
+    scopeRevision.fetch_add (1, std::memory_order_acq_rel);
+    safetyStage.prepare (currentSampleRate.load (std::memory_order_acquire));
     clock = SeqClock();
+    lastRawHostPpq = 0.0;
+    hostSplitOffsetBeats = 0.0;
+    lastHostBlockSamples = 0;
+    haveLastHostPpq = false;
 
     // Voice level now comes from the kit's Volume parameters (p88..p93, the
     // VOICE MIXER faders); the firmware's fader gain stays at unity.
@@ -195,24 +209,31 @@ void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
         lv.store (0.0f, std::memory_order_relaxed);
     outputLevel.store (0.0f, std::memory_order_relaxed);
 
-    engineReady = true;
+    engineReady.store (false, std::memory_order_release);
     resetSentState();
     patternModel.markAllDirty();
 
-    volumeSmoothed.reset (currentSampleRate, 0.01);
+    observedKitFollowActive = -1;
+    pendingKitFollowPattern.store (-1, std::memory_order_release);
+    pendingUiKitFollowPreset.store (-1, std::memory_order_release);
+    kitFollowHandledPattern.store (-1, std::memory_order_release);
+
+    volumeSmoothed.reset (currentSampleRate.load (std::memory_order_acquire), 0.01);
     const float vol = masterVolumePtr != nullptr ? masterVolumePtr->load() / 100.0f : 0.8f;
     volumeSmoothed.setCurrentAndTargetValue (vol);
 
     internalBeat = 0.0;
     internalWasPlaying = false;
     recorded = false;
+    engineReady.store (engineLoaded, std::memory_order_release);
 }
 
 void SchlagAudioProcessor::releaseResources()
 {
-    if (engineReady)
+    if (engineReady.load (std::memory_order_acquire))
         clock.stop (engine);
-    engineReady = false;
+    resampler.onBlockRendered = nullptr;
+    engineReady.store (false, std::memory_order_release);
 }
 
 void SchlagAudioProcessor::setRecording (bool on)
@@ -225,12 +246,11 @@ void SchlagAudioProcessor::setTrackMuted (int track, bool muted)
 {
     if (track < 0 || track >= schlag::kNumTracks)
         return;
-    auto mask = patternModel.mutes.load();
+    const uint8_t bit = (uint8_t) (1u << track);
     if (muted)
-        mask |= (uint8_t) (1u << track);
+        patternModel.mutes.fetch_or (bit, std::memory_order_acq_rel);
     else
-        mask &= (uint8_t) ~(1u << track);
-    patternModel.mutes.store (mask);
+        patternModel.mutes.fetch_and ((uint8_t) ~bit, std::memory_order_acq_rel);
 }
 
 bool SchlagAudioProcessor::isTrackMuted (int track) const
@@ -249,7 +269,7 @@ void SchlagAudioProcessor::triggerVoice (int voice, uint8_t velocity)
 
 void SchlagAudioProcessor::syncParameters()
 {
-    if (!engineReady)
+    if (! engineReady.load (std::memory_order_acquire))
         return;
 
     const bool morphOn = morphOnPtr != nullptr && morphOnPtr->load() > 0.5f;
@@ -301,7 +321,7 @@ void SchlagAudioProcessor::syncParameters()
 
 void SchlagAudioProcessor::syncSequencer (double bpm)
 {
-    if (!engineReady)
+    if (! engineReady.load (std::memory_order_acquire))
         return;
 
     const int bpmInt = (int) std::lround (std::clamp (bpm, 1.0, 999.0));
@@ -336,11 +356,13 @@ void SchlagAudioProcessor::syncSequencer (double bpm)
                         // Note Lock: every step plays at the loaded kit's pitch.
                         schlag::PatternBytes copy = p;
                         schlag::lockNotes (copy);
-                        engine.seqReadPattern ((uint8_t) nr, copy.data(), copy.size());
+                        if (! engine.seqReadPattern ((uint8_t) nr, copy.data(), copy.size()))
+                            patternModel.markDirty (nr);
                     }
                     else
                     {
-                        engine.seqReadPattern ((uint8_t) nr, p.data(), p.size());
+                        if (! engine.seqReadPattern ((uint8_t) nr, p.data(), p.size()))
+                            patternModel.markDirty (nr);
                     }
                 }
             }
@@ -378,7 +400,7 @@ void SchlagAudioProcessor::syncSequencer (double bpm)
 
 void SchlagAudioProcessor::trigger (uint8_t voice, uint8_t note, uint8_t velocity)
 {
-    if (!engineReady)
+    if (! engineReady.load (std::memory_order_acquire))
         return;
     const int tune = masterTunePtr != nullptr ? (int) std::lround ((double) masterTunePtr->load()) : 0;
     const int played = std::clamp ((int) note + tune, 0, 127);
@@ -402,6 +424,13 @@ void SchlagAudioProcessor::handleMidiMessage (const juce::MidiMessage& message)
 
     if (channel == 1)
     {
+        if (midiSoloEnabled.load (std::memory_order_acquire))
+        {
+            const int soloVoice = std::clamp (midiSoloVoice.load (std::memory_order_acquire), 0, 6);
+            trigger ((uint8_t) soloVoice, (uint8_t) note, vel);
+            return;
+        }
+
         // Channel 1 pads trigger the seven voices (DR1, DR2, DR3, SNR, CYM, CL HH, OP HH)
         // at kit pitch starting at the chosen start note C1..C4 (36/48/60/72). The layout
         // either maps 7 chromatic keys or only the white keys C D E F G A B.
@@ -442,15 +471,17 @@ void SchlagAudioProcessor::handleMidiMessage (const juce::MidiMessage& message)
 
 void SchlagAudioProcessor::publishSequencer()
 {
-    if (!engineReady)
+    if (! engineReady.load (std::memory_order_acquire))
         return;
 
     std::array<uint8_t, schlag::kNumTracks> steps {};
     for (int t = 0; t < schlag::kNumTracks; ++t)
         steps[(size_t) t] = engine.seqStepIndex ((uint8_t) t);
 
-    patternModel.publish (engine.seqActivePattern(), engine.seqPendingPattern(),
+    const uint8_t activePattern = engine.seqActivePattern();
+    patternModel.publish (activePattern, engine.seqPendingPattern(),
                           clock.isRunning(), steps);
+    updateKitFollow (activePattern);
     patternModel.addFired (engine.takeTriggered());
 
     if (recorded)
@@ -476,7 +507,7 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     for (int ch = getTotalNumInputChannels(); ch < getTotalNumOutputChannels(); ++ch)
         buffer.clear (ch, 0, numSamples);
 
-    if (!engineReady || numSamples <= 0)
+    if (! engineReady.load (std::memory_order_acquire) || numSamples <= 0)
     {
         buffer.clear();
         return;
@@ -488,6 +519,7 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // ---- transport / tempo
     double bpm = 120.0;
     bool hostPlaying = false;
+    bool hostHasPpq = false;
     double hostBeat = 0.0;
     if (auto* ph = getPlayHead())
     {
@@ -497,8 +529,36 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             if (auto b = pos->getBpm())
                 bpm = juce::jlimit (20.0, 300.0, *b);
             if (auto ppq = pos->getPpqPosition())
+            {
                 hostBeat = *ppq;
+                hostHasPpq = true;
+            }
         }
+    }
+
+    const double sampleRate = currentSampleRate.load (std::memory_order_acquire);
+    double transportBeat = hostBeat;
+    if (hostPlaying && hostHasPpq)
+    {
+        // CLAP can split one host block at parameter events while reporting
+        // the same block-start PPQ to every part; carry the accumulated time
+        // forward so the sequencer and FX clock do not restart on the second
+        // part.
+        if (haveLastHostPpq && std::abs (hostBeat - lastRawHostPpq) < 1.0e-9)
+            hostSplitOffsetBeats += (double) lastHostBlockSamples * bpm / 60.0
+                                    / juce::jmax (1.0, sampleRate);
+        else
+            hostSplitOffsetBeats = 0.0;
+        transportBeat = hostBeat + hostSplitOffsetBeats;
+        lastRawHostPpq = hostBeat;
+        lastHostBlockSamples = numSamples;
+        haveLastHostPpq = true;
+    }
+    else
+    {
+        hostSplitOffsetBeats = 0.0;
+        lastHostBlockSamples = numSamples;
+        haveLastHostPpq = false;
     }
 
     syncParameters();
@@ -510,29 +570,33 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             trigger ((uint8_t) v, 60, 100);
 
     const bool seqEnabled = seqOnPtr != nullptr && seqOnPtr->load() > 0.5f;
+    const bool hostClock = hostPlaying && hostHasPpq;
+    const bool hostFallbackClock = hostPlaying && ! hostHasPpq;
     const bool internalWant = internalPlaying.load (std::memory_order_acquire) && ! hostPlaying;
-    if (internalWant && ! internalWasPlaying)
+    const bool freeRunningClock = internalWant || hostFallbackClock;
+    if (freeRunningClock && ! internalWasPlaying)
         internalBeat = 0.0;
-    internalWasPlaying = internalWant;
+    internalWasPlaying = freeRunningClock;
 
-    const double beatsPerSample = bpm / 60.0 / currentSampleRate;
+    const double beatsPerSample = bpm / 60.0 / sampleRate;
     double seqBeat = 0.0;
     bool hasSeqBeat = false;
     if (seqEnabled)
     {
-        if (hostPlaying)
+        if (hostClock)
         {
-            seqBeat = hostBeat;
+            seqBeat = transportBeat;
             hasSeqBeat = true;
         }
-        else if (internalWant)
+        else if (freeRunningClock)
         {
             seqBeat = internalBeat;
             hasSeqBeat = true;
         }
     }
 
-    const double fxBeat = hostPlaying ? hostBeat : (internalWant ? internalBeat : -1.0);
+    const double fxBeat = hostClock ? transportBeat
+                                    : (freeRunningClock ? internalBeat : -1.0);
     engine.fxClock (fxBeat, (float) bpm);
 
     if (hasSeqBeat)
@@ -614,7 +678,7 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                              [] (LxrEngine&, int64_t) {});
 
         const float gain = volumeSmoothed.getNextValue();
-        const auto f = resampler.next (engine);
+        const auto f = resampler.next (engine, directMask);
         float outL = (f[0] + f[2]) * gain;
         float outR = (f[1] + f[3]) * gain;
         outL = safetyStage.subsonicGuard (0, outL);
@@ -654,7 +718,7 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (hasSeqBeat)
     {
         clock.endBlock (seqBeat + (double) numSamples * beatsPerSample);
-        if (! hostPlaying)
+        if (! hostClock)
             internalBeat += (double) numSamples * beatsPerSample;
     }
 
@@ -665,7 +729,8 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // cannot miss very short hits (e.g. DR3 with its short decay).
     uint8_t levels[6] = {};
     engine.readVoiceLevels (levels);
-    const float release = std::exp (-(float) numSamples / (float) (currentSampleRate * 0.25));
+    const float release = std::exp (-(float) numSamples
+                                    / (float) (currentSampleRate.load (std::memory_order_acquire) * 0.25));
     for (int i = 0; i < 6; ++i)
     {
         const float blockLevel = (float) levels[i] * (1.0f / 127.0f);
@@ -687,22 +752,25 @@ void SchlagAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto root = std::make_unique<juce::XmlElement> ("SCHLAG");
     root->setAttribute ("version", 1);
     root->setAttribute ("activePattern", (int) patternModel.activePattern());
+    root->setAttribute ("mutes", (int) patternModel.mutes.load (std::memory_order_acquire));
 
     // copyState() flushes pending parameter values into the tree first.
     auto paramsTree = apvts.copyState();
     if (auto paramsXml = paramsTree.createXml())
         root->addChildElement (paramsXml.release());
 
+    // Copy the pattern bytes under the model lock, but encode/write XML outside it.
+    juce::MemoryBlock blob ((size_t) schlag::kNumPatterns * (size_t) schlag::kPatternBytes);
     {
         std::lock_guard<std::mutex> lock (patternModel.getMutex());
-        juce::MemoryBlock blob ((size_t) schlag::kNumPatterns * (size_t) schlag::kPatternBytes);
         auto* dst = (uint8_t*) blob.getData();
         for (int nr = 0; nr < schlag::kNumPatterns; ++nr)
             std::memcpy (dst + (size_t) nr * schlag::kPatternBytes,
                          patternModel.pattern (nr).data(), schlag::kPatternBytes);
-        auto* patterns = root->createNewChildElement ("PATTERNS");
-        patterns->addTextElement (blob.toBase64Encoding().toStdString());
     }
+    auto* patterns = root->createNewChildElement ("PATTERNS");
+    patterns->addTextElement (blob.toBase64Encoding().toStdString());
+
     {
         // Kit-follow mapping for the 64 pattern slots (","-separated preset
         // indices, -1 = none); the embedded kit indices are stable.
@@ -723,66 +791,322 @@ void SchlagAudioProcessor::setStateInformation (const void* data, int sizeInByte
     if (root == nullptr || ! root->hasTagName ("SCHLAG"))
         return;
 
+    // Reject unknown state versions rather than silently misreading them.
+    if (root->hasAttribute ("version") && root->getIntAttribute ("version", 1) != 1)
+        return;
+
+    // Validate/decode all payloads before touching the live state.
+    juce::MemoryBlock patternsBlob;
+    bool hasPatterns = false;
+    int patternCount = 0;
+    if (auto* patternsXml = root->getChildByName ("PATTERNS"))
+    {
+        if (! patternsBlob.fromBase64Encoding (patternsXml->getAllSubText().toStdString()))
+            return;
+        const size_t total = patternsBlob.getSize();
+        if (total == 0 || (total % (size_t) schlag::kPatternBytes) != 0)
+            return;
+        patternCount = (int) std::min<size_t> ((size_t) schlag::kNumPatterns,
+                                               total / (size_t) schlag::kPatternBytes);
+        hasPatterns = true;
+    }
+
+    std::array<int, schlag::kNumPatterns> restoredKits {};
+    restoredKits.fill (-1);
+    bool hasKits = false;
+    if (auto* kitsXml = root->getChildByName ("PATTERN_KITS"))
+    {
+        const auto text = kitsXml->getAllSubText().trim();
+        juce::StringArray values;
+        values.addTokens (text, ",", "");
+        for (int nr = 0; nr < schlag::kNumPatterns && nr < values.size(); ++nr)
+            restoredKits[(size_t) nr] = std::max (-1, values[nr].getIntValue());
+        hasKits = true;
+    }
+
     if (auto* paramsXml = root->getChildByName ("PARAMETERS"))
         if (auto tree = juce::ValueTree::fromXml (*paramsXml); tree.isValid())
         {
             // Replacing the state changes morphKitA too; that must not load the
             // Kit A preset over the restored parameter values.
-            loadingState = true;
+            loadingState.store (true, std::memory_order_release);
             apvts.replaceState (tree);
             // Retired per-voice output routes (including Stereo 2) -> Stereo 1.
             schlag::normalizeLegacyOutputs (apvts);
-            loadingState = false;
+            loadingState.store (false, std::memory_order_release);
         }
 
-    if (auto* patternsXml = root->getChildByName ("PATTERNS"))
+    if (hasPatterns)
     {
-        juce::MemoryBlock blob;
-        if (blob.fromBase64Encoding (patternsXml->getAllSubText().toStdString()))
         {
             std::lock_guard<std::mutex> lock (patternModel.getMutex());
-            const size_t total = blob.getSize();
-            const size_t bytesPer = (size_t) schlag::kPatternBytes;
-            const int count = (int) std::min<size_t> ((size_t) schlag::kNumPatterns, total / bytesPer);
-            const auto* src = (const uint8_t*) blob.getData();
-            for (int nr = 0; nr < count; ++nr)
-                std::memcpy (patternModel.pattern (nr).data(), src + (size_t) nr * bytesPer, bytesPer);
+            const auto* src = (const uint8_t*) patternsBlob.getData();
+            for (int nr = 0; nr < patternCount; ++nr)
+                std::memcpy (patternModel.pattern (nr).data(),
+                             src + (size_t) nr * (size_t) schlag::kPatternBytes,
+                             (size_t) schlag::kPatternBytes);
         }
         patternModel.markAllDirty();
         patternModel.clearHistory();
-        std::array<int, schlag::kNumPatterns> restoredKits {};
-        restoredKits.fill (-1);
-        if (auto* kitsXml = root->getChildByName ("PATTERN_KITS"))
-        {
-            const auto text = kitsXml->getAllSubText().trim();
-            juce::StringArray values;
-            values.addTokens (text, ",", "");
-            for (int nr = 0; nr < schlag::kNumPatterns && nr < values.size(); ++nr)
-                restoredKits[(size_t) nr] = values[nr].getIntValue();
-        }
-        patternModel.setPatternKitPresets (restoredKits);
         patternModel.setLoadedProject (-1);
+    }
+    if (hasKits)
+        patternModel.setPatternKitPresets (restoredKits);
+
+    if (root->hasAttribute ("mutes"))
+    {
+        const int mutes = root->getIntAttribute ("mutes", 0);
+        if (mutes >= 0 && mutes <= 0x7f)
+            patternModel.mutes.store ((uint8_t) mutes, std::memory_order_release);
     }
 
     if (root->hasAttribute ("activePattern"))
-        patternModel.requestPattern (root->getIntAttribute ("activePattern", 0), true);
+        patternModel.requestPattern (root->getIntAttribute ("activePattern", 0), true, true);
 
+    cancelPendingKitFollow();
     forceSync.store (true, std::memory_order_release);
 }
 
-void SchlagAudioProcessor::parameterChanged (const juce::String& parameterID, float newValue)
+int SchlagAudioProcessor::applyKitFollowForPattern (int patternNr)
 {
-    if (loadingState || parameterID != "morphKitA")
+    if (patternNr < 0 || patternNr >= schlag::kNumPatterns)
+        return -1;
+    const int presetIndex = patternModel.patternKitPreset (patternNr);
+    if (presetIndex < 0 || presetIndex >= (int) presetManager.getPresets().size())
+        return -1;
+    if (! presetManager.loadPreset (presetIndex, apvts))
+        return -1;
+    return presetIndex;
+}
+
+int SchlagAudioProcessor::followKitForPattern (int patternNr)
+{
+    if (kitFollowPtr == nullptr || kitFollowPtr->load() <= 0.5f)
+        return -1;
+    if (patternNr < 0 || patternNr >= schlag::kNumPatterns)
+        return -1;
+
+    const int presetIndex = applyKitFollowForPattern (patternNr);
+    kitFollowHandledPattern.store (patternNr, std::memory_order_release);
+    // An audio-thread trigger for the same pattern was already handled here.
+    int expected = patternNr;
+    pendingKitFollowPattern.compare_exchange_strong (expected, -1, std::memory_order_acq_rel);
+    return presetIndex;
+}
+
+int SchlagAudioProcessor::takeKitFollowPreset()
+{
+    return pendingUiKitFollowPreset.exchange (-1, std::memory_order_acq_rel);
+}
+
+void SchlagAudioProcessor::cancelPendingKitFollow()
+{
+    pendingKitFollowPattern.store (-1, std::memory_order_release);
+    pendingUiKitFollowPreset.store (-1, std::memory_order_release);
+}
+
+void SchlagAudioProcessor::setMidiSolo (bool active)
+{
+    midiSoloEnabled.store (active, std::memory_order_release);
+}
+
+bool SchlagAudioProcessor::isMidiSoloActive() const
+{
+    return midiSoloEnabled.load (std::memory_order_acquire);
+}
+
+void SchlagAudioProcessor::setMidiSoloVoice (int engineVoice)
+{
+    midiSoloVoice.store (std::clamp (engineVoice, 0, 6), std::memory_order_release);
+}
+
+void SchlagAudioProcessor::setScopeSelection (int engineVoice, int mode)
+{
+    scopeSelectedVoice.store (std::clamp (engineVoice, 0, 5), std::memory_order_release);
+    scopeSelectedMode.store (std::clamp (mode, 0, 2), std::memory_order_release);
+}
+
+std::uint64_t SchlagAudioProcessor::getScopeRevision() const
+{
+    return scopeRevision.load (std::memory_order_acquire);
+}
+
+int SchlagAudioProcessor::getScopeSource() const
+{
+    return scopeSource.load (std::memory_order_acquire);
+}
+
+double SchlagAudioProcessor::getScopeSampleRate() const
+{
+    const int mode = scopeSelectedMode.load (std::memory_order_acquire);
+    return mode == 2 ? LxrEngine::kEngineRate / (double) LxrEngine::kBlockFrames
+                     : LxrEngine::kEngineRate;
+}
+
+int SchlagAudioProcessor::readScopeSamples (float* dest, int maxSamples) const
+{
+    if (dest == nullptr || maxSamples <= 0)
+        return 0;
+
+    const int write = scopeWritePos.load (std::memory_order_acquire);
+    const int valid = std::min (kScopeBufferSize,
+                                scopeValidSamples.load (std::memory_order_acquire));
+    const int count = std::min (maxSamples, valid);
+    if (count <= 0)
+        return 0;
+
+    int start = write - count;
+    if (start < 0)
+        start += kScopeBufferSize;
+    const int firstRun = std::min (count, kScopeBufferSize - start);
+    for (int i = 0; i < firstRun; ++i)
+        dest[i] = scopeRing[(size_t) (start + i)].load (std::memory_order_relaxed);
+    for (int i = firstRun; i < count; ++i)
+        dest[i] = scopeRing[(size_t) (i - firstRun)].load (std::memory_order_relaxed);
+    return count;
+}
+
+void SchlagAudioProcessor::captureScopeBlock()
+{
+    if (! engineReady.load (std::memory_order_acquire))
         return;
-    const int index = (int) std::lround ((double) newValue);
-    if (index < 0 || index >= (int) presetManager.getPresets().size())
+
+    const int voice = std::clamp (scopeSelectedVoice.load (std::memory_order_relaxed), 0, 5);
+    const int mode = std::clamp (scopeSelectedMode.load (std::memory_order_relaxed), 0, 2);
+    const int source = mode * 6 + voice;
+    if (scopeSource.exchange (source, std::memory_order_acq_rel) != source)
+    {
+        scopeWritePos.store (0, std::memory_order_release);
+        scopeValidSamples.store (0, std::memory_order_release);
+        scopeRevision.fetch_add (1, std::memory_order_acq_rel);
+    }
+
+    if (mode == 2)
+    {
+        const float lfo = engine.getLfoValue ((uint8_t) voice);
+        pushScopeSamples (&lfo, 1);
+    }
+    else
+    {
+        std::array<float, LxrEngine::kBlockFrames> block {};
+        if (mode == 0)
+        {
+            engine.getPreBlock ((uint8_t) voice, block.data());
+            // Gate the free-running pre-filter oscillator by the voice's amp
+            // envelope so the scope is silent until a MIDI note sounds and
+            // after the envelope has decayed.
+            const float gain = std::clamp (engine.getVoiceGain ((uint8_t) voice), 0.0f, 2.0f);
+            for (float& sample : block)
+                sample *= gain;
+        }
+        else
+        {
+            engine.getDirectBlock ((uint8_t) voice, block.data());
+        }
+        pushScopeSamples (block.data(), (int) block.size());
+    }
+}
+
+void SchlagAudioProcessor::pushScopeSamples (const float* samples, int count)
+{
+    if (samples == nullptr || count <= 0)
         return;
-    presetManager.loadPreset (index, apvts);
+    const int mask = kScopeBufferSize - 1;
+    const int write = scopeWritePos.load (std::memory_order_relaxed);
+    for (int i = 0; i < count; ++i)
+    {
+        const float v = std::isfinite (samples[i])
+                            ? std::clamp (samples[i], -1.5f, 1.5f)
+                            : 0.0f;
+        scopeRing[(size_t) ((write + i) & mask)].store (v, std::memory_order_relaxed);
+    }
+    scopeWritePos.store ((write + count) & mask, std::memory_order_release);
+    const int valid = std::min (kScopeBufferSize,
+                                scopeValidSamples.load (std::memory_order_relaxed) + count);
+    scopeValidSamples.store (valid, std::memory_order_release);
+    scopeRevision.fetch_add (1, std::memory_order_acq_rel);
+}
+
+void SchlagAudioProcessor::updateKitFollow (uint8_t activePattern)
+{
+    const int active = (int) (activePattern % (uint8_t) schlag::kNumPatterns);
+    if (observedKitFollowActive < 0)
+    {
+        // First block after prepare/start: remember the initial pattern
+        // without loading a kit over the current sound.
+        observedKitFollowActive = active;
+        kitFollowHandledPattern.store (active, std::memory_order_release);
+        return;
+    }
+    if (active == observedKitFollowActive)
+        return;
+    observedKitFollowActive = active;
+
+    const int suppressed = patternModel.takeKitFollowSuppressPattern();
+    const bool kitFollowOn = kitFollowPtr != nullptr && kitFollowPtr->load() > 0.5f;
+    const int handled = kitFollowHandledPattern.load (std::memory_order_acquire);
+    if (kitFollowOn && suppressed != active && active != handled)
+    {
+        pendingKitFollowPattern.store (active, std::memory_order_release);
+        triggerAsyncUpdate();
+    }
+    kitFollowHandledPattern.store (active, std::memory_order_release);
+}
+
+void SchlagAudioProcessor::applyMorphKitA (int index)
+{
+    if (index < 0 || presetManager.isLoading())
+        return;
+    const auto& presets = presetManager.getPresets();
+    if (index >= (int) presets.size())
+        return;
+    cancelPendingKitFollow();
+    if (! presetManager.loadPreset (index, apvts))
+        return;
     // Loading a new Kit A starts a fresh morph: knob back to 0.
     if (auto* morphParam = apvts.getParameter ("morph"))
         morphParam->setValueNotifyingHost (morphParam->convertTo0to1 (0.0f));
     // Flush the loaded kit immediately into the current undo transaction.
     apvts.copyState();
+}
+
+void SchlagAudioProcessor::handleAsyncUpdate()
+{
+    const int index = pendingMorphKitA.exchange (-1, std::memory_order_acq_rel);
+    if (index >= 0)
+        applyMorphKitA (index);
+
+    const int pattern = pendingKitFollowPattern.exchange (-1, std::memory_order_acq_rel);
+    if (pattern >= 0 && kitFollowPtr != nullptr && kitFollowPtr->load() > 0.5f)
+    {
+        const int presetIndex = applyKitFollowForPattern (pattern);
+        if (presetIndex >= 0)
+            pendingUiKitFollowPreset.store (presetIndex, std::memory_order_release);
+    }
+}
+
+void SchlagAudioProcessor::parameterChanged (const juce::String& parameterID, float newValue)
+{
+    if (parameterID != "morphKitA"
+        || loadingState.load (std::memory_order_acquire)
+        || presetManager.isLoading())
+        return;
+    const int index = (int) std::lround ((double) newValue);
+    if (index < 0)
+        return;
+
+    if (juce::MessageManager::existsAndIsCurrentThread())
+    {
+        applyMorphKitA (index);
+    }
+    else
+    {
+        // Host automation can change morphKitA from the audio thread. Never
+        // load presets/notify host parameters from there; apply on the message
+        // thread instead.
+        pendingMorphKitA.store (index, std::memory_order_release);
+        triggerAsyncUpdate();
+    }
 }
 
 void SchlagAudioProcessor::copyVoice (int voice)

@@ -4,9 +4,11 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <system_error>
 
 #ifdef _WIN32
@@ -55,6 +57,33 @@ void removeStaleCopies (const std::filesystem::path& directory)
             std::filesystem::remove (entry.path(), ec);
     }
 }
+
+std::string currentModuleTag()
+{
+    HMODULE module = nullptr;
+    if (! GetModuleHandleExW (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                                  | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR> (&removeStaleCopies), &module)
+        || module == nullptr)
+        return "0";
+
+    wchar_t modulePath[MAX_PATH] = {};
+    const DWORD len = GetModuleFileNameW (module, modulePath, MAX_PATH);
+    if (len == 0)
+        return "0";
+
+    // FNV-1a hash of the module path: VST3 and CLAP are separate binaries in
+    // the same host process, so each needs its own temp DLL name.
+    std::uint64_t hash = 1469598103934665603ull;
+    for (DWORD i = 0; i < len; ++i)
+    {
+        hash ^= (std::uint64_t) modulePath[i];
+        hash *= 1099511628211ull;
+    }
+    char buffer[32] = {};
+    std::snprintf (buffer, sizeof buffer, "%016llx", (unsigned long long) hash);
+    return std::string (buffer);
+}
 #endif
 } // namespace
 
@@ -71,6 +100,9 @@ struct LxrEngine::Impl
     decltype (&::lxr_set_fader) lxr_set_fader = nullptr;
     decltype (&::lxr_set_direct_mask) lxr_set_direct_mask = nullptr;
     decltype (&::lxr_get_direct_block) lxr_get_direct_block = nullptr;
+    decltype (&::lxr_get_pre_block) lxr_get_pre_block = nullptr;
+    decltype (&::lxr_get_lfo_value) lxr_get_lfo_value = nullptr;
+    decltype (&::lxr_get_voice_gain) lxr_get_voice_gain = nullptr;
     decltype (&::lxr_note_on) lxr_note_on = nullptr;
     decltype (&::lxr_render) lxr_render = nullptr;
     decltype (&::lxr_get_voice_levels) lxr_get_voice_levels = nullptr;
@@ -128,7 +160,7 @@ bool LxrEngine::load()
     const auto counter = gEngineCopyCounter.fetch_add (1, std::memory_order_relaxed);
     const auto path = directory
                       / ("lxr_engine_" + std::to_string ((unsigned long) GetCurrentProcessId())
-                         + "_" + std::to_string (counter) + ".dll");
+                         + "_" + std::to_string (counter) + "_" + currentModuleTag() + ".dll");
     {
         std::ofstream file (path, std::ios::binary | std::ios::trunc);
         if (! file)
@@ -162,6 +194,9 @@ bool LxrEngine::load()
     LXR_LOAD_PROC (lxr_set_fader)
     LXR_LOAD_PROC (lxr_set_direct_mask)
     LXR_LOAD_PROC (lxr_get_direct_block)
+    LXR_LOAD_PROC (lxr_get_pre_block)
+    LXR_LOAD_PROC (lxr_get_lfo_value)
+    LXR_LOAD_PROC (lxr_get_voice_gain)
     LXR_LOAD_PROC (lxr_note_on)
     LXR_LOAD_PROC (lxr_render)
     LXR_LOAD_PROC (lxr_get_voice_levels)
@@ -226,12 +261,16 @@ void LxrEngine::unload()
     impl.reset();
 }
 
-void LxrEngine::init()
+bool LxrEngine::init()
 {
     if (impl == nullptr && ! load())
-        return;
+        return false;
     if (impl != nullptr && impl->lxr_init != nullptr)
+    {
         impl->lxr_init();
+        return true;
+    }
+    return false;
 }
 
 void LxrEngine::setParam (uint16_t idx, uint8_t value)
@@ -261,6 +300,26 @@ void LxrEngine::getDirectBlock (uint8_t voice, float* out64) const
 {
     if (impl != nullptr)
         impl->lxr_get_direct_block (voice, out64);
+}
+
+void LxrEngine::getPreBlock (uint8_t voice, float* out64) const
+{
+    if (impl != nullptr && impl->lxr_get_pre_block != nullptr)
+        impl->lxr_get_pre_block (voice, out64);
+}
+
+float LxrEngine::getLfoValue (uint8_t voice) const
+{
+    if (impl != nullptr && impl->lxr_get_lfo_value != nullptr)
+        return impl->lxr_get_lfo_value (voice);
+    return 0.0f;
+}
+
+float LxrEngine::getVoiceGain (uint8_t voice) const
+{
+    if (impl != nullptr && impl->lxr_get_voice_gain != nullptr)
+        return impl->lxr_get_voice_gain (voice);
+    return 0.0f;
 }
 
 void LxrEngine::noteOn (uint8_t voice, uint8_t note, uint8_t velocity)

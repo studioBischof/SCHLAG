@@ -27,8 +27,9 @@ public:
     LxrEngine& operator=(const LxrEngine&) = delete;
 
     // Initialise all voices and FX and load the firmware's built-in init kit.
-    // The first call loads this instance's private engine DLL copy.
-    void init();
+    // The first call loads this instance's private engine DLL copy. Returns
+    // false when the DLL copy could not be loaded/initialised.
+    bool init();
 
     // Front-panel sound parameter, 0..LXR_NUM_PARAMS-1, value 0..127.
     void setParam (uint16_t idx, uint8_t value);
@@ -42,6 +43,11 @@ public:
     // rendered block of each decimated mono voice is available afterwards.
     void setDirectMask (uint8_t mask);
     void getDirectBlock (uint8_t voice, float* out64) const;
+    // SCHLAG scope: last rendered pre-filter block of one voice (0-5), its
+    // current amp envelope gain, and current LFO value.
+    void getPreBlock (uint8_t voice, float* out64) const;
+    float getLfoValue (uint8_t voice) const;
+    float getVoiceGain (uint8_t voice) const;
 
     // Trigger: 0-2 Drum 1-3, 3 Snare, 4 Cymbal, 5 Hihat closed, 6 Hihat open.
     void noteOn (uint8_t voice, uint8_t note, uint8_t velocity);

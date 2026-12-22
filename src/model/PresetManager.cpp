@@ -105,7 +105,6 @@ void PresetManager::revealUserFolder() const
 
 void PresetManager::rescan()
 {
-    ensureUserFolder();
     buildList();
 }
 
@@ -132,6 +131,7 @@ void PresetManager::buildList()
 
     // User presets: *.xml in the user folder and its subfolders.
     const auto folder = getUserFolder();
+    std::vector<CachedUserPreset> newCache;
     if (folder.isDirectory())
     {
         std::vector<juce::File> files;
@@ -145,26 +145,46 @@ void PresetManager::buildList()
         });
         for (const auto& file : files)
         {
-            auto xml = juce::XmlDocument::parse (file);
-            if (xml == nullptr || ! xml->hasTagName ("SCHLAGPRESET"))
-                continue;
-            juce::String name = xml->getStringAttribute ("name").trim();
-            if (name.isEmpty())
-                name = file.getFileNameWithoutExtension();
-            auto folderKey = file.getParentDirectory().getRelativePathFrom (folder)
-                                 .replaceCharacter ('\\', '/');
-            if (folderKey == "." || folderKey == "/")
-                folderKey.clear();
+            const auto path = file.getFullPathName();
+            const auto mtime = file.getLastModificationTime().toMilliseconds();
+            const auto size = file.getSize();
+            const CachedUserPreset* cached = nullptr;
+            for (const auto& entry : userPresetCache)
+                if (entry.path == path && entry.mtime == mtime && entry.size == size)
+                {
+                    cached = &entry;
+                    break;
+                }
+
             PresetInfo info;
-            info.kind = PresetInfo::Kind::UserPreset;
-            info.folder = "My Presets";
-            info.name = name;
-            info.file = file;
-            info.folderKey = folderKey;
-            info.description = xml->getStringAttribute ("description").trim();
-            presets.push_back (std::move (info));
+            if (cached != nullptr)
+            {
+                info = cached->info;
+            }
+            else
+            {
+                auto xml = juce::XmlDocument::parse (file);
+                if (xml == nullptr || ! xml->hasTagName ("SCHLAGPRESET"))
+                    continue;
+                juce::String name = xml->getStringAttribute ("name").trim();
+                if (name.isEmpty())
+                    name = file.getFileNameWithoutExtension();
+                auto folderKey = file.getParentDirectory().getRelativePathFrom (folder)
+                                     .replaceCharacter ('\\', '/');
+                if (folderKey == "." || folderKey == "/")
+                    folderKey.clear();
+                info.kind = PresetInfo::Kind::UserPreset;
+                info.folder = "My Presets";
+                info.name = name;
+                info.file = file;
+                info.folderKey = folderKey;
+                info.description = xml->getStringAttribute ("description").trim();
+            }
+            presets.push_back (info);
+            newCache.push_back ({ path, mtime, size, std::move (info) });
         }
     }
+    userPresetCache = std::move (newCache);
 }
 
 bool PresetManager::applyKit (const unsigned char* kit, juce::AudioProcessorValueTreeState& apvts) const
@@ -172,9 +192,28 @@ bool PresetManager::applyKit (const unsigned char* kit, juce::AudioProcessorValu
     if (kit == nullptr)
         return false;
 
+    bool cacheValid = cachedParamsApvts == &apvts;
+    if (cacheValid)
+    {
+        // A new APVTS can reuse the same address after an AudioProcessor is
+        // destroyed and recreated; probe cached pointers so stale addresses are
+        // never dereferenced.
+        cacheValid = cachedKitParams[0] == apvts.getParameter ("p0")
+                     && cachedKitParams[128] == apvts.getParameter ("p128")
+                     && cachedKitParams[255] == apvts.getParameter ("p255");
+    }
+    if (! cacheValid)
+    {
+        cachedParamsApvts = &apvts;
+        cachedKitParams.fill (nullptr);
+        for (int i = 0; i < (int) cachedKitParams.size(); ++i)
+            cachedKitParams[(size_t) i] = apvts.getParameter ("p" + juce::String (i));
+    }
+
     for (const auto& p : mockParams())
     {
-        if (p.index < 0 || p.index >= schlagpreset::kKitSize)
+        if (p.index < 0 || p.index >= schlagpreset::kKitSize
+            || p.index >= (int) cachedKitParams.size())
             continue;
 
         int v = (int) kit[p.index];
@@ -186,7 +225,7 @@ bool PresetManager::applyKit (const unsigned char* kit, juce::AudioProcessorValu
 
         const int offset = (p.kind == 1) ? p.offset : 0;
         const int stored = v - offset;
-        if (auto* param = apvts.getParameter ("p" + juce::String (p.index)))
+        if (auto* param = cachedKitParams[(size_t) p.index])
             param->setValueNotifyingHost (param->convertTo0to1 ((float) stored));
     }
     return true;
@@ -212,6 +251,16 @@ bool PresetManager::loadPreset (int index, juce::AudioProcessorValueTreeState& a
 {
     if (index < 0 || index >= (int) presets.size())
         return false;
+
+    // Suppress re-entrant morphKitA callbacks while a preset/state replaces
+    // APVTS parameters (loadUserFile uses replaceState).
+    presetsLoading.store (true, std::memory_order_release);
+    struct LoadingGuard
+    {
+        std::atomic<bool>& flag;
+        ~LoadingGuard() { flag.store (false, std::memory_order_release); }
+    } loadingGuard { presetsLoading };
+
     const auto& info = presets[(size_t) index];
     switch (info.kind)
     {

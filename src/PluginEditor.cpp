@@ -30,10 +30,10 @@ SchlagAudioProcessorEditor::SchlagAudioProcessorEditor (SchlagAudioProcessor& pr
       content (processorToEdit.getAPVTS(), loadSavedTheme(), &processorToEdit)
 {
     setOpaque (true);
-    // Proportional window scaling like KLANG: the fixed 740 x 696 layout is
+    // Proportional window scaling like KLANG: the fixed 740 x 776 layout is
     // scaled uniformly to the editor size, and the host cannot distort it.
     setResizable (true, true);
-    setResizeLimits (555, 522, 1480, 1392);
+    setResizeLimits (555, 582, 1480, 1552);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio ((double) schlagui::kEditorW
                                           / (double) schlagui::kEditorH);

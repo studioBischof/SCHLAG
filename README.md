@@ -6,6 +6,11 @@ system (`../KLANG/shared`) and the design decisions in
 [`docs/HANDOFF.md`](docs/HANDOFF.md); the port architecture is documented in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+Current release: **v0.2.0-alpha** - Windows x64 download
+[`SCHLAG-0.2.0-alpha-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v0.2.0-alpha/SCHLAG-0.2.0-alpha-win64.zip)
+(VST3, CLAP, Standalone; release notes in
+[`docs/RELEASE-NOTES-0.2.0-alpha.md`](docs/RELEASE-NOTES-0.2.0-alpha.md)).
+
 ## Status
 
 MVP (Phase 1) implemented and verified:
@@ -22,21 +27,43 @@ MVP (Phase 1) implemented and verified:
   engine/parameter/FX sync, MIDI channel 1 notes 36–42 and channels 2–8,
   internal + host transport, state XML v1 with embedded patterns),
   `SchlagAudioProcessorEditor` hosting the shared `SchlagEditorComponent`.
-- **UI:** `src/ui/*` extracted from the mockup; pixel-identical to the preview
-  snapshots (`tools/compare_snapshots.ps1`). Sequencer page, transport
-  (PLAY/REC), pattern editing (steps, velocity, mute/solo, duplicate/halve/
-  reset) and header undo/redo are wired to the real processor; the mockup
-  target keeps the mock behaviour when no controller is passed. The header
-  logo is the vectorised SCHLAG logo (`SchlagLogo`, JUCE `Path` data traced
-  from `preview/logo_vector/Schlag_Logo_Vorlage.png`; design and geometry in
-  [`docs/LOGO.md`](docs/LOGO.md)).
+- **UI:** `src/ui/*` extracted from the mockup; editor geometry **740 × 776**
+  (`kEditorH = 776`; see [`docs/HANDOFF.md`](docs/HANDOFF.md)). Sequencer
+  page, transport (PLAY/REC), pattern editing (steps, velocity, mute/solo,
+  duplicate/halve/reset) and header undo/redo are wired to the real processor;
+  the mockup target keeps the mock behaviour when no controller is passed. The
+  header logo is the vectorised SCHLAG logo (`SchlagLogo`, JUCE `Path` data
+  traced from `preview/logo_vector/Schlag_Logo_Vorlage.png`; design and
+  geometry in [`docs/LOGO.md`](docs/LOGO.md)).
+  Voice pages include the **AEG envelope graphic** (firmware `slopeEg2`
+  simulation on a 1 ms–30 s logarithmic time axis, explicit Repeat cycles,
+  Attack 0 handled correctly; Hi-Hat shows the white Decay Closed curve with
+  the red Decay Open curve below it), the **filter frequency-response
+  graphic**, and the **SCOPE section** below CLICK with a PRE/POST/LFO switch
+  (PRE amp-EG-gated, POST voice block, LFO live; VBlank-paced at ~60 fps,
+  background AEG/filter graphs paused in LFO mode). **MIDI Solo** (red dot on
+  the active button; channel-1 keyboard plays the selected voice with keyboard
+  pitch + velocity; the active voice tab is highlighted red). The Hi-Hat page
+  uses the two-column HI-HAT card again (shared OSC + one AEG with
+  Attack / Dec CL / Slope / Dec OP, Dec OP red; FILTER / MIX / VOICE MIXER in
+  column 3).
+- **Host metadata & robustness:** reported tail length **8 s** and latency
+  **1 sample**; global kit follow runs in the processor (also headless and
+  without an editor); track mutes are stored in the state with payload
+  validation (unknown state versions and malformed payloads are rejected
+  before touching live state); CLAP block-split compensation for repeated PPQ
+  positions; threading/preset fixes and performance optimisations (applyKit
+  cache, rescan/user-preset and GuiState caches, `PatternModel` deque,
+  resampler ring buffer, `SeqClock` micro-optimisation, UI caches).
 - **Formats:** VST3, Standalone (`build/`) and CLAP (`build-clap/` with
   `-DSCHLAG_CLAP=ON`).
 - **Headless harness `SCHLAGRender`:** engine smoke, MIDI smoke + WAV,
   sequencer smoke, state round-trip, editor snapshots, plus feature test modes
   `--engine --smoke --seq --seqedit --state --idle --meter --hihat --presets
   --presetbrowser --fx --resize --morph --morphdisplay --voiceclip --midiinput
-  --multiinstance --logo --snapshot`.
+  --graphs --skipbench --multiinstance --logo --snapshot`.
+  `tools/run-checks.ps1` runs **23 gates** (unit tests, 19 headless modes /
+  idle scenarios, audio safety, smoke and seq).
 - **Unit tests `SCHLAGTests`:** PatternModel port (5280 checks incl.
   `testUndoRedo`).
 
@@ -60,9 +87,12 @@ private copy per instance) and the landing page (`docs/index.html`). See
 **Still open (optional / later): see
 [`docs/ROADMAP.md`](docs/ROADMAP.md)** - C.7 song/PERF/copy-clear/Maestro/large
 browser (deferred), MixerCurveOverlay, meter position, factory preset curation /
-preset management / live import, release packaging (`pluginval`, manual,
-LICENSE/NOTICE in artefact), firmware ideas F2-F7. Dedicated tests for
-multi-out/dice/save/persistence/pan-dimming are accepted as-is by the user.
+preset management / live import, release packaging (`pluginval`, manual;
+`LICENSE`/`NOTICE.md` ship in the 0.2.0-alpha zip), firmware ideas F2-F7.
+Dedicated tests for multi-out/dice/save/persistence/pan-dimming are accepted
+as-is by the user. Audit points intentionally left unchanged/accepted:
+SeqClock shuffle/large-locate skip, `fxSetMode` memset, SafetyStage, MIDI
+Note-Off handling, CLAP bus wrapper.
 
 ## Requirements
 
@@ -116,6 +146,8 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 & $r --presetbrowser          # preset dropdown opens the KLANG BrowserPopup
 & $r --seqedit                # sequencer edits/locks/undo/kit-follow/preset patterns + PresetNameDialog save flow
 & $r --multiinstance          # two LxrEngine + two processors isolated in one process
+& $r --graphs                 # AEG/filter curve math + live PRE/POST/LFO scope capture
+& $r --skipbench              # SeqClock large-locate fast-forward benchmark (diagnostic)
 & $r --snapshot out\mockup    # editor snapshots (Dark + Mid-Dark + Cream)
 & $r --logo out\logo.png 4    # vector logo on the 261x129 template canvas (4x preview)
 
@@ -125,8 +157,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 
 
 & '.\build\SCHLAGTests_artefacts\Release\SCHLAGTests.exe'
 
-# Full verification pipeline (builds tests + SCHLAGRender, unit tests, all
-# headless modes, audio safety, smoke/seq; -SkipBuild / -Quick / -SafetyOnly)
+# Full verification pipeline: 23 gates (builds tests + SCHLAGRender, unit
+# tests, 19 headless modes/idle scenarios, audio safety, smoke/seq;
+# -SkipBuild / -Quick / -SafetyOnly)
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
 ```
 
@@ -138,8 +171,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
 - `src/model/PatternModel.*` — 64 patterns × 7 tracks × 64 steps (PatV03)
 - `src/SchlagParameters.*` — APVTS layout (`schlag::createParameterLayout`)
 - `src/ui/*` — shared editor component and pages (`SchlagEditorComponent`,
-  `FxPage`, `SeqPage`, `MorphPage`, `SettingsPage`, `Snapshot`); `SchlagLogo.*`
-  holds the vector logo paths (red burst outline + Roboto Black wordmark)
+  `FxPage`, `SeqPage`, `MorphPage`, `SettingsPage`, `Snapshot`);
+  `SchlagGraphWidgets.*` holds the AEG/filter `CurvePlot` widgets and the
+  PRE/POST/LFO `ScopeSection` (`src/model/VisualCurves.h` holds the pure curve
+  math); `SchlagLogo.*` holds the vector logo paths (red burst outline +
+  Roboto Black wordmark)
 - `src/Main.cpp` — standalone mockup app (`MockProcessor` + `SCHLAGMockup`)
 - `src/RenderTest.cpp` — `SCHLAGRender` harness
 - `LICENSE`, `NOTICE.md` - overall licence (AGPL-3.0) and third-party notices
@@ -164,6 +200,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
   `docs/ARCHITECTURE.md` - architecture spec, decisions and status;
   `docs/ROADMAP.md` - current open points / next-session plan;
+  `docs/RELEASE-NOTES-0.2.0-alpha.md` - release notes template for 0.2.0-alpha;
   `docs/FIRMWARE-IDEAS.md` - notes on firmware-side ideas
 
 ## Licence

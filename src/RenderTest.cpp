@@ -3,6 +3,9 @@
 // Modes:
 //   SCHLAGRender --engine
 //       Engine-only smoke: every trigger voice 0..6 renders a non-silent peak.
+//   SCHLAGRender --skipbench
+//       Benchmark of SeqClock::start()'s silent fast-forward at various host
+//       locate positions (timeline beats), compared against audio block time.
 //   SCHLAGRender --smoke <out.wav | -> [midiNote]
 //       Plays one MIDI note (default 36 = Drum 1) through the real processor
 //       at 48 kHz / 512 samples and prints peak / RMS.
@@ -53,6 +56,7 @@
 #include "model/Morph.h"
 #include "model/PresetManager.h"
 #include "model/VoiceGroups.h"
+#include "model/VisualCurves.h"
 #include "engine/LxrEngine.h"
 #include "ui/BrowserPopup.h"
 #include "ui/PresetDialog.h"
@@ -64,6 +68,7 @@
 #include <juce_graphics/juce_graphics.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -126,6 +131,68 @@ T* findComponentIf (juce::Component& root, Pred&& pred)
 }
 
 // ---------------------------------------------------------------------------
+// SeqClock::start() large-locate skip benchmark: measures how long the silent
+// O(steps) fast-forward inside the first block after a host locate takes.
+int runSkipBench()
+{
+    LxrEngine engine;
+    if (! engine.init())
+    {
+        std::cerr << "skipbench: engine init failed\n";
+        return 2;
+    }
+
+    constexpr double kBlock64Ms = 64.0 / 48.0;     // 64 samples @ 48 kHz in ms
+    constexpr double kBlock512Ms = 512.0 / 48.0;   // 512 samples @ 48 kHz in ms
+    std::cout << "skipbench: 64-sample block=" << kBlock64Ms
+              << " ms, 512-sample block=" << kBlock512Ms << " ms\n";
+
+    const int beats[] = { 0, 16, 64, 256, 1000, 4000, 12000 };
+    SeqClock clock;
+    for (const int beat : beats)
+    {
+        const uint32_t steps = (uint32_t) (((int64_t) beat * 96 + 23) / 24);
+        int reps = 10;
+        if (steps < 100) reps = 2000;
+        else if (steps < 500) reps = 1000;
+        else if (steps < 2000) reps = 300;
+        else if (steps < 6000) reps = 100;
+        else if (steps < 20000) reps = 30;
+        else reps = 10;
+
+        // Warm up caches/DLL and page in the engine code paths.
+        clock.start (engine, (double) beat);
+        clock.stop (engine);
+
+        double totalMs = 0.0;
+        double worstMs = 0.0;
+        for (int r = 0; r < reps; ++r)
+        {
+            engine.seqStop();
+            const auto t0 = std::chrono::steady_clock::now();
+            clock.start (engine, (double) beat);
+            const auto t1 = std::chrono::steady_clock::now();
+            clock.stop (engine);
+            const double ms = std::chrono::duration<double, std::milli> (t1 - t0).count();
+            totalMs += ms;
+            worstMs = std::max (worstMs, ms);
+        }
+        const double avgMs = totalMs / (double) reps;
+        const double usPerStep = steps > 0 ? avgMs * 1000.0 / (double) steps : 0.0;
+        std::cout << "skipbench: beat=" << beat
+                  << " steps=" << steps
+                  << " avg=" << (avgMs * 1000.0) << " us"
+                  << " (" << avgMs << " ms, " << (avgMs / kBlock512Ms * 100.0)
+                  << "% of 512-block, " << (avgMs / kBlock64Ms * 100.0)
+                  << "% of 64-block)"
+                  << " worst=" << (worstMs * 1000.0) << " us"
+                  << " perStep=" << usPerStep << " us\n";
+    }
+    std::cout << "skipbench: OK\n";
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
 int runEngineSmoke()
 {
     // The engine is a process-wide singleton: re-init for every voice.
@@ -159,6 +226,270 @@ int runEngineSmoke()
     std::cout << "total peak=" << totalPeak << "\n";
     std::cout << "SCHLAGRender: " << (ok ? "OK" : "FAILED") << "\n";
     return ok ? 0 : 2;
+}
+
+// ---------------------------------------------------------------------------
+// Voice-page graphs: AEG/filter curve math + live pre/post/LFO scope capture
+// + the editor's curve/scope wiring.
+int runGraphsTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "graphs: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    // ---- AEG curve math
+    {
+        const auto base = schlag::visualcurves::aegCurve (0, 42, 70, 0, 128);
+        bool finite = base.values.size() == 128 && base.durationSeconds >= 0.02
+                      && base.durationSeconds <= 6.0;
+        float minV = 1.0f, maxV = 0.0f;
+        for (float v : base.values)
+        {
+            finite = finite && std::isfinite (v);
+            minV = std::min (minV, v);
+            maxV = std::max (maxV, v);
+        }
+        check (finite && minV >= 0.0f && maxV <= 1.0f && maxV > 0.5f,
+               "AEG curve valid, finite, 0..1");
+
+        const auto slowAttack = schlag::visualcurves::aegCurve (90, 42, 70, 0, 128);
+        const auto fastDecay = schlag::visualcurves::aegCurve (0, 5, 70, 0, 128);
+        const auto otherSlope = schlag::visualcurves::aegCurve (0, 42, 10, 0, 128);
+        const auto repeated = schlag::visualcurves::aegCurve (40, 42, 70, 3, 128);
+        auto maxDiff = [] (const std::vector<float>& a, const std::vector<float>& b)
+        {
+            float d = 0.0f;
+            for (size_t i = 0; i < std::min (a.size(), b.size()); ++i)
+                d = std::max (d, std::abs (a[i] - b[i]));
+            return d;
+        };
+        check (maxDiff (base.values, slowAttack.values) > 0.05f,
+               "AEG attack changes the curve");
+        check (maxDiff (base.values, fastDecay.values) > 0.05f,
+               "AEG decay changes the curve");
+        check (maxDiff (base.values, otherSlope.values) > 0.02f,
+               "AEG slope changes the curve");
+        check (maxDiff (base.values, repeated.values) > 0.05f,
+               "AEG repeat changes the curve");
+
+        // Log-time display used by the editor: Attack 0 must jump from the
+        // trigger origin to full scale within the first block (not start
+        // halfway up), and Snare/Cymbal Repeat cycles must show several
+        // repeated attack ramps before the final decay.
+        const auto attackZero = schlag::visualcurves::aegCurve (0, 42, 70, 0,
+                                                                256, 30.0, 0.001);
+        check (! attackZero.values.empty() && attackZero.values[0] < 0.05f
+               && attackZero.values[1] > 0.9f,
+               "Attack 0 starts at 0 and reaches full scale immediately");
+        const auto repeatLog = schlag::visualcurves::aegCurve (0, 10, 10, 3,
+                                                               256, 30.0, 0.001);
+        int rises = 0;
+        bool low = true;
+        for (float v : repeatLog.values)
+        {
+            if (low && v > 0.7f)
+            {
+                ++rises;
+                low = false;
+            }
+            else if (! low && v < 0.2f)
+            {
+                low = true;
+            }
+        }
+        check (rises >= 3, "AEG repeat cycles are visible before the final decay");
+
+        const auto repeatGraph = schlag::visualcurves::aegGraph (20, 42, 70, 10,
+                                                                 256, 30.0, 0.001);
+        bool sorted = repeatGraph.points.size() > 256;
+        for (size_t i = 1; i < repeatGraph.points.size() && sorted; ++i)
+            sorted = repeatGraph.points[i].x >= repeatGraph.points[i - 1].x - 1.0e-5f;
+        check (sorted, "AEG repeat graph adds cycle samples on a sorted log axis");
+    }
+
+    // ---- Filter magnitude math
+    {
+        using namespace schlag::visualcurves;
+        const float lpLow = filterMagnitude (0, 64, 0, 50.0);
+        const float lpHigh = filterMagnitude (0, 64, 0, 10000.0);
+        check (std::isfinite (lpLow) && std::isfinite (lpHigh) && lpLow > lpHigh * 2.0f,
+               "filter LP curve attenuates high frequencies");
+        const float hpLow = filterMagnitude (1, 64, 0, 50.0);
+        const float hpHigh = filterMagnitude (1, 64, 0, 10000.0);
+        check (std::isfinite (hpLow) && std::isfinite (hpHigh) && hpHigh > hpLow * 2.0f,
+               "filter HP curve attenuates low frequencies");
+        const float bpMid = filterMagnitude (2, 80, 0, 1000.0);
+        const float bpLow = filterMagnitude (2, 80, 0, 40.0);
+        const float bpHigh = filterMagnitude (2, 80, 0, 16000.0);
+        check (std::isfinite (bpMid) && bpMid > bpLow && bpMid > bpHigh,
+               "filter BP curve peaks around the cutoff");
+        check (std::abs (filterMagnitude (7, 64, 64, 1000.0) - 1.0f) < 1.0e-5f,
+               "filter off curve is flat unity");
+        bool allFinite = true;
+        for (int type = 0; type < 8; ++type)
+            for (double hz : { 20.0, 100.0, 1000.0, 5000.0, 20000.0 })
+            {
+                const float m = filterMagnitude (type, 96, 100, hz);
+                allFinite = allFinite && std::isfinite (m) && m >= 0.0f;
+            }
+        check (allFinite, "filter curves finite for all types and frequencies");
+    }
+
+    // ---- Live scope capture: POST / PRE / LFO
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        // A fast LFO so the default very slow setting actually moves within
+        // the short test capture.
+        if (auto* lfoFreq = processor->getAPVTS().getParameter ("p115"))
+            lfoFreq->setValueNotifyingHost (lfoFreq->convertTo0to1 (100.0f));
+        processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        processor->prepareToPlay (kSampleRate, kBlockSize);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        auto runBlocks = [&] (int blocks, int note, uint8_t vel)
+        {
+            for (int b = 0; b < blocks; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (2, note, vel), 0); // ch2 -> voice 0
+                processor->processBlock (buffer, midi);
+            }
+        };
+        auto readScope = [&] (std::vector<float>& out, int maxSamples)
+        {
+            out.assign ((size_t) maxSamples, 0.0f);
+            const int n = processor->readScopeSamples (out.data(), (int) out.size());
+            out.resize ((size_t) std::max (0, n));
+            float peak = 0.0f;
+            bool finite = true;
+            for (float v : out)
+            {
+                finite = finite && std::isfinite (v);
+                peak = std::max (peak, std::abs (v));
+            }
+            return std::make_pair (peak, finite);
+        };
+
+        auto logLimit = [&] (const char* what, std::vector<float> out)
+        {
+            const auto silent = readScope (out, 512);
+            std::cout << "graphs: scope " << what << " samples=" << out.size()
+                      << " peak=" << silent.first << "\n";
+            return silent;
+        };
+        processor->setScopeSelection (0, 0); // PRE before any note
+        for (int b = 0; b < 6; ++b)
+        {
+            midi.clear();
+            buffer.clear();
+            processor->processBlock (buffer, midi);
+        }
+        std::vector<float> silentPreSamples;
+        const auto silentPre = logLimit ("PRE idle", silentPreSamples);
+        check (silentPre.second && silentPre.first < 1.0e-3f,
+               "scope PRE is silent before a MIDI note (amp-EG gated)");
+
+        // POST on voice 0 (Drum 1, channel 2)
+        processor->setScopeSelection (0, 1);
+        runBlocks (2, 36, 100);
+        std::vector<float> postSamples;
+        const auto post = readScope (postSamples, 512);
+        std::cout << "graphs: scope POST samples=" << postSamples.size()
+                  << " peak=" << post.first << "\n";
+        check (postSamples.size() > 64 && post.second && post.first > 0.001f,
+               "scope POST captures the selected voice");
+        check (processor->getScopeSource() == 1 * 6 + 0
+               && std::abs (processor->getScopeSampleRate() - 44140.0) < 1e-6,
+               "scope POST source tag and sample rate");
+
+        // PRE on the same voice (fresh note)
+        processor->setScopeSelection (0, 0);
+        runBlocks (2, 36, 100);
+        std::vector<float> preSamples;
+        const auto pre = readScope (preSamples, 512);
+        std::cout << "graphs: scope PRE samples=" << preSamples.size()
+                  << " peak=" << pre.first << "\n";
+        check (preSamples.size() > 64 && pre.second && pre.first > 0.001f,
+               "scope PRE captures the pre-filter oscillator");
+        check (processor->getScopeSource() == 0 * 6 + 0,
+               "scope PRE source tag");
+
+        // LFO mode
+        processor->setScopeSelection (0, 2);
+        runBlocks (20, 36, 100);
+        std::vector<float> lfoSamples;
+        const auto lfo = readScope (lfoSamples, 2048);
+        std::cout << "graphs: scope LFO samples=" << lfoSamples.size()
+                  << " peak=" << lfo.first << "\n";
+        check (lfoSamples.size() > 8 && lfo.second && lfo.first > 0.05f,
+               "scope LFO captures the current LFO output");
+        check (processor->getScopeSource() == 2 * 6 + 0
+               && std::abs (processor->getScopeSampleRate() - (44140.0 / 64.0)) < 1e-6,
+               "scope LFO source tag and block-rate sample rate");
+    }
+
+    // ---- Editor wiring: scope section + curves exist and follow selection/mode
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        proc->prepareToPlay (kSampleRate, kBlockSize);
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        editor.setVoice (1);
+        auto* scope = findComponentIf<schlagui::ScopeSection> (
+            editor, [] (schlagui::ScopeSection*) { return true; });
+        auto* aegPlot = findComponentIf<schlagui::CurvePlot> (
+            editor, [] (schlagui::CurvePlot*) { return true; });
+        check (scope != nullptr, "SCOPE section present on the voice page");
+        check (aegPlot != nullptr, "curve plot present on the voice page");
+        if (scope != nullptr)
+        {
+            auto* modeSwitch = findComponentIf<schlagui::ScopeModeSwitch> (
+                *scope, [] (schlagui::ScopeModeSwitch*) { return true; });
+            check (modeSwitch != nullptr, "scope mode switch present");
+            if (modeSwitch != nullptr)
+            {
+                const juce::Point<float> at ((float) modeSwitch->getWidth() * 0.85f, 6.0f);
+                const juce::MouseEvent ev (juce::Desktop::getInstance().getMainMouseSource(),
+                                           at, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f,
+                                           0.0f, modeSwitch, modeSwitch,
+                                           juce::Time::getCurrentTime(), at,
+                                           juce::Time::getCurrentTime(), 1, false);
+                modeSwitch->mouseDown (ev);
+                check (scope->getMode() == 2,
+                       "clicking LFO on the scope mode switch activates LFO mode");
+            }
+            scope->setMode (2);
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            for (int b = 0; b < 6; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                proc->processBlock (buffer, midi);
+            }
+            check (proc->getScopeSource() == 2 * 6 + 1,
+                   "scope mode/voice selection reaches the processor");
+            editor.setVoice (4);
+            for (int b = 0; b < 6; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                proc->processBlock (buffer, midi);
+            }
+            check (proc->getScopeSource() == 2 * 6 + 4,
+                   "scope follows voice tab switches");
+        }
+    }
+
+    std::cout << "graphs: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -391,6 +722,7 @@ int runStateTest()
         model.markDirty (3);
     }
     a->getPatternModel()->setPatternKitPreset (7, 42);
+    a->setTrackMuted (5, true);
 
     juce::MemoryBlock state;
     a->getStateInformation (state);
@@ -429,6 +761,12 @@ int runStateTest()
     if (a->getPatternModel()->patternKitPreset (7) != b->getPatternModel()->patternKitPreset (7))
     {
         std::cout << "kit map mismatch: nr 7\n";
+        ++mismatches;
+    }
+    if (a->getPatternModel()->mutes.load() != b->getPatternModel()->mutes.load()
+        || ! b->isTrackMuted (5))
+    {
+        std::cout << "mute state mismatch\n";
         ++mismatches;
     }
 
@@ -482,6 +820,12 @@ int runSeqEditTest()
                && noteLock->choices[0] == "OFF" && noteLock->choices[1] == "ON"
                && noteLock->getIndex() == 0,
                "noteLock OFF/ON default OFF (note pitch works)");
+
+        check (processor->getTailLengthSeconds() == SchlagAudioProcessor::kTailLengthSeconds
+               && processor->getTailLengthSeconds() > 0.0,
+               "real tail length is reported to the host");
+        check (processor->getLatencySamples() == 1,
+               "resampler one-sample latency is reported to the host");
 
         auto* p114 = dynamic_cast<juce::AudioParameterInt*> (st.getParameter ("p114"));
         check (p114 != nullptr, "p114 master sample rate parameter exists");
@@ -608,6 +952,104 @@ int runSeqEditTest()
             check (! schlag::isEmpty (model->pattern (0)), "project 0 pattern 0 non-empty");
         }
         tempFolder.deleteRecursively();
+    }
+
+    // ---- global kit follow: the processor (not the editor timer) loads the
+    // mapped kit on pattern switches, including headless/no editor operation.
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        auto& st = proc->getAPVTS();
+        auto* pm = proc->getPresetManager();
+        auto* model = proc->getPatternModel();
+        const int brownie = pm->findPresetIndexByName ("Brownie");
+        check (brownie >= 0, "global kit follow: Brownie preset present");
+
+        auto reference = std::make_unique<SchlagAudioProcessor>();
+        check (pm->loadPreset (brownie, reference->getAPVTS()),
+               "global kit follow: reference Brownie load");
+        const float brownieP50 =
+            reference->getAPVTS().getRawParameterValue ("p50")->load();
+
+        auto setChoice = [&st] (const char* id, int index)
+        {
+            if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter (id)))
+                c->setValueNotifyingHost (c->convertTo0to1 ((float) index));
+        };
+        auto setP50 = [&st] (float value)
+        {
+            if (auto* p = st.getParameter ("p50"))
+                p->setValueNotifyingHost (p->convertTo0to1 (value));
+        };
+        auto p50 = [&st] () { return st.getRawParameterValue ("p50")->load(); };
+
+        proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        proc->prepareToPlay (kSampleRate, kBlockSize);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        auto blockAndPump = [&] ()
+        {
+            midi.clear();
+            buffer.clear();
+            proc->processBlock (buffer, midi);
+            proc->flushPendingAsyncUpdates();
+        };
+
+        setP50 (5.0f);
+        blockAndPump(); // first block: remember active pattern, no follow
+        check (std::abs (p50() - 5.0f) < 0.01f && proc->takeKitFollowPreset() == -1,
+               "global kit follow: no load on first observation");
+
+        model->setPatternKitPreset (5, brownie);
+        proc->selectPattern (5);
+        blockAndPump();
+        check (std::abs (p50() - brownieP50) < 0.01f,
+               "global kit follow loads the mapped kit without an editor");
+        check (proc->takeKitFollowPreset() == brownie,
+               "global kit follow publishes the loaded preset to the UI");
+
+        // OFF: pattern switches leave the kit untouched.
+        setChoice ("kitFollow", 0);
+        setP50 (5.0f);
+        model->setPatternKitPreset (6, brownie);
+        proc->selectPattern (6);
+        blockAndPump();
+        check (std::abs (p50() - 5.0f) < 0.01f && proc->takeKitFollowPreset() == -1,
+               "global kit follow OFF does not load a kit");
+
+        // Suppressed switch (preset -> pattern display): one follow is skipped.
+        setChoice ("kitFollow", 1);
+        model->setPatternKitPreset (7, brownie);
+        model->requestPattern (7, true, true);
+        blockAndPump();
+        check (std::abs (p50() - 5.0f) < 0.01f && proc->takeKitFollowPreset() == -1,
+               "suppressed pattern switch keeps the current kit");
+
+        // The next normal switch follows again.
+        model->setPatternKitPreset (8, brownie);
+        proc->selectPattern (8);
+        blockAndPump();
+        check (std::abs (p50() - brownieP50) < 0.01f
+               && proc->takeKitFollowPreset() == brownie,
+               "global kit follow resumes after a suppressed switch");
+
+        // State restore must not trigger a follow over the restored values.
+        setP50 (7.0f);
+        juce::MemoryBlock state;
+        proc->getStateInformation (state);
+        auto restore = std::make_unique<SchlagAudioProcessor>();
+        restore->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        restore->prepareToPlay (kSampleRate, kBlockSize);
+        juce::AudioBuffer<float> restoreBuffer (2, kBlockSize);
+        juce::MidiBuffer restoreMidi;
+        restore->processBlock (restoreBuffer, restoreMidi); // observe initial pattern 0
+        restore->setStateInformation (state.getData(), (int) state.getSize());
+        restoreBuffer.clear();
+        restoreMidi.clear();
+        restore->processBlock (restoreBuffer, restoreMidi);
+        restore->flushPendingAsyncUpdates();
+        check (std::abs (restore->getAPVTS().getRawParameterValue ("p50")->load() - 7.0f) < 0.01f
+               && restore->takeKitFollowPreset() == -1,
+               "state restore keeps the saved kit (no kit-follow override)");
     }
 
     // ---- REC captures a played MIDI note into the active pattern
@@ -1607,6 +2049,25 @@ int runPresetsTest()
         check (manager.getPresets()[(size_t) updated].folderKey == "Drums/Live",
                "Save keeps the preset folder");
     }
+    // Regression: a user preset saved while Kit A != Init is restored without
+    // the morphKitA listener loading an embedded kit over its parameters.
+    {
+        check (manager.loadPreset (initIndex, processor->getAPVTS()), "reload init before morphKitA test");
+        if (auto* morphA = processor->getAPVTS().getParameter ("morphKitA"))
+            morphA->setValueNotifyingHost (morphA->convertTo0to1 (2.0f));
+        if (auto* p50 = processor->getAPVTS().getParameter ("p50"))
+            p50->setValueNotifyingHost (p50->convertTo0to1 (91.0f));
+        const float savedMorphP50 = readP ("p50");
+        const int morphUser = manager.saveUserPreset ("Morph State Test",
+                                                      processor->getAPVTS());
+        check (morphUser >= 0, "save user preset with Kit A selected");
+        if (auto* morphA = processor->getAPVTS().getParameter ("morphKitA"))
+            morphA->setValueNotifyingHost (morphA->convertTo0to1 (0.0f));
+        check (manager.loadPreset (morphUser, processor->getAPVTS()),
+               "load user preset with saved Kit A");
+        check (std::abs (readP ("p50") - savedMorphP50) < 1e-3f,
+               "user preset keeps its parameters when saved morphKitA differs");
+    }
     tempFolder.deleteRecursively();
 
     // Pattern sets: load project 0 into the model, compare with the binary blob.
@@ -1736,29 +2197,23 @@ int runHiHatTest()
         frame->mouseDown (ev);
     };
 
-    const float half = (float) frame->getWidth() * 0.5f;
-    const float titleY = 12.0f;
+    const int children = frame->getNumChildComponents();
+    int curves = 0;
+    for (auto* child : frame->getChildren())
+        if (dynamic_cast<schlagui::CurvePlot*> (child) != nullptr)
+            ++curves;
 
-    // Direct clicks on a title select that state; a click on the rule between
-    // the titles toggles to the other state.
-    const int closedChildren = frame->getNumChildComponents();
-    clickAt (half);                              // rule between titles: toggle -> OPEN
-    const int afterRuleToggle = frame->getNumChildComponents();
-    clickAt (half);                              // rule again: toggle -> CLOSED
-    const int afterRuleToggleBack = frame->getNumChildComponents();
-    clickAt ((float) frame->getWidth() * 0.88f); // right title: OPEN
-    const int afterRightTitle = frame->getNumChildComponents();
-    clickAt (28.0f);                             // left title: CLOSED
-    const int afterLeftTitle = frame->getNumChildComponents();
-
-    std::cout << "hihat toggle (y=" << titleY << "): closed=" << closedChildren
-              << " rule->open=" << afterRuleToggle
-              << " rule->closed=" << afterRuleToggleBack
-              << " rightTitle->open=" << afterRightTitle
-              << " leftTitle->closed=" << afterLeftTitle << "\n";
-    const bool ok = closedChildren == 7 && afterRuleToggle == 6
-                    && afterRuleToggleBack == 7 && afterRightTitle == 6
-                    && afterLeftTitle == 7;
+    // Old CL/OP title toggle is gone: the wide HI-HAT card shows shared OSC
+    // and one AEG block (Decay Closed white curve + Decay Open red curve,
+    // 4 knobs) simultaneously. 8 controls + 1 curve plot = 9 children.
+    const int width = frame->getWidth();
+    clickAt ((float) width * 0.5f);
+    const int afterClick = frame->getNumChildComponents();
+    std::cout << "hihat: width=" << width << " children=" << children
+              << " curves=" << curves << " afterTitleClick=" << afterClick << "\n";
+    const int expectedWidth = 2 * designtokens::columnWidth + designtokens::columnGap;
+    const bool ok = width == expectedWidth && children == 9
+                    && curves == 1 && afterClick == children;
     std::cout << "hihat: " << (ok ? "OK" : "FAILED") << "\n";
     return ok ? 0 : 2;
 }
@@ -1975,7 +2430,7 @@ int runResizeTest()
 
     std::cout << "resize: start=" << editor->getWidth() << "x" << editor->getHeight() << "\n";
     check (editor->getWidth() == schlagui::kEditorW && editor->getHeight() == schlagui::kEditorH,
-           "start size 740x696");
+           "start size 740x776");
 
     auto* constrainer = editor->getConstrainer();
     check (constrainer != nullptr, "constrainer present");
@@ -1986,11 +2441,11 @@ int runResizeTest()
         std::cout << "resize: aspect=" << ratio << " expected=" << expected
                   << " min=" << constrainer->getMinimumWidth() << "x" << constrainer->getMinimumHeight()
                   << " max=" << constrainer->getMaximumWidth() << "x" << constrainer->getMaximumHeight() << "\n";
-        check (std::abs (ratio - expected) <= 1e-6, "fixed aspect ratio 740/696");
-        check (constrainer->getMinimumWidth() == 555 && constrainer->getMinimumHeight() == 522,
-               "minimum size 555x522");
-        check (constrainer->getMaximumWidth() == 1480 && constrainer->getMaximumHeight() == 1392,
-               "maximum size 1480x1392");
+        check (std::abs (ratio - expected) <= 1e-6, "fixed aspect ratio 740/776");
+    check (constrainer->getMinimumWidth() == 555 && constrainer->getMinimumHeight() == 582,
+           "minimum size 555x582");
+    check (constrainer->getMaximumWidth() == 1480 && constrainer->getMaximumHeight() == 1552,
+           "maximum size 1480x1552");
     }
 
     SchlagEditorComponent* content = nullptr;
@@ -2017,13 +2472,13 @@ int runResizeTest()
                   << " content=" << content->getWidth() << "x" << content->getHeight()
                   << " scale=" << sx << "," << sy << " (expected " << expectedScale << ")\n";
         check (content->getWidth() == schlagui::kEditorW && content->getHeight() == schlagui::kEditorH,
-               "content keeps design size 740x696");
+               "content keeps design size 740x776");
         check (std::abs (sx - expectedScale) <= 1e-4f && std::abs (sy - expectedScale) <= 1e-4f,
                what);
     };
-    checkScale (555, 522, 0.75f, "scale 0.75x at 555x522");
-    checkScale (1110, 1044, 1.5f, "scale 1.5x at 1110x1044");
-    checkScale (1480, 1392, 2.0f, "scale 2.0x at 1480x1392");
+    checkScale (555, 582, 0.75f, "scale 0.75x at 555x582");
+    checkScale (1110, 1164, 1.5f, "scale 1.5x at 1110x1164");
+    checkScale (1480, 1552, 2.0f, "scale 2.0x at 1480x1552");
 
     if (constrainer != nullptr)
     {
@@ -2594,7 +3049,8 @@ int runMidiInputTest()
     // Trigger one MIDI note through processBlock (1 block with note + 19 blocks
     // without) and return the peak meter level of all six mixer voices.
     // startChoice: 0..3 (C1..C4), layoutChoice: 0 white+black, 1 white notes only.
-    auto peaksForNote = [&] (int channel, int note, int startChoice, int layoutChoice)
+    auto peaksForNote = [&] (int channel, int note, int startChoice, int layoutChoice,
+                             bool midiSolo = false, int soloVoice = 0)
     {
         auto processor = std::make_unique<SchlagAudioProcessor>();
         auto& st = processor->getAPVTS();
@@ -2605,6 +3061,8 @@ int runMidiInputTest()
         };
         setChoice ("midiStartNote", startChoice);
         setChoice ("midiPadKeyLayout", layoutChoice);
+        processor->setMidiSolo (midiSolo);
+        processor->setMidiSoloVoice (soloVoice);
 
         processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
         processor->prepareToPlay (kSampleRate, kBlockSize);
@@ -2689,6 +3147,122 @@ int runMidiInputTest()
 
     // Channels 2..8 stay chromatic per voice: channel 3 = voice 1, any note.
     expectVoice ("ch3 note 60 -> voice 1 (C4 white notes)", 3, 60, 3, 1, 1);
+
+    // ---- MIDI Solo: channel 1 keyboard plays the selected engine voice with
+    // keyboard pitch/velocity; channels 2..8 keep their direct voice mapping.
+    auto expectSoloVoice = [&] (const char* what, int channel, int note,
+                                int soloVoice, int expectedEngineVoice)
+    {
+        const auto peak = peaksForNote (channel, note, 0, 0, true, soloVoice);
+        const int meterVoice = expectedEngineVoice == 6 ? 5 : expectedEngineVoice;
+        float wanted = 0.0f, otherMax = 0.0f;
+        for (int v = 0; v < 6; ++v)
+        {
+            if (v == meterVoice)
+                wanted = peak[(size_t) v];
+            else
+                otherMax = std::max (otherMax, peak[(size_t) v]);
+        }
+        const bool ok = wanted > 0.02f && otherMax <= 0.005f;
+        std::cout << "midiinput: " << what << " ch=" << channel << " note=" << note
+                  << " soloVoice=" << soloVoice << " level=" << wanted
+                  << " maxOther=" << otherMax << (ok ? " ok" : " FAIL") << "\n";
+        check (ok, what);
+    };
+    expectSoloVoice ("MIDI Solo ch1 note 60 -> selected voice 2", 1, 60, 2, 2);
+    expectSoloVoice ("MIDI Solo ch1 note 43 (no pad) -> selected voice 0", 1, 43, 0, 0);
+    expectSoloVoice ("MIDI Solo ch1 note 42 -> selected open HiHat (engine 6)",
+                     1, 42, 6, 6);
+    expectSoloVoice ("MIDI Solo leaves ch3 chromatic -> voice 1", 3, 60, 2, 1);
+
+    // Keyboard pitch and velocity affect the soloed voice.
+    auto renderSolo = [&] (int note, uint8_t velocity, int soloVoice)
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        processor->setMidiSolo (true);
+        processor->setMidiSoloVoice (soloVoice);
+        processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        processor->prepareToPlay (kSampleRate, kBlockSize);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        std::vector<float> mono;
+        const int blocks = 48; // ~0.5 s
+        mono.reserve ((size_t) blocks * (size_t) kBlockSize);
+        for (int b = 0; b < blocks; ++b)
+        {
+            midi.clear();
+            buffer.clear();
+            if (b == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (1, note, velocity), 0);
+            processor->processBlock (buffer, midi);
+            for (int i = 0; i < kBlockSize; ++i)
+                mono.push_back (0.5f * (buffer.getSample (0, i) + buffer.getSample (1, i)));
+        }
+        return mono;
+    };
+    auto rmsOf = [] (const std::vector<float>& x)
+    {
+        double sum = 0.0;
+        for (float v : x)
+            sum += (double) v * (double) v;
+        return std::sqrt (sum / (double) std::max<size_t> (1, x.size()));
+    };
+    const auto pitchLow = renderSolo (36, 100, 0);
+    const auto pitchHigh = renderSolo (48, 100, 0);
+    double maxPitchDiff = 0.0;
+    for (size_t i = 0; i < std::min (pitchLow.size(), pitchHigh.size()); ++i)
+        maxPitchDiff = std::max (maxPitchDiff,
+                                 (double) std::abs (pitchLow[i] - pitchHigh[i]));
+    std::cout << "midiinput: MIDI Solo pitch note36/48 maxDiff=" << maxPitchDiff << "\n";
+    check (rmsOf (pitchLow) > 0.001 && maxPitchDiff > 0.01,
+           "MIDI Solo keyboard pitch changes the selected voice");
+
+    const auto velLow = renderSolo (48, 30, 0);
+    const auto velHigh = renderSolo (48, 127, 0);
+    const double rmsLow = rmsOf (velLow), rmsHigh = rmsOf (velHigh);
+    std::cout << "midiinput: MIDI Solo velocity 30/127 rms=" << rmsLow << "/" << rmsHigh << "\n";
+    check (rmsHigh > rmsLow * 1.5 && rmsLow > 0.0002,
+           "MIDI Solo keyboard velocity changes the selected voice loudness");
+
+    // Editor integration: MIDI SOLO button toggles + red highlight follows voice.
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        auto* midiButton = findComponentIf<polyui::MacroSixPushButton> (
+            editor, [] (polyui::MacroSixPushButton* b)
+            { return b->getButtonText() == "MIDI SOLO"; });
+        check (midiButton != nullptr, "MIDI SOLO button present");
+        auto* drum3Tab = findComponentIf<VoiceTabButton> (
+            editor, [] (VoiceTabButton* b)
+            { return b->getButtonText() == "DRUM 3"; });
+        check (drum3Tab != nullptr, "DRUM 3 voice tab present");
+        editor.setVoice (2);
+        if (midiButton != nullptr && midiButton->onClick != nullptr)
+            midiButton->onClick();
+        check (editor.isMidiSoloActive() && proc->isMidiSoloActive(),
+               "MIDI SOLO button activates processor MIDI Solo");
+        check (midiButton != nullptr && midiButton->getToggleState(),
+               "MIDI SOLO button shows active toggle state (red dot)");
+        check (drum3Tab != nullptr && drum3Tab->isMidiSoloHighlighted(),
+               "selected voice tab is highlighted while MIDI Solo is active");
+        editor.setVoice (4);
+        auto* drum3TabAfter = findComponentIf<VoiceTabButton> (
+            editor, [] (VoiceTabButton* b)
+            { return b->getButtonText() == "DRUM 3"; });
+        auto* cymbalTab = findComponentIf<VoiceTabButton> (
+            editor, [] (VoiceTabButton* b)
+            { return b->getButtonText() == "CYMBAL"; });
+        check (drum3TabAfter != nullptr && ! drum3TabAfter->isMidiSoloHighlighted()
+               && cymbalTab != nullptr && cymbalTab->isMidiSoloHighlighted(),
+               "MIDI Solo highlight follows the selected voice tab");
+        if (midiButton != nullptr && midiButton->onClick != nullptr)
+            midiButton->onClick();
+        check (! editor.isMidiSoloActive() && ! proc->isMidiSoloActive(),
+               "MIDI SOLO button deactivates MIDI Solo");
+        check (cymbalTab != nullptr && ! cymbalTab->isMidiSoloHighlighted(),
+               "voice tab highlight clears when MIDI Solo turns off");
+    }
 
     std::cout << "midiinput: " << (failures == 0 ? "OK" : "FAILED") << "\n";
     return failures == 0 ? 0 : 2;
@@ -3435,6 +4009,12 @@ int main (int argc, char** argv)
 
     if (mode == "--engine")
         return runEngineSmoke();
+
+    if (mode == "--skipbench")
+        return runSkipBench();
+
+    if (mode == "--graphs")
+        return runGraphsTest();
 
     if (mode == "--smoke")
     {

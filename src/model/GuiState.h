@@ -10,6 +10,7 @@
 #include <juce_data_structures/juce_data_structures.h>
 
 #include <cmath>
+#include <mutex>
 
 namespace schlag
 {
@@ -21,12 +22,57 @@ inline juce::File guiStateFile()
         .getChildFile ("gui-state.json");
 }
 
+namespace detail
+{
+struct GuiStateCache
+{
+    std::mutex mutex;
+    juce::String path;
+    juce::int64 mtime = -1;
+    juce::int64 size = -1;
+    juce::var value;
+    bool valid = false;
+};
+
+inline GuiStateCache& guiStateCache()
+{
+    static GuiStateCache cache;
+    return cache;
+}
+
+inline bool cacheMatchesFile (const GuiStateCache& cache, const juce::File& file,
+                              juce::int64& mtimeOut, juce::int64& sizeOut)
+{
+    if (! file.existsAsFile())
+        return false;
+    mtimeOut = file.getLastModificationTime().toMilliseconds();
+    sizeOut = file.getSize();
+    return cache.valid && cache.path == file.getFullPathName()
+           && cache.mtime == mtimeOut && cache.size == sizeOut;
+}
+} // namespace detail
+
 inline juce::var readGuiState()
 {
     const auto file = guiStateFile();
+    auto& cache = detail::guiStateCache();
+    std::lock_guard<std::mutex> lock (cache.mutex);
     if (! file.existsAsFile())
         return {};
-    return juce::JSON::parse (file.loadFileAsString());
+
+    const juce::int64 mtime = file.getLastModificationTime().toMilliseconds();
+    const juce::int64 size = file.getSize();
+    if (cache.valid && cache.path == file.getFullPathName()
+        && cache.mtime == mtime && cache.size == size)
+        return cache.value;
+
+    auto parsed = juce::JSON::parse (file.loadFileAsString());
+    cache.path = file.getFullPathName();
+    cache.mtime = mtime;
+    cache.size = size;
+    cache.value = parsed;
+    cache.valid = true;
+    return parsed;
 }
 
 inline int loadGuiStateInt (const juce::String& key, int fallback)
@@ -44,10 +90,19 @@ inline int loadGuiStateInt (const juce::String& key, int fallback)
 inline void writeGuiStateProperty (const juce::String& key, const juce::var& value)
 {
     const auto file = guiStateFile();
-    file.getParentDirectory().createDirectory();
+    auto& cache = detail::guiStateCache();
+    std::lock_guard<std::mutex> lock (cache.mutex);
 
     juce::DynamicObject::Ptr obj = new juce::DynamicObject();
-    if (file.existsAsFile())
+    const auto path = file.getFullPathName();
+    juce::int64 mtime = 0, size = 0;
+    if (detail::cacheMatchesFile (cache, file, mtime, size))
+    {
+        if (auto* e = cache.value.getDynamicObject())
+            for (const auto& prop : e->getProperties())
+                obj->setProperty (prop.name, prop.value);
+    }
+    else if (file.existsAsFile())
     {
         const auto existing = juce::JSON::parse (file.loadFileAsString());
         if (auto* e = existing.getDynamicObject())
@@ -55,7 +110,22 @@ inline void writeGuiStateProperty (const juce::String& key, const juce::var& val
                 obj->setProperty (prop.name, prop.value);
     }
     obj->setProperty (juce::Identifier (key), value);
-    file.replaceWithText (juce::JSON::toString (juce::var (obj.get()), true));
+
+    auto newValue = juce::var (obj.get());
+    const auto text = juce::JSON::toString (newValue, true);
+    file.getParentDirectory().createDirectory();
+    if (file.replaceWithText (text))
+    {
+        cache.path = path;
+        cache.mtime = file.getLastModificationTime().toMilliseconds();
+        cache.size = file.getSize();
+        cache.value = newValue;
+        cache.valid = true;
+    }
+    else
+    {
+        cache.valid = false;
+    }
 }
 
 inline const char* const* savedSettingIds()

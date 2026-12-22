@@ -277,12 +277,13 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         refreshFromModel();
         mutes.fill(false);
         solos.fill(false);
-        model->mutes.store(0);
+        const uint8_t savedMutes = model->mutes.load (std::memory_order_acquire);
+        for (int t = 0; t < 7; ++t)
+            mutes[(size_t) t] = (savedMutes & (uint8_t) (1u << t)) != 0;
         playing = controller->isTransportPlaying();
         playButton.setToggleState(playing, dontSendNotification);
         recording = controller->isRecording();
         recButton.setToggleState(recording, dontSendNotification);
-        lastFollowedActive = -2;
         startTimerHz(24);
         updatePatternLabel();
         return;
@@ -316,10 +317,13 @@ void PatternPage::patternSetLoaded()
     playhead = 0;
     refreshFromModel();
     // Load slot 0's kit right away (the engine may still report the old
-    // active pattern for one block) and let the next timer tick settle.
-    maybeFollowKit (0);
-    lastFollowedActive = -2;
-    suppressKitFollowActive = -1;
+    // active pattern for one block).
+    if (controller != nullptr)
+    {
+        const int presetIndex = controller->followKitForPattern (0);
+        if (presetIndex >= 0 && onPresetLoaded != nullptr)
+            onPresetLoaded (presetIndex);
+    }
     presetPatternChoices.clear();
     presetPatternChoice = 0;
     updatePresetPatternButton();
@@ -409,12 +413,10 @@ void PatternPage::showPattern (int nr, bool suppressKitFollow)
     playhead = 0;
     if (auto* model = activeModel())
     {
-        model->requestPattern (patternIndex, true);
-        refreshFromModel();
         const int active = model->activePattern() % schlag::kNumPatterns;
-        lastFollowedActive = active;
-        suppressKitFollowActive =
-            (suppressKitFollow && active != patternIndex) ? patternIndex : -1;
+        const bool suppress = suppressKitFollow && active != patternIndex;
+        model->requestPattern (patternIndex, true, suppress);
+        refreshFromModel();
     }
     updatePatternLabel();
     repaint();
@@ -1063,29 +1065,15 @@ void PatternPage::updateLockChooser()
         lock2Choice->setVisible(activeLock == 1);
 }
 
-void PatternPage::maybeFollowKit(int activePattern)
-{
-    auto* kitFollow = apvts.getRawParameterValue ("kitFollow");
-    if (kitFollow == nullptr || kitFollow->load() <= 0.5f)
-        return;
-    auto* model = activeModel();
-    if (model == nullptr || controller == nullptr)
-        return;
-    auto* pm = controller->getPresetManager();
-    if (pm == nullptr)
-        return;
-    const int presetIndex = model->patternKitPreset (activePattern);
-    if (presetIndex < 0 || presetIndex >= (int) pm->getPresets().size())
-        return;
-    if (pm->loadPreset (presetIndex, apvts))
-    {
-        if (onPresetLoaded != nullptr)
-            onPresetLoaded (presetIndex);
-    }
-}
-
 void PatternPage::timerCallback()
 {
+    if (controller != nullptr && onPresetLoaded != nullptr)
+    {
+        const int followed = controller->takeKitFollowPreset();
+        if (followed >= 0)
+            onPresetLoaded (followed);
+    }
+
     if (auto* model = activeModel())
     {
         refreshFromModel();
@@ -1094,21 +1082,6 @@ void PatternPage::timerCallback()
         recording = controller != nullptr && controller->isRecording();
         playButton.setToggleState(playing, dontSendNotification);
         recButton.setToggleState(recording, dontSendNotification);
-
-            const int active = model->activePattern() % schlag::kNumPatterns;
-        if (active != lastFollowedActive)
-        {
-            const bool first = lastFollowedActive == -2;
-            lastFollowedActive = active;
-            if (suppressKitFollowActive == active)
-                suppressKitFollowActive = -1;
-            else
-            {
-                suppressKitFollowActive = -1;
-                if (! first)
-                    maybeFollowKit(active);
-            }
-        }
 
         playhead = running ? (int) model->stepIndex(selectedTrack) : 0;
         updatePatternLabel();

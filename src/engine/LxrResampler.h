@@ -9,6 +9,8 @@
 // SCHLAG's per-voice Multi-Out channels.
 
 #include <array>
+#include <cstdint>
+#include <functional>
 #include <vector>
 
 class LxrEngine;
@@ -26,14 +28,25 @@ public:
     void reset();
 
     // Pops the next frame at the host rate: 4 stereo channels + 6 direct voices.
-    std::array<float, kChannels> next (LxrEngine& engine);
+    // directMask selects which direct voice channels (bits 0..5) need FIR
+    // filtering; the frame history still stores all channels so toggling the
+    // routing later stays sample-identical.
+    std::array<float, kChannels> next (LxrEngine& engine, uint8_t directMask = 0x3f);
+
+    // Called on the audio thread right after a new 64-frame engine block was
+    // rendered (used for the visual scope taps; must stay allocation-free).
+    std::function<void()> onBlockRendered;
 
 private:
     void buildTable();
 
+    static constexpr size_t kRingSize = 4096; // power of two, > retained window + kBlockFrames
+
     double rate = 48000.0;
     double pos = 0.0;
     double step = 1.0;
-    std::vector<std::array<float, kChannels>> frames;
+    std::array<std::array<float, kChannels>, kRingSize> ring {};
+    uint64_t produced = 0; // total frames rendered into the ring
+    uint64_t base = 0;     // absolute index of the oldest retained frame
     std::vector<float> table;
 };

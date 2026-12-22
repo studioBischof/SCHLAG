@@ -14,6 +14,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Umgesetzt ist ein **VST3/CLAP/Standalone-Plugin** mit realer LXR-02-C-Engine, APVTS, Sequencer,
   Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
   Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
+- Aktueller Release (**0.2.0-alpha**): AEG-/Filter-Kurvengrafiken, SCOPE (PRE/POST/LFO),
+  MIDI Solo, Hi-Hat zweispaltig, Editor 740×776; Host-Metadaten Tail 8 s / Latenz 1 Sample;
+  globales Kit Follow im Processor (auch headless); State-Mutes/Validierung; CLAP-Block-Split-
+  Kompensation; Threading-/Preset-Fixes und Performance-Optimierungen (siehe
+  `docs/RELEASE-NOTES-0.2.0-alpha.md`).
 - Alle Hauptbereiche des LXR-02 sind als UI/Interaktion abgebildet:
   - 6 Stimmen-Seiten (`DRUM 1` … `HIHAT`)
   - `FX`
@@ -28,13 +33,16 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 ## 2. Fenster, Raster und Designlogik
 
-- Fenstergröße: **740 × 696 px**.
+- Fenstergröße: **740 × 776 px** (`kEditorH = 776`, höher als KLANGs 696 px für
+  AEG-/Filter-Kurvengrafiken und SCOPE-Sektion unter CLICK; Copy/Paste-Buttons
+  sitzen unter dem VOICE MIXER in Spalte 3);
+  Fenstergröße skalierbar 555×582 .. 1480×1552, festes Seitenverhältnis 740/776.
 - Raster: 3 Inhalts-Spalten à **224 px**, Spaltenabstand **16 px**, Rand **18 px** → Inhaltsbreite **704 px**.
 - Kopfbereich:
   - obere Leiste **64 px**
   - Tab-Leiste **28 px**
   - Body beginnt bei **y = 94** (2 px zusätzlicher Abstand unter der Tab-Leiste)
-  - Body-Höhe **584 px**
+  - Body-Höhe **664 px**
 - Sektionen:
   - Titelband **32 px**, Fußband **14 px**
   - Titel links, Hairline-Rechtslauf ab Titel
@@ -76,6 +84,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - `SMP RATE` (= Master Sample Rate `p114`): Bereich jetzt **1..127** (Minimalwert 1 statt 0,
     0 wird auf 1 geklemmt); Wert 1 links bleibt hörbar; alte Presets/States mit 0 landen auf 1
 - Pegel-Meter rechts (live: Master-Ausgangs-Peak nach Volume, `getOutputLevel()`); **kein Settings-Zahnrad** mehr (Settings ist ein Tab)
+- **MIDI SOLO**-Button im Header (rote Punkt-Anzeige im aktiven Zustand,
+  `setRedDotWhenActive(true)`): aktiv spielt das Kanal-1-Keyboard die aktuell
+  gewählte Voice mit Keyboard-Pitch und Velocity; der aktive Voice-Tab ist rot
+  hervorgehoben (`VoiceTabButton::setMidiSoloHighlight`)
 - Klick auf Titel/Untertitel wechselt das Theme (Dark → Mid-Dark → Cream, wie bei KLANG)
 
 ### Tab-Zeile
@@ -100,14 +112,26 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 ## 4. Stimmen-Seiten
 
 ### Grundaufbau (3 Spalten, Signalfluss)
-- **Spalte 1:** `OSC → FM → CLICK`
+- **Spalte 1:** `OSC → FM → CLICK` (unter `CLICK`: **SCOPE**-Sektion)
 - **Spalte 2:** `AEG → MOD → LFO`
 - **Spalte 3:** `FILTER → MIX → VOICE MIXER`
 
 - Leere Sektionen (z. B. `FM` bei Snare) werden ausgeblendet.
-- AEG nutzt bei 4 Reglern eine kompakte 4-Spalten-Reihe.
-- MOD reserviert bei den normalen Stimmen zwei Reihen mit 16 px Zeilenabstand, damit Spalte 2 unten bündig mit Copy/Paste abschließt.
-- Copy/Paste-Buttons sitzen unten links auf jeder Stimmen-Seite, über die volle Modulspaltenbreite und bündig mit der Unterkante der Module.
+- **AEG-Envelope-Grafik** (`CurvePlot` + `schlag::visualcurves::aegGraph`):
+  exakte Simulation der Firmware `slopeEg2` auf logarithmischer Zeitachse
+  1 ms–30 s, Repeat-Zyklen (Snare/Cymbal) explizit als zusätzliche
+  Sample-Punkte, Attack 0 startet bei 0 und erreicht sofort Vollausschlag. Bei
+  Hi-Hat: weiße Decay-Closed-Kurve mit roter Decay-Open-Kurve darunter.
+- **Filter-Frequenzgang-Grafik** (`CurvePlot` + `filterMagnitude`, 128 Punkte,
+  20 Hz–20 kHz logarithmisch, Typ/Freq/Reso der Voice).
+- **SCOPE unter CLICK:** PRE/POST/LFO-Umschalter in der Titelzeile; PRE ist
+  amp-EG-gated, POST zeigt den Voice-Block, LFO live; VBlank-gepacte
+  Darstellung (~60 fps, 120/144/240-Hz-Displays werden entsprechend
+  übersprungen); im LFO-Modus sind die Hintergrund-Grafiken (AEG/Filter)
+  pausiert.
+- AEG nutzt bei 4 Reglern eine kompakte 4-Spalten-Reihe (unter der Kurve).
+- MOD reserviert bei den normalen Stimmen zwei Reihen mit 16 px Zeilenabstand.
+- Copy/Paste-Buttons sitzen unten unter dem `VOICE MIXER` in Spalte 3 (seit 0.2.0-alpha; spart Höhe, daher Editor 776 statt 820 px).
 - Buttontexte: **`Copy Voice`** / **`Paste Voice`** (statt `Copy`/`Paste`); der frühere zweizeilige
   Erklärungstext darüber (`CopyHintComponent`) ist entfernt. Tooltip beider Buttons:
   `Works for same Voice Type.`
@@ -129,25 +153,16 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Normaler Zeiger-Cursor (kein Crosshair)
 
 ### Hi-Hat-Sonderlayout
-- `OSC` und `AEG` sind oben zu einer **Obergruppe** über Spalte 1 + 2 zusammengefasst.
-- Titelzeile mit zwei Titeln:
-  - links: **HI-HAT CLOSED**
-  - rechts: **HI-HAT OPEN**
-  - Hairline zwischen den Titeln
-  - aktiver Zustand hell/weiß, inaktiver gedimmt
-  - Klick auf die jeweilige Seite schaltet um
-- Untertitel **OSC** und **AEG** über den jeweiligen Reglergruppen, ebenfalls weiß
-- Inhalt:
-  - **CLOSED:** `PWM` vorhanden, AEG-Decay = `Decay Closed`
-  - **OPEN:** kein `PWM`, AEG-Decay = `Decay Open`
-  - alle übrigen Parameter sind gemeinsam (gleiche Hihat-Stimme)
-- Wegen der höheren Obergruppe:
-  - `MOD` ist auf eine Reihe reduziert und nach unten unter die Obergruppe geschoben
-  - `LFO` bleibt unten bündig mit Copy/Paste
-
-### Weitere Stimmen-Besonderheiten
-- `HIHAT` ist der einzige Tab; CL/OP wird über die Obergruppe in der Stimmen-Seite umgeschaltet.
-- Der Sequencer hat trotzdem die 7 Tracks inkl. `CL HH` und `OP HH`.
+- **HI-HAT-Karte** ist wieder zweispaltig über Spalte 1 + 2 (226 px breit):
+  links **OSC**, rechts **ein AEG** mit `Attack`, `Dec CL`, `Slope`, `Dec OP`
+  (`Dec OP`-Regler und -Kurve rot); die alte CLOSED/OPEN-Titelumschaltung ist
+  entfernt.
+- Die AEG-Kurve zeigt die weiße **Decay-Closed**-Kurve mit der roten
+  **Decay-Open**-Kurve darunter; `PWM` bleibt im gemeinsamen OSC-Teil sichtbar.
+- **FILTER / MIX / VOICE MIXER** bleiben in Spalte 3 neben der HI-HAT-Karte.
+- `MOD` ist auf eine Reihe reduziert; Copy/Paste sitzt in Spalte 3 unter dem VOICE MIXER.
+- `HIHAT` ist der einzige Tab; der Sequencer hat weiterhin 7 Tracks inkl.
+  `CL HH` und `OP HH` (getrennte Trigger 5/6 auf derselben `hatVoice`).
 
 ---
 
@@ -339,7 +354,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - Hinweiszeile: `Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP   White only: C D E F G A B`
 - `CREDITS` (zweispaltig, 680 px breit):
   - linke Spalte:
-    - `SCHLAG v0.1.0`
+    - `SCHLAG v0.2.0`
     - `https://github.com/studioBischof/SCHLAG` (eigene Projektseite; Landing Page `docs/index.html`)
     - `THANKS TO THE OPEN SOURCE FROM`
     - `Erica Synths - LXR-02 firmware (GPL-3.0)`
@@ -381,9 +396,14 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     22.12.2026)
   - E Release/Mehrinstanz: **Mehrinstanz-Isolation ist umgesetzt (E.1, 22.12.2026: Engine als
     eingebettete `lxr_engine.dll`, private DLL-Kopie pro Instanz unter `%TEMP%/SCHLAG/engines/`,
-    Test `--multiinstance`)**; offen/optional: `LICENSE`/`NOTICE.md` in Artefakten, `pluginval`,
-    Version/Manual (E.2). Dedizierte Tests für Multi-Out/Dice/Save/Persistenz/Pan-Dimmen sind
+    Test `--multiinstance`)**; **Release-Zip 0.2.0-alpha enthält `LICENSE` + `NOTICE.md`
+    (Version 0.2.0-alpha)**; offen/optional bleiben `pluginval` und ein Endnutzer-Manual (E.2).
+    Dedizierte Tests für Multi-Out/Dice/Save/Persistenz/Pan-Dimmen sind
     vom User als „im Stand so ok und abgenommen“ akzeptiert (22.12.2026).
+  - **Bewusst offen/akzeptiert (Audit-Punkte, nicht geändert):** `SeqClock`-Shuffle und
+    Large-Locate-Skip (O(steps)-Fast-Forward, Messung `--skipbench`), `fxSetMode`-Memset,
+    `SafetyStage`, fehlende MIDI-Note-Off-Behandlung (One-Shot-Drums), CLAP-Bus-Wrapper.
+    Doku-/Verhaltensstand bleibt wie im Audit vermerkt; keine Korrektur eingeplant.
 - **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
   Screenshots `docs/screenshot-{dark,middark,cream}.png`, `.nojekyll`, Links auf
   `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht (erster Push).
@@ -416,7 +436,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 7. **Engine-Anbindung:** umgesetzt (VST3/CLAP/Standalone mit LXR-02-C-Engine, APVTS, Sequencer);
    **Mehr-Instanz-Isolation ist umgesetzt (E.1, 22.12.2026: Engine als eingebettete
    `lxr_engine.dll`, pro Instanz private Kopie nach `%TEMP%/SCHLAG/engines/`, Test
-   `--multiinstance`)**; offen/optional bleibt die Release-Paketierung (E.2).
+   `--multiinstance`)**; **Release 0.2.0-alpha ist gepackt (`LICENSE`/`NOTICE.md` im ZIP)**;
+   offen/optional bleiben `pluginval` und Manual (E.2).
 
 ---
 
@@ -442,7 +463,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `description` (XML-Attribut am `<SCHLAGPRESET>`-Root), rekursiver User-Preset-Scan), `Morph`,
   `VoiceGroups`, `Routing`, `GuiState`, `RandomKit`
 - `src/ui/*` – `SchlagEditorComponent`, `HeaderBar`, `VoicePage`, `MixerSection`, `FxPage`,
-  `SeqPage`, `MorphPage`, `SettingsPage`, `Snapshot`, `SchlagLogo`; Save-Dialoge via
+  `SeqPage`, `MorphPage`, `SettingsPage`, `Snapshot`, `SchlagLogo`,
+  `SchlagGraphWidgets.*` (AEG-/Filter-`CurvePlot`, `ScopeSection`, `ScopeWaveform`,
+  `ScopeVBlankPacer`), `src/model/VisualCurves.h` (reine Kurvenmathematik);
+  Save-Dialoge via
   `polyui::PresetNameDialog` (`../KLANG/shared/ui/PresetDialog.h`), Preset-Tooltip via
   `polyui::HoverExplanationTipController` (`ui/ExplanationTooltip.h`)
 - `tools/gen_mockup_data.py`, `tools/gen_preset_data.py` (erzeugt `PresetData.h`,
@@ -459,7 +483,9 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - `mockup_fx`, `mockup_seq`, `mockup_morph`, `mockup_settings`
   - jeweils Dark, `*_middark.png` und `*_paper.png` (30 PNGs);
     `mockup_settings*.png` und `mockup_morph*.png` bleiben bewusst alt (Snapshot-Policy, ROADMAP §0)
-- `src/RenderTest.cpp` – `SCHLAGRender`-Testmodi, u. a. `--seqedit` (Paket C.1–C.6, Detail-Lane-
+- `src/RenderTest.cpp` – `SCHLAGRender`-Testmodi, u. a. `--graphs` (AEG-/Filter-Kurvenmathematik
+  inkl. Attack 0, Repeat-Zyklen, log-Zeitachse; Live-PRE/POST/LFO-Scope-Capture),
+  `--skipbench` (SeqClock-Large-Locate-Benchmark, diagnostisch), `--seqedit` (Paket C.1–C.6, Detail-Lane-
   Malen auf inaktivem Step, Preset → Pattern/9 Projekte inkl. Badonka 3 Patterns + `PRESET
   PATTERN`-Zyklus `(1/3)→(2/3)→(3/3)→(1/3)`, p114, Copy/Paste-Buttontexte/-Tooltips, `noteLock`
   Default OFF + NOTE-Lane-Edit, Track-Length-Doppelklick, dynamische Spaltenbreite 32/64,
@@ -502,8 +528,10 @@ Snapshots aller Seiten in Dark, Mid-Dark und Paper (30 PNGs):
 ```
 
 Hinweise:
-- Testmodi: `SCHLAGRender --seqedit`, `--multiinstance` sowie die übrigen `SCHLAGRender`-Modi inkl.
-  `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks); VST3/CLAP nach den
+- Testmodi: `SCHLAGRender --seqedit`, `--multiinstance`, `--graphs`, `--skipbench` sowie die
+  übrigen `SCHLAGRender`-Modi inkl. `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests`
+  (5280 Checks); `tools/run-checks.ps1` bündelt **23 Gates**; Editor 740×776
+  (`--resize`: 555×582..1480×1552, Aspect 740/776); VST3/CLAP nach den
   UI-/Seq-Fixes neu deployt; Snapshots: SEQ zeigt 32-Spalten-Layout, keine Undo/Redo-Buttons,
   NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche (Snapshot-Policy).
 - Engine-Build (22.12.2026): `build/engine_dll/Release/lxr_engine.dll` (~254 KB) wird in `SCHLAG`

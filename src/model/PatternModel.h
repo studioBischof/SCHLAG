@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <vector>
 
@@ -113,10 +114,13 @@ public:
     // Pattern switch requested by the panel; kNoSelect when nothing was requested.
     // immediate = switch even while the sequencer is running (restart at step 0)
     // instead of waiting for the current pattern to finish.
+    // suppressKitFollow skips one global kit-follow load when this request
+    // becomes the active pattern (used when a kit preset loads its own pattern).
     static constexpr uint8_t kNoSelect = 0xff;
-    void requestPattern (int nr, bool immediate = false);
+    void requestPattern (int nr, bool immediate = false, bool suppressKitFollow = false);
     uint8_t takeRequest();
     uint8_t takeRequestWithMode (bool& immediate);
+    int takeKitFollowSuppressPattern();
 
     // ---- state published by the audio thread
     uint8_t activePattern() const { return active.load (std::memory_order_acquire); }
@@ -145,11 +149,12 @@ private:
     std::array<PatternBytes, kNumPatterns> patterns;
     std::array<int, kNumPatterns> kitPresets;
     int loadedProjectIndex = -1;
-    std::vector<HistoryEntry> undoStack;
-    std::vector<HistoryEntry> redoStack;
+    std::deque<HistoryEntry> undoStack;
+    std::deque<HistoryEntry> redoStack;
     mutable std::mutex patternsMutex;
     std::atomic<uint64_t> dirty { 0 };
     std::atomic<uint8_t> select { kNoSelect };
+    std::atomic<int> kitFollowSuppressPattern { -1 };
 
     std::atomic<uint8_t> active { 0 };
     std::atomic<uint8_t> pending { 0 };

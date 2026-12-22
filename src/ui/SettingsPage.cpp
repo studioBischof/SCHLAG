@@ -10,7 +10,7 @@ using namespace schlagui;
 CreditsText::CreditsText()
 {
     lines = {
-        "SCHLAG v0.1.0",
+        "SCHLAG v0.2.0",
         "https://github.com/studioBischof/SCHLAG",
         "",
         "THANKS TO THE OPEN SOURCE FROM",

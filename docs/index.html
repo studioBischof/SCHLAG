@@ -533,7 +533,7 @@
 <main id="top">
   <section class="hero wrap">
     <p class="eyebrow">
-      <span><strong>v0.1.0-alpha</strong></span>
+      <span><strong>v0.2.0-alpha</strong></span>
       <span>Windows x64</span>
       <span>VST3 + CLAP + Standalone</span>
     </p>
@@ -546,7 +546,7 @@
       via CLAP and a manual are also planned.
     </p>
     <div class="actions">
-      <a class="btn btn-primary" href="https://github.com/studioBischof/SCHLAG/releases/download/v0.1.0-alpha/SCHLAG-0.1.0-alpha-win64.zip">Download Alpha 0.1</a>
+      <a class="btn btn-primary" href="https://github.com/studioBischof/SCHLAG/releases/download/v0.2.0-alpha/SCHLAG-0.2.0-alpha-win64.zip">Download Alpha 0.2</a>
       <a class="btn btn-secondary" href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">Read the README</a>
       <a class="btn btn-secondary" href="https://github.com/studioBischof/SCHLAG">View source</a>
     </div>
@@ -554,9 +554,9 @@
   </section>
 
   <figure class="shot wrap">
-    <img src="screenshot-middark.png" width="740" height="696" role="button" tabindex="0" draggable="false" title="Click to switch between Mid-Dark, Dark and Cream theme" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with oscillator, FM, click, amp envelope, modulation, filter, LFO, mix and the voice mixer.">
+    <img src="screenshot-middark.png" width="740" height="776" role="button" tabindex="0" draggable="false" title="Click to switch between Mid-Dark, Dark and Cream theme" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with oscillator, FM, click, AEG envelope curve, modulation, filter curve, LFO, scope, mix and the voice mixer.">
     <figcaption>
-      <span class="shot-caption-text">SCHLAG v0.1.0 &mdash; <span id="shot-theme-name" class="shot-theme-name">Mid-Dark theme</span></span>
+      <span class="shot-caption-text">SCHLAG v0.2.0 &mdash; <span id="shot-theme-name" class="shot-theme-name">Mid-Dark theme</span></span>
       <span class="theme-switch" role="group" aria-label="Screenshot theme">
         <button type="button" class="theme-switch-btn" data-theme="dark" aria-pressed="false">Dark</button>
         <button type="button" class="theme-switch-btn is-active" data-theme="midDark" aria-pressed="true">Mid-Dark</button>
@@ -577,7 +577,7 @@
       <article class="card">
         <span class="num">02 / INTERFACE</span>
         <h3>Clear software-plugin interface</h3>
-        <p>A clear, overview-friendly interface built for a software plugin &mdash; no longer limited by the hardware, with new functions such as Voice Copy, which also allows copying beyond presets.</p>
+        <p>A clear, overview-friendly interface built for a software plugin &mdash; no longer limited by the hardware, with new functions such as Voice Copy, which also allows copying beyond presets, MIDI Solo for playing the selected voice from the keyboard, live AEG envelope and filter response curves, and an integrated scope.</p>
       </article>
       <article class="card">
         <span class="num">03 / SEQUENCER</span>
@@ -597,19 +597,19 @@
       <article class="card">
         <span class="num">06 / SAFETY &amp; PERFORMANCE</span>
         <h3>Tested every release, optimized continuously</h3>
-        <p>Every release is checked for audio issues and other problem cases — from null tests and audio-safety checks to regression tests — before it ships. We also continuously optimize the plugin's performance across DSP, CPU load and the interface.</p>
+        <p>Every release is checked for audio issues and other problem cases - from null tests and audio-safety checks to regression tests - before it ships. We also continuously optimize the plugin's performance across DSP, CPU load, host timing metadata and the interface, including smoothly animated scope rendering.</p>
       </article>
     </div>
   </section>
 
   <section class="wrap" id="download">
     <h2>Download &amp; install</h2>
-    <p class="section-intro">SCHLAG 0.1.0 Alpha ships the VST3 bundle, the CLAP bundle and the Standalone in one Windows x64 archive.</p>
+    <p class="section-intro">SCHLAG 0.2.0 Alpha ships the VST3 bundle, the CLAP bundle and the Standalone in one Windows x64 archive.</p>
     <div class="install">
       <ol class="steps">
         <li>
           <strong>Get a build</strong>
-          Grab <a href="https://github.com/studioBischof/SCHLAG/releases/download/v0.1.0-alpha/SCHLAG-0.1.0-alpha-win64.zip">SCHLAG-0.1.0-alpha-win64.zip</a> from the latest release, or build from source with CMake (see the <a href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">README</a>).
+          Grab <a href="https://github.com/studioBischof/SCHLAG/releases/download/v0.2.0-alpha/SCHLAG-0.2.0-alpha-win64.zip">SCHLAG-0.2.0-alpha-win64.zip</a> from the latest release, or build from source with CMake (see the <a href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">README</a>).
         </li>
         <li>
           <strong>Install the plugin bundles</strong>
@@ -622,7 +622,7 @@
       </ol>
       <table class="specs" aria-label="Release details">
         <tbody>
-          <tr><th>Version</th><td>0.1.0-alpha</td></tr>
+          <tr><th>Version</th><td>0.2.0-alpha</td></tr>
           <tr><th>Formats</th><td>VST3, CLAP, Standalone</td></tr>
           <tr><th>Platform</th><td>Windows x64</td></tr>
           <tr><th>Sound engine</th><td>LXR-02 firmware DSP (GPL-3.0)</td></tr>
@@ -669,17 +669,17 @@
     dark: {
       src: 'screenshot-dark.png',
       label: 'Dark theme',
-      alt: 'SCHLAG drum synthesizer interface in the Dark theme, showing the Drum 1 voice page with oscillator, FM, click, amp envelope, modulation, filter, LFO, mix and the voice mixer.'
+      alt: 'SCHLAG drum synthesizer interface in the Dark theme, showing the Drum 1 voice page with oscillator, FM, click, AEG envelope curve, modulation, filter curve, LFO, scope, mix and the voice mixer.'
     },
     midDark: {
       src: 'screenshot-middark.png',
       label: 'Mid-Dark theme',
-      alt: 'SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with oscillator, FM, click, amp envelope, modulation, filter, LFO, mix and the voice mixer.'
+      alt: 'SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with oscillator, FM, click, AEG envelope curve, modulation, filter curve, LFO, scope, mix and the voice mixer.'
     },
     cream: {
       src: 'screenshot-cream.png',
       label: 'Cream theme',
-      alt: 'SCHLAG drum synthesizer interface in the Cream theme, showing the Drum 1 voice page with oscillator, FM, click, amp envelope, modulation, filter, LFO, mix and the voice mixer.'
+      alt: 'SCHLAG drum synthesizer interface in the Cream theme, showing the Drum 1 voice page with oscillator, FM, click, AEG envelope curve, modulation, filter curve, LFO, scope, mix and the voice mixer.'
     }
   };
 

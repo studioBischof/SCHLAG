@@ -24,6 +24,9 @@
 #include "Soundengine/MIDI/MidiVoiceControl.h"
 #include "IO/adcPots.h"
 
+// SCHLAG scope capture (engine/lxr_bridge.c)
+extern float lxr_pre_block[6][OUTPUT_DMA_SIZE];
+
 INDTCM static float ampSmoothValue = 0.1f;
 //---------------------------------------------------
 INDTCMZ DrumVoice voiceArray[NUM_DRUM_VOICES];
@@ -267,6 +270,11 @@ IN_ITCM_RAM void calcDrumVoiceSyncBlock(const uint8_t voiceNr, int16_t* buf, con
 
 	//Mix with transient buffer - int16_t processing
 	bufferTool_addBuffersSaturating(buf,modBuf,size);
+
+	// SCHLAG scope capture: pre-filter oscillator + transient mix (read-only)
+	if (voiceNr < 3)
+		for (int i = 0; i < size; i++)
+			lxr_pre_block[voiceNr][i] = (float) buf[i] * (1.f / 32768.f);
 
 	//calc filter block - float processing
 	SVF_calcBlockZDF(&voiceArray[voiceNr].filter,voiceArray[voiceNr].filterType,buf,size);

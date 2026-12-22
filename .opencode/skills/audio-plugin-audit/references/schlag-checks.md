@@ -63,23 +63,28 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 & $r --resize
 & $r --morph
 & $r --voiceclip
+& $r --graphs
+& $r --skipbench
 & $r --snapshot out\mockup
 & $r --logo out\logo.png 4
 
 .\build\SCHLAGMockup_artefacts\Release\SCHLAG Mockup.exe --snapshot out\mockup
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -TestPrefix out\mockup
-.\build\SCHLAGTests_artefacts\Release\SCHLAGTests.exe   # PatternModel (5247 Checks)
+.\build\SCHLAGTests_artefacts\Release\SCHLAGTests.exe   # PatternModel (5280 Checks)
+pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1   # 23 Gates (Stand 0.2.0-alpha)
 ```
 
 - Die Modi/Marker in `docs/ROADMAP.md` / der README sind die aktuelle
   Referenz; vor neuen Tests immer den vorhandenen Harness-Modus wiederverwenden
   statt neue Tools zu bauen.
-- **Stand 21.12.2026 gibt es (noch) kein einheitliches `run-checks.ps1`/
-  Audio-Safety-/Nulltest-/Bench-Gate wie in KLANG.** Bei einem Systemaudit
-  zuerst diese Lücke benennen bzw. ein kleines Pipeline-Skript um
-  `SCHLAGRender`/`SCHLAGTests`/Snapshot-Vergleich aufbauen, statt grüne
-  Checks zu erfinden. Statische Analyse/Sanitizer (ASan/UBSan, clang-tidy,
+- **Stand 0.2.0-alpha gibt es `tools/run-checks.ps1` mit 23 Gates** (Unit-Tests,
+  19 Headless-Modi/Idle-Szenarien inkl. `--graphs`, Audio-Safety, Smoke, Seq).
+  `--skipbench` ist ein diagnostischer SeqClock-Large-Locate-Benchmark, kein
+  Pass/Fail-Gate. Statische Analyse/Sanitizer (ASan/UBSan, clang-tidy,
   `/analyze`) wurden für SCHLAG noch nicht als Skript eingerichtet.
+- **Bewusst offen/akzeptiert (Audit, nicht geändert):** `SeqClock`-Shuffle/
+  Large-Locate-Skip, `fxSetMode`-Memset, `SafetyStage`, MIDI-Note-Off, CLAP-Bus-
+  Wrapper.
 - Engine-Grenze beachten: Viele DSP-Funde liegen in den portierten
   `engine/`-C-Quellen; bei UBSan/ASan die Pfade nach `engine/` vs. `src/`
   trennen und Firmware-/Port-Patches dokumentieren (`../LXR-02`).
@@ -96,18 +101,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 
   und State-Roundtrip konsistent halten; State-Restore darf keine
   Preset-Reloads/Listener-Schleifen auslösen (`loadingState`-Schutz prüfen).
 
-## Bekannte Roadmap-Bereiche (bei Systemaudit erneut abdecken)
+## Bekannte Roadmap-Bereiche (Stand 0.2.0-alpha)
 
-Laut `docs/ROADMAP.md` (Stand 21.12.2026) sind u. a. offen/teilweise offen:
-- FX-Sends (Matrix vorhanden), Master-Filter, Placeholder-Regler;
-- Morph/Voice-Solo/Copy-Paste (teilweise fertig, State-/Undo-Randfälle prüfen);
-- Sequencer-Detail-Lanes (Prob/Note/Ratchet/Shift/Locks), Pattern-Undo/Redo,
-  Track-Length, Kit-Follow;
-- Factory-Preset-Kuratierung, Multi-Instance-Isolation, Release-Verpackung;
-- Settings-Routing (Stereo/Multi-Out) ist teils nur Anzeige.
-Diese Bereiche nicht als „fertig“ auditieren, solange die Features nur
-Platzhalter sind; nach Fertigstellung pro Paket und vor Release als
-Gesamtsystem prüfen.
+Umgesetzt und im Stand abgenommen (22.12.2026): FX-Sends-Matrix, Morph/Voice-Solo,
+Voice-Copy, Sequencer-Detail-Lanes/Undo/Kit-Follow/Note Lock, Multi-Out
+(`voiceOut1..6`), Multi-Instance-Isolation, Presets/Bibliothek, Release-Zip
+0.2.0-alpha (mit `LICENSE`/`NOTICE.md`), AEG-/Filter-Grafiken, SCOPE
+(PRE/POST/LFO), MIDI Solo, Editor 740×776.
+
+Optional/später offen laut `docs/ROADMAP.md`: Master-Filter, C.7 (Song/PERF/
+Copy-Clear/Maestro/großer Browser), MixerCurveOverlay, Meter-Position,
+Factory-Preset-Kuratierung, Preset-Verwaltung/Live-Import, `pluginval`,
+Endnutzer-Manual, Firmware-Ideen F2–F7. Bei Systemaudits nicht als „fertig“
+auditieren, was nur Platzhalter ist; vor Release als Gesamtsystem prüfen.
 
 ## Empfohlener Audit-Fahrplan für SCHLAG (wenn Features stehen)
 

@@ -23,18 +23,24 @@ struct MockParamDef;
 
 class SchlagAudioProcessor : public juce::AudioProcessor,
                              public SchlagController,
-                             private juce::AudioProcessorValueTreeState::Listener
+                             private juce::AudioProcessorValueTreeState::Listener,
+                             private juce::AsyncUpdater
 {
 public:
     SchlagAudioProcessor();
     ~SchlagAudioProcessor() override;
 
     // ---- AudioProcessor
+    // Longest practical tail of decays + built-in delay/reverb. Self-oscillating
+    // max-feedback settings are unbounded by design, so this is a conservative
+    // host hint rather than a hard limit.
+    static constexpr double kTailLengthSeconds = 8.0;
+
     const juce::String getName() const override { return "SCHLAG"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return kTailLengthSeconds; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -70,6 +76,28 @@ public:
     void undo() override { undoManager.undo(); }
     void redo() override { undoManager.redo(); }
 
+    // Global Kit Follow (works headless / without an open editor).
+    int followKitForPattern (int patternNr) override;
+    int takeKitFollowPreset() override;
+    void cancelPendingKitFollow() override;
+
+    // MIDI Solo (controller + keyboard note pitch/velocity on the selected voice).
+    void setMidiSolo (bool active) override;
+    bool isMidiSoloActive() const override;
+    void setMidiSoloVoice (int engineVoice) override;
+
+    // Visual scope data (selected voice/mode captured on the audio thread).
+    static constexpr int kScopeBufferSize = 16384; // power of two
+    void setScopeSelection (int engineVoice, int mode) override;
+    std::uint64_t getScopeRevision() const override;
+    int getScopeSource() const override;
+    double getScopeSampleRate() const override;
+    int readScopeSamples (float* dest, int maxSamples) const override;
+
+    // Dispatches queued message-thread work (morphKitA / kit-follow) now.
+    // Used by offline tests/harnesses that do not run a message loop.
+    void flushPendingAsyncUpdates() { juce::AsyncUpdater::handleUpdateNowIfNeeded(); }
+
     // Mixer voice output level (0..1) for the voice-mixer LEDs; see SchlagController.
     float getVoiceLevel (int voice) const override
     {
@@ -96,7 +124,7 @@ public:
     // Trigger a voice from the UI (pads / tests).
     void triggerVoice (int voice, uint8_t velocity = 100);
 
-    double getHostSampleRate() const { return currentSampleRate; }
+    double getHostSampleRate() const { return currentSampleRate.load (std::memory_order_acquire); }
 
 private:
     struct LxrParamPtr
@@ -120,6 +148,12 @@ private:
     void handleMidiMessage (const juce::MidiMessage& message);
     void trigger (uint8_t voice, uint8_t note, uint8_t velocity);
     void publishSequencer();
+    void applyMorphKitA (int index);
+    int applyKitFollowForPattern (int patternNr);
+    void updateKitFollow (uint8_t activePattern);
+    void captureScopeBlock();
+    void pushScopeSamples (const float* samples, int count);
+    void handleAsyncUpdate() override;
 
     // AudioProcessorValueTreeState::Listener: kit A selection loads that
     // preset into the APVTS (suppressed while restoring host state).
@@ -135,9 +169,9 @@ private:
     SeqClock clock;
     schlag::SafetyStage safetyStage;
 
-    double currentSampleRate = 48000.0;
-    int currentBlockSize = 512;
-    bool engineReady = false;
+    std::atomic<double> currentSampleRate { 48000.0 };
+    std::atomic<int> currentBlockSize { 512 };
+    std::atomic<bool> engineReady { false };
 
     // Parameter pointers (stable for the APVTS lifetime).
     std::vector<LxrParamPtr> lxrParams;
@@ -155,7 +189,39 @@ private:
     std::atomic<float>* midiStartNotePtr = nullptr;
     std::atomic<float>* midiPadKeyLayoutPtr = nullptr;
     std::array<std::atomic<float>*, 6> voiceOutPtrs {};
-    bool loadingState = false;
+    std::atomic<bool> loadingState { false };
+
+    // CLAP can split a host block at parameter events while reporting the same
+    // block-start PPQ to every processBlock call. Track the accumulated offset
+    // of repeated PPQ values so the sequencer/FX clock stays continuous.
+    double lastRawHostPpq = 0.0;
+    double hostSplitOffsetBeats = 0.0;
+    int lastHostBlockSamples = 0;
+    bool haveLastHostPpq = false;
+
+    // morphKitA may be automated from the audio/host thread. Apply the preset
+    // load safely on the message thread instead of inside parameterChanged().
+    std::atomic<int> pendingMorphKitA { -1 };
+
+    // Global kit follow: audio thread detects active-pattern changes and hands
+    // them to the message thread; the UI drains the loaded preset index.
+    std::atomic<int> pendingKitFollowPattern { -1 };
+    std::atomic<int> pendingUiKitFollowPreset { -1 };
+    std::atomic<int> kitFollowHandledPattern { -1 };
+    int observedKitFollowActive = -1; // audio thread only
+
+    // MIDI Solo (channel 1): selected engine voice (0..6, Hi-Hat open = 6).
+    std::atomic<bool> midiSoloEnabled { false };
+    std::atomic<int> midiSoloVoice { 0 };
+
+    // Scope history: captured on the audio thread for the selected voice/mode.
+    std::array<std::atomic<float>, kScopeBufferSize> scopeRing {};
+    std::atomic<int> scopeWritePos { 0 };
+    std::atomic<int> scopeValidSamples { 0 };
+    std::atomic<int> scopeSource { -1 }; // mode * 6 + voice
+    std::atomic<int> scopeSelectedVoice { 0 };
+    std::atomic<int> scopeSelectedMode { 0 };
+    std::atomic<std::uint64_t> scopeRevision { 0 };
 
     struct VoiceClip
     {

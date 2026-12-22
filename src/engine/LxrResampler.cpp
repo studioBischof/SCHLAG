@@ -64,21 +64,19 @@ void LxrResampler::buildTable()
 
 void LxrResampler::reset()
 {
-    frames.clear();
-    frames.reserve (4096);
-    // HALF frames of history in front of the first rendered frame
+    produced = kHalf;
+    base = 0;
     for (int i = 0; i < kHalf; ++i)
-        frames.push_back ({});
+        ring[(size_t) i] = {};
+    // HALF frames of history in front of the first rendered frame
     pos = (double) (kHalf - 1);
 }
 
-std::array<float, LxrResampler::kChannels> LxrResampler::next (LxrEngine& engine)
+std::array<float, LxrResampler::kChannels> LxrResampler::next (LxrEngine& engine, uint8_t directMask)
 {
     const size_t i = (size_t) pos;
-    while (i + (size_t) kHalf >= frames.size())
+    while (produced <= base + (uint64_t) i + (uint64_t) kHalf)
     {
-        const size_t oldSize = frames.size();
-        frames.resize (oldSize + (size_t) LxrEngine::kBlockFrames);
         // The engine renders four separate stereo channel buffers; render into a
         // scratch block and interleave, plus the six decimated mono voices.
         std::array<float, LxrEngine::kBlockFrames> l {}, r {}, l2 {}, r2 {};
@@ -88,7 +86,7 @@ std::array<float, LxrResampler::kChannels> LxrResampler::next (LxrEngine& engine
             engine.getDirectBlock (v, direct[v].data());
         for (int f = 0; f < LxrEngine::kBlockFrames; ++f)
         {
-            auto& frame = frames[oldSize + (size_t) f];
+            auto& frame = ring[(size_t) ((produced + (uint64_t) f) & (uint64_t) (kRingSize - 1))];
             frame[0] = l[(size_t) f];
             frame[1] = r[(size_t) f];
             frame[2] = l2[(size_t) f];
@@ -96,6 +94,9 @@ std::array<float, LxrResampler::kChannels> LxrResampler::next (LxrEngine& engine
             for (int v = 0; v < 6; ++v)
                 frame[(size_t) (4 + v)] = direct[(size_t) v][(size_t) f];
         }
+        produced += (uint64_t) LxrEngine::kBlockFrames;
+        if (onBlockRendered)
+            onBlockRendered();
     }
 
     const float frac = (float) (pos - (double) i);
@@ -103,11 +104,16 @@ std::array<float, LxrResampler::kChannels> LxrResampler::next (LxrEngine& engine
     const float* w = &table[ph * (size_t) kTaps];
 
     std::array<float, kChannels> out {};
+    const uint64_t firstAbs = base + (uint64_t) (i + 1 - (size_t) kHalf);
     for (int j = 0; j < kTaps; ++j)
     {
-        const auto& f = frames[i + (size_t) j + 1 - (size_t) kHalf];
+        const auto& f = ring[(size_t) ((firstAbs + (uint64_t) j) & (uint64_t) (kRingSize - 1))];
         for (int c = 0; c < kChannels; ++c)
+        {
+            if (c >= 4 && (directMask & (uint8_t) (1u << (c - 4))) == 0)
+                continue;
             out[(size_t) c] += f[(size_t) c] * w[j];
+        }
     }
 
     pos += step;
@@ -115,7 +121,7 @@ std::array<float, LxrResampler::kChannels> LxrResampler::next (LxrEngine& engine
     const size_t consumed = (size_t) pos - (size_t) (kHalf - 1);
     if (consumed >= 1024)
     {
-        frames.erase (frames.begin(), frames.begin() + (std::ptrdiff_t) consumed);
+        base += (uint64_t) consumed;
         pos -= (double) consumed;
     }
     return out;

@@ -14,6 +14,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
+#include <atomic>
 #include <vector>
 
 #include "PatternModel.h"
@@ -47,6 +49,11 @@ public:
     explicit PresetManager (juce::File userFolderOverride = {});
 
     const std::vector<PresetInfo>& getPresets() const { return presets; }
+
+    // True while loadPreset() is applying parameters. Used by the processor's
+    // morphKitA listener to ignore parameter callbacks caused by a preset load
+    // (especially apvts.replaceState() in loadUserFile()).
+    bool isLoading() const noexcept { return presetsLoading.load (std::memory_order_acquire); }
 
     juce::File getUserFolder() const;
     void ensureUserFolder() const;
@@ -118,5 +125,22 @@ private:
 
     juce::File userFolderOverride;
     std::vector<PresetInfo> presets;
+    mutable std::atomic<bool> presetsLoading { false };
+
+    // Cached APVTS parameter pointers for applyKit (p0..p255; rebuilt if the
+    // value tree instance ever changes).
+    mutable const juce::AudioProcessorValueTreeState* cachedParamsApvts = nullptr;
+    mutable std::array<juce::RangedAudioParameter*, 256> cachedKitParams {};
+
+    // Parsed user preset metadata cache keyed by full path + mtime + size, so
+    // rescan() only re-parses XML files that actually changed.
+    struct CachedUserPreset
+    {
+        juce::String path;
+        juce::int64 mtime = 0;
+        juce::int64 size = -1;
+        PresetInfo info;
+    };
+    std::vector<CachedUserPreset> userPresetCache;
 };
 } // namespace schlag

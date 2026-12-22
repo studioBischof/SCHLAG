@@ -23,6 +23,9 @@
 
 INDTCMZ HiHatVoice hatVoice;
 
+// SCHLAG scope capture (engine/lxr_bridge.c)
+extern float lxr_pre_block[6][OUTPUT_DMA_SIZE];
+
 //---------------------------------------------------
 void HiHat_setPan(const uint8_t pan)
 {
@@ -174,6 +177,10 @@ void HiHat_calcSyncBlock(int16_t* buf, const uint8_t size)
 	bufferTool_addBuffersSaturating(mod1,mod2,size);
 
 	calcNextOscSampleFmBlock(&hatVoice.osc,mod1,buf,size,0.5f, hatVoice.pwm) ;
+
+	// SCHLAG scope capture: pre-filter oscillator block, slot 5 for open/closed (read-only)
+	for (int i = 0; i < size; i++)
+		lxr_pre_block[5][i] = (float) buf[i] * (1.f / 32768.f);
 
 #if USE_REVERB
 	if(fxBus.fxType != FX_REVERB)

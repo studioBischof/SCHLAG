@@ -4,15 +4,6 @@
 
 #include <algorithm>
 
-namespace
-{
-int64_t floorDiv (int64_t a, int64_t b)
-{
-    const int64_t q = a / b;
-    return ((a % b != 0) && ((a < 0) != (b < 0))) ? q - 1 : q;
-}
-} // namespace
-
 void SeqClock::start (LxrEngine& engine, double beat)
 {
     engine.seqStart();
@@ -41,16 +32,4 @@ void SeqClock::beginBlock (LxrEngine& engine, double beat)
         stop (engine);
         start (engine, beat);
     }
-}
-
-double SeqClock::tickTime (const LxrEngine& engine, int64_t tick)
-{
-    const double grid = (double) tick / kTicksPerBeat;
-    const int64_t step = floorDiv (tick, 24);
-    if (step % 2 == 1)
-    {
-        const double delay = (double) engine.seqShuffle() * 16.0;
-        return std::max (grid, (double) (step * 24) / kTicksPerBeat + delay / kTicksPerBeat);
-    }
-    return grid;
 }

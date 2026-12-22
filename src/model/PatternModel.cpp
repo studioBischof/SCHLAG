@@ -351,7 +351,7 @@ PatternModel::PatternModel()
 void PatternModel::pushUndoLocked (HistoryEntry&& entry)
 {
     if (undoStack.size() >= kMaxPatternHistory)
-        undoStack.erase (undoStack.begin());
+        undoStack.pop_front();
     undoStack.push_back (std::move (entry));
     redoStack.clear();
 }
@@ -427,7 +427,7 @@ bool PatternModel::undo()
             markDirty (slot.first);
     }
     if (redoStack.size() >= kMaxPatternHistory)
-        redoStack.erase (redoStack.begin());
+        redoStack.pop_front();
     redoStack.push_back (std::move (inverse));
     return true;
 }
@@ -461,7 +461,7 @@ bool PatternModel::redo()
             markDirty (slot.first);
     }
     if (undoStack.size() >= kMaxPatternHistory)
-        undoStack.erase (undoStack.begin());
+        undoStack.pop_front();
     undoStack.push_back (std::move (inverse));
     return true;
 }
@@ -519,16 +519,26 @@ uint64_t PatternModel::takeDirty()
 
 void PatternModel::markAllDirty()
 {
-    dirty.store (~(uint64_t) 0, std::memory_order_release);
+    dirty.fetch_or (~(uint64_t) 0, std::memory_order_acq_rel);
 }
 
-void PatternModel::requestPattern (int nr, bool immediate)
+void PatternModel::requestPattern (int nr, bool immediate, bool suppressKitFollow)
 {
+    if (nr < 0 || nr >= kNumPatterns)
+        return;
     // Low 6 bits: pattern 0..63; bit 7: switch immediately while running.
-    uint8_t value = (uint8_t) (nr & 0x3f);
-    if (immediate && nr >= 0 && nr < kNumPatterns)
+    uint8_t value = (uint8_t) nr;
+    if (immediate)
         value |= 0x80;
+    // Store the one-shot kit-follow suppression before publishing the request
+    // so the audio thread sees it when it consumes `select`.
+    kitFollowSuppressPattern.store (suppressKitFollow ? nr : -1, std::memory_order_release);
     select.store (value, std::memory_order_release);
+}
+
+int PatternModel::takeKitFollowSuppressPattern()
+{
+    return kitFollowSuppressPattern.exchange (-1, std::memory_order_acq_rel);
 }
 
 uint8_t PatternModel::takeRequest()
