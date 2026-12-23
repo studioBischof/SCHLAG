@@ -15,12 +15,16 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
   Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
 - **Catalyst-Edition (23.12.2026):** User-Samples (9 eingebettete Catalyst-WAVs +
-  Settings → `IMPORT SAMPLES`, Engine-Sample-Wiedergabe, Wave-Listen `p1..7/p20..26`
-  mit 254 Einträgen), eigene Morph-Ziele pro Preset (`morphTarget`-Attribut,
-  `.ALL`/`.PRF` v4/5) mit Zielwahl pro Stimme (`morphTarget1..6`: `KIT B`/`PRESET`),
-  Per-Voice-Morph (`voiceMorph1..6` 0–100 % Default 100, Karte `VOICE MORPH` auf der
-  Morph-Seite) inkl. Locks 230–235 → Slots 221–226 und Choice-Sanitizer; siehe
-  `docs/CATALYST-FEATURES.md` §4a.
+  automatisch angelegter/gescannter Ordner `Documents/SCHLAG/samples`, Settings-Button
+  `SCAN SAMPLE FOLDER` statt Import, Engine-Sample-Wiedergabe, Wave-Listen
+  `p1..7/p20..26` mit 254 Einträgen), eigene Morph-Ziele pro Preset
+  (`morphTarget`-Attribut, `.ALL`/`.PRF` v4/5) sowie Per-Voice-Morph
+  (`voiceMorph1..6` 0–100 %, Default 0, Karte `VOICE MORPH` mit Master-Regler)
+  inkl. Locks 230–235 → Slots 221–226 und Choice-Sanitizer; siehe
+  `docs/CATALYST-FEATURES.md` §4a. Der Voice-Morph zielt immer auf die gewählte
+  embedded `KIT B`. Presets/Host-State speichern Sample-Referenzen zusätzlich als
+  Dateinamen (`sampleRefs`); fehlende Samples fallen auf Sine zurück und werden im
+  Overlay `MISSING SAMPLE` gemeldet (anderes Sample zuweisen oder Cancel).
 - Aktueller Release (**0.2.0-alpha**): AEG-/Filter-Kurvengrafiken, SCOPE (PRE/POST/LFO),
   MIDI Solo, Hi-Hat zweispaltig, Editor 740×776; Host-Metadaten Tail 8 s / Latenz 1 Sample;
   Kit Follow über das Haupt-Preset-Dropdown (Pattern-Laden im SEQ ändert kein Kit); MIDI Output;
@@ -74,19 +78,22 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Untertitel: **LXR inspired Drum Synthesizer** (unter dem Logo, `y = 46`)
 - **Undo / Redo** (`<` / `>`) mit Micro-Captions darunter; auf der SEQ-Seite (Page 2) wirkt
   Header-Undo/Redo auf die Pattern-Historie (`PatternPage::undoEdit()/redoEdit()`), sonst APVTS
-- **Preset-Dropdown** als KLANG-`BrowserPopup` (Init Kit, ELABS, importierte Library-Banken als
-  Root-Ordner `Imported/<bank>` mit Anzeige-Banknamen z. B. LXR02 Factory, LXR01 Factory, USER,
-  HRTL DLC, UNTZKITS – kein synthetischer „User Presets“-Wrapper/Ordner mehr, My Presets),
-  davor/danach Prev/Next; Prev/Next bleibt im Ordner des aktiven Presets (Wrap). Pattern Sets
-  erscheinen nur im SEQ-`LOAD`-Browser (`Pattern Sets` → `Factory`/`User Patterns`), nicht in
-  diesem Dropdown. `kitFollow` wird nur hier beim Preset-Wählen ausgewertet (ON lädt zusätzlich
+- **Preset-Dropdown** als KLANG-`BrowserPopup`: Root-Reihenfolge Factory-Ordner (`ELABS`,
+  `LXR01`, `LXR02`) → Trennlinie → User-Ordner (alle Ordner aus
+  `Documents/SCHLAG/presets`, inklusive der beim ersten Start dorthin exportierten Banken
+  `USER`, `HRTL DLC`, `UNTZKITS`) → Root-Presets ohne Ordner (`Init Kit` zuletzt). Kein
+  synthetischer „My Presets“/„User Presets“-Wrapper; jeder Import landet im User-Ordner.
+  Davor/danach Prev/Next (`<`/`>`) über die komplette Browser-Reihenfolge inkl.
+  Ordnerwechsel (Wrap am Gesamtanfang/-ende). Pattern Sets erscheinen nur im
+  SEQ-`LOAD`-Browser (`Pattern Sets` → `Factory`/`User Patterns`), nicht in diesem
+  Dropdown. `kitFollow` wird nur hier beim Preset-Wählen ausgewertet (ON lädt zusätzlich
   das zugehörige Pattern, OFF lässt das aktuelle Pattern stehen).
 - **Save / Save As** (seit 22.12.2026): KLANG-`polyui::PresetNameDialog` statt nativem FileChooser.
   Save bei User-Preset: Dialog `Save Preset:` (Preset-Key + Description), überschreibt bestehende
   XML in-place; Save As (oder Save bei eingebettetem Kit): Dialog `Save Preset as:` mit
   Folder-Auswahl (Root `Presets` + Unterordner unter `Documents/SCHLAG/presets`, New Folder),
   Name und Description; Validierung wie KLANG, Ordner werden beim Speichern angelegt.
-  Description wird als XML-Attribut am `<SCHLAGPRESET>`-Root gespeichert; My-Presets im
+  Description wird als XML-Attribut am `<SCHLAGPRESET>`-Root gespeichert; User-Presets im
   Header-Browser nach `folderKey` gruppiert; Browser-Side-Card (`onEntryExplanation`) und
   Preset-Dropdown-Tooltip (`polyui::HoverExplanationTipController`, Fallback `Load preset`) zeigen
   die Description.
@@ -206,7 +213,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - **MASTER INSERTS:** eigener Rahmen um `FILTER`, `DRIVE` und `COMPRESSOR`, damit klar ist, dass alle Stimmen durchgehen.
   - Reihenfolge der Kette (auch im Engine-Code `lxr_entropia.c`): **Filter → Drive → Compressor**
   - **FILTER:** Filter (`fxFilter`, 0..127, Default 64 = offen; links LP, rechts HP) und
-    Reso (`fxFilterReso`, Default 0); oberste Karte im MASTER INSERTS-Rahmen
+    Reso (`fxFilterReso`, Default 0); oberste Karte im MASTER INSERTS-Rahmen. Links in der
+    Karte steht nur die Erklärung `LP left of centre (low-pass, cuts highs) / HP right of
+    centre (high-pass, cuts lows)` direkt neben dem Filter-Regler; beide Regler sitzen
+    weiter links neben der Beschreibung.
   - **DRIVE:** Type, Drive, Color, Tone, Level, Mix
   - **COMPRESSOR:** Ratio, Attack, Release, Threshold, Gain, Mix
   - **Mix** steht jeweils unten rechts als Drehregler und ist standardmäßig **0 / aus**
@@ -251,8 +261,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     automatisch auf OFF, damit die Step-Note hörbar den Pitch steuert (`lockNotes`/NOTE LOCK ON
     bleibt Option, um Kit-Pitch zu erzwingen)
 - Transport-/Edit-Buttons oben: Pattern-Dropdown, `<`/`>`, `LOAD`/`SAVE`, `COPY`/`PASTE`,
-  `DUPLICATE x2`, `HALVE /2`, `PLAY`/`REC` sind angebunden; die SEQ-Buttons UNDO/REDO sind
-  **entfernt**; `COPY`/`PASTE` kopieren den gewählten Pattern-Slot in eine page-lokale Ablage
+  `DUPLICATE x2`, `HALVE /2`, `PLAY`, `REC` und `SYNC` sind angebunden; die Pattern-Reihe
+  beginnt ganz links am Seitenrand (Dropdown x=0; alle Buttons entsprechend nach links
+  verschoben), `SYNC` sitzt hinter `REC`. Die SEQ-Buttons UNDO/REDO sind **entfernt**;
+  `COPY`/`PASTE` kopieren den gewählten Pattern-Slot in eine page-lokale Ablage
   (`PASTE` bis zum ersten `COPY` disabled, ein Pattern-Undo-Schritt), `LOAD` öffnet den
   Pattern-Browser (`LOAD PATTERN`-Titel), `SAVE` speichert die aktuellen 64 Slots + Kit-Map als
   User Pattern Set unter `presets/.pattern_sets/` (gleicher Name überschreibt, komplett leeres
@@ -262,9 +274,43 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Pattern-Aktionen und Drags erzeugen je einen Undo-Schritt
 - **HALVE /2:** Steps außerhalb der Track-Länge werden nicht mehr als aktive Steps gezeichnet
   (`on = inside && isOn`); Daten bleiben wie in `halvePattern` (nur die Anzeige blendet sie aus)
+- **SYNC (`seqSync`, Choice OFF/ON, Default ON):** steuert die DAW-Transport-Synchronisation.
+  OFF: Host-Playhead/Timeline startet den Sequencer nicht automatisch; `PLAY` läuft mit
+  internem Clock auch während die DAW läuft (BPM vom Host wird weiter genutzt); `fxClock`
+  folgt nicht dem Host-Transport. ON (Default): Sequencer und FX folgen DAW-Start/Stop und
+  PPQ wie zuvor; `internalPlaying` wird verdrängt solange der Host läuft.
+- **Preset-Browser / Factory- & User-Bänke:** Factory nur `ELABS` (11 eingebettete Kits),
+  `LXR01` (29, ehemals `LXR01 Factory`) und `LXR02` (85, ehemals `LXR02 Factory`) am
+  Wurzelverzeichnis. Die eingebetteten User-Banken `USER` (6), `HRTL DLC` (16) und
+  `UNTZKITS` (19) werden beim ersten Start (`PresetManager::installUserLibrary`, Marker
+  `Documents/SCHLAG/presets/.user_library_installed`) als XML-Presets nach
+  `Documents/SCHLAG/presets/<bank>/<kit>.xml` exportiert, nie überschrieben und danach
+  wie normale User-Presets gescannt, editiert oder gelöscht. Unter den Factory-Ordnern
+  folgt eine Trennlinie, dann alle User-Ordner aus `Documents/SCHLAG/presets` direkt als
+  Root-Ordner (kein „My Presets“-Wrapper) und danach die Root-Presets ohne Ordner (Init
+  Kit bleibt letzter Root-Eintrag). Alle Importe landen im User-Preset-Ordner
+  `Documents/SCHLAG/presets` und erscheinen dort. Die Slots 0..166 (`Init Kit` +
+  `kKitData`) bleiben in `PresetManager::getPresets()` stabil (migrierte Bank-Kits
+  belegen ihre bisherigen Slots mit `PresetInfo::embeddedKitIndex`);
+  `findPresetIndexForEmbeddedKit()` löst Morph-Kit-Indizes auch nach gelöschten
+  User-Dateien auf, `morphKitA`/`morphKitB` behalten ihre 167 eingebetteten Choices.
+- **Hierarchische Unterlisten-Höhe:** Jede geöffnete Ordner-Spalte darf bis zur verfügbaren
+  Panelhöhe (nicht nur bis zur Höhe der Root-Liste) wachsen; lange Unterordnerlisten werden
+  entsprechend höher dargestellt/gescrollt.
+- **Prev/Next im Header:** `<`/`>` laufen über die komplette Browser-Reihenfolge
+  (Factory-Ordner `ELABS`/`LXR01`/`LXR02`, User-Ordner, Root-Einträge mit Init Kit) und
+  springen am Ordnerende in den nächsten/vorherigen Ordner; am Gesamtanfang/-ende wrappen
+  sie.
+- **Header-Regel:** `SOLO KEYS` sitzt jetzt direkt hinter dem `HIHAT`-Tab und vor den
+  Seiten-Tabs (`FX`, `SEQ`, `MORPH`, `SETTINGS`), alle Tabs rücken entsprechend nach rechts.
+- **Pattern-Dropdown:** Auswahl setzt `patternIndex` + `requestPattern(..., true)` sofort;
+  `pendingPatternSelection` hält die Auswahl sichtbar, bis die Engine den aktiven Pattern
+  meldet (kein Zurückspringen bei stehendem Transport). Prev/Next und `showPattern` nutzen
+  denselben Pending-Pfad.
 - **REC-Button:** roter Punkt links im aktiven Zustand (`setRedDotWhenActive(true)`, wie LATCH)
 - Anzeige: Timer läuft in Plugin-Mode dauerhaft mit 24 Hz; Playhead folgt dem laufenden Transport
-  auch bei Host-Transportstart ohne UI-`PLAY`; REC-Noten werden pro Tick sichtbar (`cached`-Refresh).
+  (bei SYNC ON auch bei Host-Transportstart ohne UI-`PLAY`); REC-Noten werden pro Tick sichtbar
+  (`cached`-Refresh).
   Pattern-Label zeigt das aktive Pattern, bei ausstehendem Wechsel z. B. `PATTERN 01>02`
   (active>pending, horizontaler Shrink `setMinimumHorizontalScale(0.68)`)
 - **Live-Patternwechsel während die Sequenz läuft:** `PatternModel::requestPattern(nr,
@@ -341,7 +387,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 ## 7. Morph-Seite
 
-- Karten: `KIT A`, `KIT B`, `MORPH`
+- Karten: `KIT A`, `KIT B`, `RANDOM` (alte MORPH-Karte umbenannt) + volle Breite
+  `VOICE MORPH`
 - Dropdowns stehen oben in den Karten; das `PRESET`-Label über dem Dropdown ist entfernt
 - `<` / `>`-Buttons sitzen direkt nebeneinander rechts neben dem Dropdown; Klick setzt den
   Morph-Regler auf 0 (wie auch ein Wechsel von Kit A über den Regler bzw. das Laden eines neuen
@@ -352,23 +399,35 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - **Kit-A-Overlay** (UI-only, klickdurchlässig, über dem Kit-A-Dropdown): zeigt `RANDOM` nach
   einem Würfelwurf bzw. `Saved Morph Kit` nach `Save Morph to Kit A`; verschwindet beim
   Laden/Wechsel von Kit A und beim Header-Presetload
-- **MORPH-Karte:** Morph-Regler `(20,32,72,72)`, daneben der Würfel-Button `(139,32,58,58)`
-  mit Caption `I FEEL LUCKY` darunter (Stil wie MORPH-Caption); darunter die Voice-Schalter-Reihe
-  mit Überschrift `Only for selected Voice` bei y=112, Button `Save Morph to Kit A` unten bei
-  y=156
-- **Morph-Voice-Schalter (DR1/DR2/DR3/SNR/CYM/HAT):** Klick = Solo (nur diese Voice),
-  Ctrl/Shift-Klick = hinzufügen/entfernen, Klick auf bereits allein aktive Voice = alle Stimmen;
-  alle aus bedeutet „Morph für alles“; dieselbe Auswahl gilt für den Würfel
+- **RANDOM-Karte:** enthält nur den mittig sitzenden Würfel-Button mit Caption `I FEEL LUCKY`
+  und darunter die Voice-Schalter-Reihe (`Selected Voices`: `DR1`, `DR2`, `DR3`, `SNR`, `CYM`,
+  `HAT`). Die Schalter sind einzelne OFF/ON-Buttons (Default alle OFF), kein Solo/Ctrl/Shift-Toggle
+  mehr, und filtern ausschließlich den Würfel (`morphVoice1..6`); alle aus = keine Voice wird
+  gewürfelt. Klick-Drag über die Reihe malt denselben Zielzustand (an bzw. aus) über alle
+  überstrichenen Buttons; ein Klick/Zug = ein Undo-Schritt `"Random Voices"`. Sie haben keinen
+  Einfluss auf Morph oder `Save Morph to Kit A`.
+- **VOICE MORPH-Karte (volle Breite, `(0,252,704,190)`):** links der Master-Regler mit rotem
+  Label `Master` (`(20,60,76,68)` + Caption), daneben die 6 Voice-Regler `DR1..HAT`
+  (`x = 118 + i*98`, `(x,60,76,82)`); die früheren Ziel-Buttons `KIT B`/`PRESET` über den
+  Voice-Reglern sind entfernt (alle Regler zielen immer auf die gewählte embedded `KIT B`).
+  Unter dem Master steht `Save Morph to Kit A` (`(12,150,112,28)`).
+- **Master + Voice-Morph:** Master (`morph`, Default 0) bewegt alle sechs `voiceMorph1..6`
+  (0..100 %, Default 0) gemeinsam 0→100; einzelne Voices können danach abweichen oder bei
+  Master 0 allein gemorpht werden. Non-voice/shared Parameter folgen Master, Voice-Parameter
+  ihrem `voiceMorphN`. `morphOn` schaltet Morph global ein/aus; die erste Bewegung von Master
+  oder einem Voice-Regler nach `Save Morph to Kit A` schaltet `morphOn` wieder ON.
 - **`I feel lucky` (Würfel):** generiert nach CLATTER-Archetyp-Rezepturen einen musikalisch
   begrenzten Zufalls-Kit (Decay-/Volume-/Drive-/Resonanz-/FM-/Transient-Limits, `Velocity >
-  Volume`, `morph=0`) für die ausgewählten Voices; nur aktiv, wenn `morphOn` ON ist (sonst
-  deaktiviert/abgedimmt), ein Undo-Schritt `"I feel lucky"`
+  Volume`, `morph=0`, `voiceMorph1..6=0`) für die in der RANDOM-Karte ausgewählten Voices;
+  nur aktiv, wenn `morphOn` ON ist (sonst deaktiviert/abgedimmt), ein Undo-Schritt
+  `"I feel lucky"`
 - **`Save Morph to Kit A`** (ersetzt `SAVE MORPH AS NEW PRESET`): backt den aktuellen Morphstand
-  (inkl. Voice-Auswahl) in die Kit-A/p-Parameter, setzt `morph=0` und `morphOn=0`, erzeugt
-  **kein** neues User-Preset und lässt den Header-Presetnamen unverändert; eigene Undo-Transaktion.
-  Nach dem Save schaltet die erste Bewegung des Morph-Reglers `morphOn` automatisch wieder ON
-- **Morph-Regler springt auf 0:** bei Würfelwurf, beim Laden eines neuen Kit-A-Presets und bei
-  `<` / `>` der Kit-Karten
+  (Master + `voiceMorphN`, alle nach `KIT B`) in die Kit-A/p-Parameter, setzt Master und
+  `voiceMorph1..6` auf 0 und `morphOn=0`, erzeugt **kein** neues User-Preset und lässt den
+  Header-Presetnamen unverändert; eigene Undo-Transaktion. Nach dem Save schaltet die erste
+  Bewegung von Master oder einem Voice-Regler `morphOn` automatisch wieder ON
+- **Morph springt auf 0:** bei Würfelwurf (`morph` + `voiceMorph1..6`), beim Laden eines neuen
+  Kit-A-Presets (`morph` + `voiceMorph1..6`) und bei `<` / `>` der Kit-Karten
 
 ---
 
@@ -383,7 +442,12 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - `USER FOLDER` mit `RESCAN FOLDER` und `OPEN FOLDER` nebeneinander
   - `IMPORT` direkt darunter: `IMPORT PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01` (Auswahl
     Preset-XML/.SND, Ordner inkl. `.PAT`-Projekte, LXR-01/Catalyst-SD-Ordner) und Hinweiszeile
-    `Import: .xml/.snd, folders (.pat), LXR-01 kits + patterns`
+    `Import: .xml/.snd, folders, LXR-01 - WAVs: SCHLAG/samples`
+  - darunter `SCAN SAMPLE FOLDER` (kein Sample-Import mehr): `Documents/SCHLAG/samples` wird
+    automatisch angelegt und beim Pluginstart auf WAV-Änderungen gescannt; der Button rescannt
+    den Ordner manuell. Sample-Referenzen in Presets/State stehen zusätzlich als Dateiname
+    (`sampleRefs`), fehlende Samples zeigen das Overlay `MISSING SAMPLE` (Ersatzsample wählen
+    oder Cancel = unzugewiesen).
   - **kein Pfad** zum User-Ordner wird angezeigt
 - `OUTPUT ROUTING`:
   - 6 Zeilen `Voice 1..6` mit Segment-Toggle `Stereo` / `Ch3..Ch8` (Parameter `voiceOut1..6`,

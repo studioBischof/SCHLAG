@@ -6,8 +6,9 @@
 damit die importierten LXR-01/Catalyst-Presets vollständig wie im Original laufen.
 **Status:** Analyse + Priorisierung. **Umgesetzt am 23.12.2026:** User-Samples
 (9 Catalyst-WAVs eingebettet + eigener Settings-Import), Sample-Wiedergabe in der
-Engine, eigene Morph-Ziele pro Preset (`.ALL`/`.PRF` v4/5), Morph-Ziel pro Stimme
-(`PRESET`/`KIT B`) sowie Per-Voice-Morph-Regler inkl. Locks 230–235 und
+Engine, eigene Morph-Ziele pro Preset (`.ALL`/`.PRF` v4/5; Block wird
+importiert/gespeichert), Per-Voice-Morph-Regler inkl. Master (zielt immer auf
+die gewählte embedded `KIT B`) inkl. Locks 230–235 und
 Choice-Sanitizer. Offen: One-Shot-LFOs, Track-Timing-Scale, Pattern-Chain,
 Automation-only Steps, `.PRF`-Metadaten (P2/P3). Details unten in §4a.
 
@@ -171,27 +172,38 @@ Geprüft: 6 importierte User-XML-Kits, 9 importierte Pattern-Sets (Quellen
 
 - **User-Samples:** 9 Catalyst-WAVs aus dem Referenz-SD-Kartenordner liegen unter
   `presets/samples/catalyst/` und sind als `SchlagSamples` BinaryData eingebettet
-  (`src/model/SampleLibrary.*`). Settings → `IMPORT SAMPLES` kopiert eigene WAVs
-  (rekursiv, `loop` im Pfad → Loop) nach `Documents/SCHLAG/samples` und lädt die
-  Wellen-Auswahllisten neu. Osc-Wave-Parameter `p1,2,3,4,6,7` und Mod-Wave
-  `p20..26` haben 6 Stock-Wellen + 248 Sample-Slots (`waveform 6..253`,
-  `OSC_SAMPLE_START = 6`). Engine: Catalyst-Sample-Wiedergabe portiert
-  (`Oscillator.c`: One-Shot/Loop, FM mit Samples, 32-Bit-Position/17-Bit-Fraktion,
-  Trigger-Reset; Speicherpool in `engine/lxr_bridge.c`; Facade
-  `LxrEngine::clearSamples/addSample/sampleCount`). Import behält Sample-Wellen
-  bei, wenn die Referenz vorhanden ist, sonst Sine-Fallback mit Beschreibung.
+  (`src/model/SampleLibrary.*`). SCHLAG legt `Documents/SCHLAG/samples` beim Start
+  automatisch an und scannt es rekursiv auf `.wav`-Änderungen; Settings →
+  `SCAN SAMPLE FOLDER` scannt den Ordner erneut (kein Sample-Externimport mehr).
+  Osc-Wave-Parameter `p1,2,3,4,6,7` und Mod-Wave `p20..26` haben 6 Stock-Wellen +
+  248 Sample-Slots (`waveform 6..253`, `OSC_SAMPLE_START = 6`). Presets und
+  Host-State speichern Sample-Referenzen zusätzlich als Dateinamen (`sampleRefs`-
+  Attribut auf `<PARAMETERS>`); beim Laden wird der Name gegen den aktuellen
+  Sample-Ordner aufgelöst. Fehlt ein Sample, fällt die Wave auf Sine (0) zurück
+  und das Overlay `MISSING SAMPLE` meldet den Dateinamen mit Auswahl eines
+  Ersatzsamples oder Cancel (bleibt unzugewiesen). Engine: Catalyst-Sample-
+  Wiedergabe portiert (`Oscillator.c`: One-Shot/Loop, FM mit Samples, 32-Bit-
+  Position/17-Bit-Fraktion, Trigger-Reset; Speicherpool in `engine/lxr_bridge.c`;
+  Facade `LxrEngine::clearSamples/addSample/sampleCount`). Import behält
+  Sample-Wellen bei, wenn die Referenz vorhanden ist, sonst Sine-Fallback mit
+  Beschreibung.
 - **Morph-Ziele pro Preset:** Import liest den zweiten 512-Byte-Block
   (`parameters2[]`) aus `.ALL`/`.PRF` v4/5 und speichert ihn als
   `morphTarget`-Attribut (Base64, 220 Bytes) am `<PARAMETERS>`-Knoten; Round-Trip
   über `saveUserPresetToFile`/`loadUserFile`, Host-State und `applyKit`-Reset.
-  `MorphContext`/`morphContextValue` in `src/model/Morph.h` werten pro Stimme
-  `morphTargetN` (`KIT B` / `PRESET`) und `voiceMorphN` (0..100 %, Default 100)
-  aus; globaler `morph` (0..100 %) skaliert alle Stimmen. `Orgty`/`Volum`/
-  `VolFill`/`Ogit3`/`Autom`/`AutomAll` tragen ihre Ziele; bestehende importierte
-  XMLs wurden beim Re-Import um `morphTarget` ergänzt.
+  Der Voice-Morph auf der `VOICE MORPH`-Karte zielt immer auf die gewählte embedded
+  `KIT B`; die früheren Ziel-Buttons `KIT B`/`PRESET` sind entfernt (der
+  Morph-Block bleibt importiert/gespeichert, wird aber nicht als Voice-Ziel
+  verwendet). `MorphContext`/`morphContextValue` in `src/model/Morph.h` werten
+  `voiceMorphN` (0..100 %, Default 0) als eigenständige Voice-Mengen und `morph`
+  (Master, Default 0) für non-voice/shared Parameter aus; `morphVoiceN` filtert
+  nur noch den Würfel. `Orgty`/`Volum`/`VolFill`/`Ogit3`/`Autom`/`AutomAll` tragen
+  ihre Ziele; bestehende importierte XMLs wurden beim Re-Import um `morphTarget`
+  ergänzt.
 - **Per-Voice-Morph:** 6 Regler auf der Morph-Seite (Karte `VOICE MORPH`,
-  Ziel-Button `PRESET`/`KIT B` je Stimme). Locks 230–235 werden auf die freien
-  Firmware-Slots 221–226 (`PAR_UNUSED_1..6`, LockTargets `D1..Hat Morph`)
+  Master-Regler links mit rotem Label `Master` setzt alle sechs `voiceMorphN`
+  gemeinsam 0→100; einzelne Voices können abweichen). Locks 230–235 werden auf die
+  freien Firmware-Slots 221–226 (`PAR_UNUSED_1..6`, LockTargets `D1..Hat Morph`)
   gemappt und in `MidiParser.c` auf `lxr_voice_morph` umgeleitet
   (`LxrEngine::setVoiceMorphBase/voiceMorph`); `P003.ALL`-HiHat-Locks bleiben
   erhalten.

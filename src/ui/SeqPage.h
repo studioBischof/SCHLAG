@@ -61,10 +61,10 @@ private:
 
     static constexpr int gridX = 112;
     static constexpr int gridW = 588;
-    // First row now holds SEQ ON/OFF, KIT FOLLOW and NOTE LOCK; the pattern
-    // row and everything below it moved down by one row (46 px, with extra
-    // breathing room between the two header rows).
-    static constexpr int rowShift = 46;
+    // The top option row holds SEQ ON/OFF, PRESETS CHANGE KITS and PRESETS
+    // SET NOTES; the pattern row and everything below it sit below that row
+    // with extra breathing room under the OFF/ON buttons.
+    static constexpr int rowShift = 56;
     static constexpr int lanesY = 52 + rowShift;
     static constexpr int laneH = 24;
     static constexpr int detailY = 232 + rowShift;
@@ -109,6 +109,7 @@ private:
     polyui::MacroSixPushButton halveButton { "HALVE /2" };
     polyui::MacroSixPushButton playButton { "PLAY" };
     polyui::MacroSixPushButton recButton { "REC" };
+    polyui::MacroSixPushButton syncButton { "SYNC" };
     polyui::MacroSixPushButton resetButton { "RESET" };
     polyui::MacroSixPushButton presetPatternButton { "PRESET PATTERN" };
     std::vector<std::unique_ptr<polyui::MacroSixPushButton>> detailTabs;
@@ -120,11 +121,13 @@ private:
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 4> seqOptionButtons;
     std::unique_ptr<juce::ParameterAttachment> kitFollowAttachment;
     std::unique_ptr<juce::ParameterAttachment> noteLockAttachment;
+    std::unique_ptr<juce::ParameterAttachment> syncAttachment;
     std::vector<schlag::PresetManager::PatternLocation> presetPatternChoices;
     int presetPatternChoice = 0;
     std::optional<schlag::PatternBytes> patternClipboard;
 
     int patternIndex = 0;
+    int pendingPatternSelection = -1; // dropdown/request shown until engine confirms
     int selectedTrack = 0;
     int detailTab = 0;
     int activeLock = 0;

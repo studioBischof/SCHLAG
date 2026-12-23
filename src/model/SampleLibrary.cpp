@@ -165,6 +165,7 @@ void SampleLibrary::rescan()
             continue;
         SampleEntry entry;
         entry.displayName = embedded.displayName;
+        entry.fileName = juce::String (embedded.displayName) + ".wav";
         entry.engineName = embedded.engineName;
         entry.pcm = decodeWavData (reinterpret_cast<const uint8_t*> (embedded.data),
                                    (size_t) embedded.size);
@@ -174,6 +175,8 @@ void SampleLibrary::rescan()
     }
 
     const auto dir = userSamplesDir();
+    // SCHLAG always provides its user sample folder (Documents/SCHLAG/samples).
+    dir.createDirectory();
     std::vector<juce::File> files;
     if (dir.isDirectory())
         for (const auto& e : juce::RangedDirectoryIterator (dir, true, "*.wav",
@@ -189,6 +192,7 @@ void SampleLibrary::rescan()
             break;
         SampleEntry entry;
         entry.displayName = file.getFileNameWithoutExtension();
+        entry.fileName = file.getFileName();
         entry.engineName = (entry.displayName + "???").substring (0, 3);
         entry.userImported = true;
         const auto relative = file.getRelativePathFrom (dir).replaceCharacter ('\\', '/');
@@ -214,6 +218,41 @@ juce::String SampleLibrary::sampleDisplayName (int sampleIndex) const
         return {};
     return "s" + juce::String (sampleIndex) + " "
            + (*snapshot)[(size_t) sampleIndex].displayName;
+}
+
+juce::String SampleLibrary::fileNameForIndex (int sampleIndex) const
+{
+    auto snapshot = current();
+    if (snapshot == nullptr || sampleIndex < 0
+        || sampleIndex >= (int) snapshot->size())
+        return {};
+    const auto& entry = (*snapshot)[(size_t) sampleIndex];
+    return entry.fileName.isNotEmpty() ? entry.fileName : entry.displayName;
+}
+
+int SampleLibrary::findIndexByName (const juce::String& fileName) const
+{
+    const auto wanted = fileName.trim();
+    if (wanted.isEmpty())
+        return -1;
+    auto snapshot = current();
+    if (snapshot == nullptr)
+        return -1;
+    juce::String stem = wanted;
+    if (stem.endsWithIgnoreCase (".wav"))
+        stem = stem.dropLastCharacters (4);
+    const auto wantedLower = wanted.toLowerCase();
+    const auto stemLower = stem.toLowerCase();
+    for (int i = 0; i < (int) snapshot->size(); ++i)
+    {
+        const auto& entry = (*snapshot)[(size_t) i];
+        if (entry.fileName.isNotEmpty()
+            && entry.fileName.toLowerCase() == wantedLower)
+            return i;
+        if (entry.displayName.toLowerCase() == stemLower)
+            return i;
+    }
+    return -1;
 }
 
 juce::StringArray SampleLibrary::waveChoiceNames() const

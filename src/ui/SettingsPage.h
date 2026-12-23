@@ -35,7 +35,7 @@ public:
                  std::function<void()> onImportPresetIn = {},
                  std::function<void()> onImportFolderIn = {},
                  std::function<void()> onImportLxr01In = {},
-                 std::function<void()> onImportSamplesIn = {});
+                 std::function<void()> onScanSamplesIn = {});
 
     void setThemeIndex(int index);
     void paint(juce::Graphics& g) override;
@@ -54,7 +54,7 @@ private:
     std::function<void()> onImportPreset;
     std::function<void()> onImportFolder;
     std::function<void()> onImportLxr01;
-  std::function<void()> onImportSamples;
+    std::function<void()> onScanSamples;
     polyui::MacroSixPushButton darkButton { "DARK" };
     polyui::MacroSixPushButton midDarkButton { "MID-DARK" };
     polyui::MacroSixPushButton creamButton { "CREAM" };
@@ -63,7 +63,7 @@ private:
     polyui::MacroSixPushButton importPresetButton { "IMPORT PRESET" };
     polyui::MacroSixPushButton importFolderButton { "IMPORT FOLDER" };
     polyui::MacroSixPushButton importLxr01Button { "IMPORT LXR-01" };
-  polyui::MacroSixPushButton importSamplesButton { "IMPORT SAMPLES" };
+    polyui::MacroSixPushButton scanSamplesButton { "SCAN SAMPLE FOLDER" };
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceStereoButtons;
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceAltButtons;
     std::array<std::unique_ptr<juce::Label>, 6> voiceRowLabels;
@@ -74,7 +74,7 @@ private:
     polyui::MacroSixPushButton startC4Button { "C4" };
     polyui::MacroSixPushButton whiteBlackButton { "White + Black" };
     polyui::MacroSixPushButton whiteOnlyButton { "White Notes Only" };
-    juce::Label themeLabel, folderLabel, importPresetsLabel, importSamplesLabel;
+    juce::Label themeLabel, folderLabel, importPresetsLabel;
     juce::Label midiStartLabel, midiLayoutLabel, midiNote, midiLayoutNote;
     juce::Label midiOutLabel;
     std::unique_ptr<polyui::MacroSixToggle> midiOutToggle;

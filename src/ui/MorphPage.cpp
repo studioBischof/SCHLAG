@@ -44,6 +44,69 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
 };
 
+// Selected-Voices button on the RANDOM card: click toggles it immediately,
+// and dragging across the row paints the same target state (ON or OFF) onto
+// every button crossed.
+class RandomVoiceButton : public MacroSixPushButton
+{
+public:
+    explicit RandomVoiceButton (const juce::String& text)
+        : MacroSixPushButton (text)
+    {
+    }
+
+    int voiceIndex = 0;
+    std::function<void(RandomVoiceButton&, bool)> onPaint;
+    std::function<void()> onGestureEnd;
+
+    void mouseDown (const juce::MouseEvent&) override
+    {
+        if (! isEnabled())
+            return;
+        painting = true;
+        paintOn = ! getToggleState();
+        applyPaint (*this, paintOn);
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! painting)
+            return;
+        auto* parent = getParentComponent();
+        if (parent == nullptr)
+            return;
+        const auto pos = e.getEventRelativeTo (parent).position;
+        for (auto* child : parent->getChildren())
+        {
+            if (auto* button = dynamic_cast<RandomVoiceButton*> (child))
+                if (button->getBounds().contains (pos.roundToInt()))
+                    if (button->getToggleState() != paintOn)
+                        applyPaint (*button, paintOn);
+        }
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (! painting)
+            return;
+        painting = false;
+        if (onGestureEnd != nullptr)
+            onGestureEnd();
+    }
+
+private:
+    void applyPaint (RandomVoiceButton& button, bool on)
+    {
+        if (button.onPaint != nullptr)
+            button.onPaint (button, on);
+        else
+            button.setToggleState (on, juce::dontSendNotification);
+    }
+
+    bool painting = false;
+    bool paintOn = false;
+};
+
 // Red "Master" caption under the Master morph knob (matches the knob caption
 // font of the individual voices, in the theme's accent red).
 class MasterCaption : public juce::Component
@@ -396,11 +459,14 @@ void MorphPage::addRandomCard()
     heading->setBounds(12, 112, 200, 12);
     controls.push_back(std::move(heading));
 
-    // One independent OFF/ON toggle per voice (0..5), default all ON.
+    // One independent OFF/ON toggle per voice (0..5), default all OFF.
+    // Clicking a button toggles it; dragging across the row paints the same
+    // target state (ON or OFF) onto every button crossed.
     static const char* voiceLabels[6] = { "DR1", "DR2", "DR3", "SNR", "CYM", "HAT" };
     for (int i = 0; i < 6; ++i)
     {
-        auto button = std::make_unique<MacroSixPushButton>(voiceLabels[i]);
+        auto button = std::make_unique<RandomVoiceButton>(voiceLabels[i]);
+        button->voiceIndex = i;
         button->setButtonText(voiceLabels[i]);
         button->setDrawsBox(true);
         button->setCalmText(false);
@@ -424,18 +490,57 @@ void MorphPage::addRandomCard()
                 nullptr);
             voiceAttachments[(size_t) i]->sendInitialUpdate();
 
-            raw->onClick = [this, param, raw]
+            raw->onPaint = [this] (RandomVoiceButton& button, bool on)
             {
-                beginUndoTransaction (apvts, "Random Voices");
-                auto* choice = dynamic_cast<AudioParameterChoice*>(param);
-                const bool wasOn = choice != nullptr && choice->getIndex() != 0;
-                param->setValueNotifyingHost(param->convertTo0to1(wasOn ? 0.0f : 1.0f));
-                apvts.copyState();
-                raw->repaint();
+                applyRandomVoice (button.voiceIndex, on, &button);
+            };
+            raw->onGestureEnd = [this] { endRandomVoiceGesture(); };
+            // Fallback for programmatic clicks (click() / accessibility /
+            // tests); real mouse input is handled by mouseDown/mouseDrag.
+            raw->onClick = [this, raw]
+            {
+                applyRandomVoice (raw->voiceIndex, ! raw->getToggleState(), raw);
+                endRandomVoiceGesture();
             };
         }
         controls.push_back(std::move(button));
     }
+}
+
+void MorphPage::applyRandomVoice (int voiceIndex, bool on, juce::Button* button)
+{
+    if (voiceIndex < 0 || voiceIndex >= 6)
+        return;
+
+    const String paramId = "morphVoice" + String(voiceIndex + 1);
+    auto* param = apvts.getParameter(paramId);
+    if (param == nullptr)
+        return;
+
+    auto* choice = dynamic_cast<AudioParameterChoice*>(param);
+    const bool current = choice != nullptr && choice->getIndex() != 0;
+    if (button != nullptr)
+    {
+        button->setToggleState(on, dontSendNotification);
+        button->repaint();
+    }
+    if (current == on)
+        return;
+
+    if (! randomVoiceGestureActive)
+    {
+        beginUndoTransaction (apvts, "Random Voices");
+        randomVoiceGestureActive = true;
+    }
+    param->setValueNotifyingHost(param->convertTo0to1(on ? 1.0f : 0.0f));
+}
+
+void MorphPage::endRandomVoiceGesture()
+{
+    if (! randomVoiceGestureActive)
+        return;
+    apvts.copyState();
+    randomVoiceGestureActive = false;
 }
 
 void MorphPage::addVoiceMorphCard()
@@ -473,7 +578,7 @@ void MorphPage::addVoiceMorphCard()
     controls.push_back(std::move(masterCaption));
 
     card->addAndMakeVisible(saveMorphButton);
-    saveMorphButton.setBounds(4, 150, 112, 28);
+    saveMorphButton.setBounds(12, 150, 112, 28);
 
     static const char* voiceLabels[6] = { "DR1", "DR2", "DR3", "SNR", "CYM", "HAT" };
     for (int i = 0; i < 6; ++i)

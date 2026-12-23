@@ -104,14 +104,14 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
                            std::function<void()> onImportPresetIn,
                            std::function<void()> onImportFolderIn,
                            std::function<void()> onImportLxr01In,
-                           std::function<void()> onImportSamplesIn)
+                           std::function<void()> onScanSamplesIn)
     : apvts(state),
       onTheme(std::move(onThemeSelected)),
       onRescan(std::move(onRescanFolder)),
       onImportPreset(std::move(onImportPresetIn)),
       onImportFolder(std::move(onImportFolderIn)),
       onImportLxr01(std::move(onImportLxr01In)),
-      onImportSamples(std::move(onImportSamplesIn))
+      onScanSamples(std::move(onScanSamplesIn))
 {
     // General card: theme, user folder actions and the two import blocks.
     auto* general = addCard("GENERAL", 0, 0, 344, 280);
@@ -195,23 +195,21 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
             onImportLxr01();
     };
 
-    // Separate sample import block below the preset import row.
-    setupSectionLabel(importSamplesLabel, "IMPORT SAMPLES");
-    general->addAndMakeVisible(importSamplesLabel);
-    importSamplesLabel.setBounds(12, 196, 240, 14);
-
-    setupSmall(importSamplesButton, "IMPORT SAMPLES");
-    general->addAndMakeVisible(importSamplesButton);
-    importSamplesButton.setBounds(12, 212, 154, 26);
-    importSamplesButton.onClick = [this]
+    // Samples live in Documents/SCHLAG/samples (created and scanned
+    // automatically at plugin start). The button only rescans that folder.
+    setupSmall(scanSamplesButton, "SCAN SAMPLE FOLDER");
+    scanSamplesButton.setTooltip("Rescan Documents/SCHLAG/samples for WAV files.");
+    general->addAndMakeVisible(scanSamplesButton);
+    scanSamplesButton.setBounds(12, 196, 154, 26);
+    scanSamplesButton.onClick = [this]
     {
-        importSamplesButton.flashFor(120);
-        if (onImportSamples)
-            onImportSamples();
+        scanSamplesButton.flashFor(120);
+        if (onScanSamples)
+            onScanSamples();
     };
-    importNote.setText("Import: .xml/.snd, folders (.pat), LXR-01 kits + patterns, WAV samples",
+    importNote.setText("Import: .xml/.snd, folders, LXR-01 - WAVs: SCHLAG/samples",
                        dontSendNotification);
-    importNote.setFont(Font(klangfont::options(9.5f)));
+    importNote.setFont(Font(klangfont::options(9.0f)));
     importNote.setColour(Label::textColourId, color::text::mutedGray);
     importNote.setJustificationType(Justification::centredLeft);
     importNote.setInterceptsMouseClicks(false, false);

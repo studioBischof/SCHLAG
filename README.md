@@ -80,7 +80,9 @@ Hi-Hat CLOSED/OPEN toggle (title + rule line), preset library (Init Kit, 11
 ELABS kits, 155 imported ELABS RLX kits as user presets, **9 pattern sets**:
 7 imported + ELABS + ENTROPIA, KLANG BrowserPopup menu), Save/Save As via the
 KLANG `PresetNameDialog` with **description and folder selection** (user
-presets grouped under `My Presets`, description shown in browser side-card and
+presets grouped in folders under `Documents/SCHLAG/presets`, the embedded
+USER / HRTL DLC / UNTZKITS banks exported there on first start, no separate
+My Presets wrapper; description shown in browser side-card and
 as preset-dropdown tooltip; `description` stored as XML attribute), Settings
 rescan, theme persistence, KLANG theme update (Dark, Mid-Dark default, Cream),
 FX sends matrix + dead FX knobs removed, Morph page (I feel lucky / selected

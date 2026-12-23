@@ -179,6 +179,7 @@ private:
     std::vector<FxPtr> fxPtrs;
     std::atomic<float>* fxOnPtr = nullptr;
     std::atomic<float>* seqOnPtr = nullptr;
+    std::atomic<float>* seqSyncPtr = nullptr;
     std::atomic<float>* noteLockPtr = nullptr;
     std::atomic<float>* morphOnPtr = nullptr;
     std::atomic<float>* morphKitBPtr = nullptr;

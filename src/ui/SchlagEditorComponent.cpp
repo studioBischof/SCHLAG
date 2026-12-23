@@ -13,6 +13,7 @@
 #include "model/OscWaveParams.h"
 #include "model/PresetManager.h"
 #include "model/SampleLibrary.h"
+#include "model/SampleRefs.h"
 #include "model/Routing.h"
 #include "model/VisualCurves.h"
 #include "ui/ExplanationTooltip.h"
@@ -22,6 +23,198 @@ using namespace juce;
 using namespace klangtheme;
 using namespace polyui;
 using namespace schlagui;
+
+// Overlay shown after loading a preset/state when referenced sample files are
+// missing from Documents/SCHLAG/samples. One missing oscillator wave is shown
+// at a time: assign a replacement sample or cancel (leave it unassigned).
+class MissingSamplesOverlay : public juce::Component
+{
+public:
+    MissingSamplesOverlay(juce::AudioProcessorValueTreeState& apvtsIn,
+                          std::function<void()> onAppliedIn)
+        : apvts(apvtsIn), onApplied(std::move(onAppliedIn))
+    {
+        setVisible(false);
+        setInterceptsMouseClicks(true, true);
+
+        addAndMakeVisible(title);
+        title.setText("MISSING SAMPLE", dontSendNotification);
+        title.setFont(Font(klangfont::options(14.0f, Font::bold)));
+        title.setColour(Label::textColourId, polytheme::accent);
+        title.setInterceptsMouseClicks(false, false);
+
+        addAndMakeVisible(message);
+        message.setFont(Font(klangfont::options(10.5f)));
+        message.setColour(Label::textColourId, color::text::primaryWhite);
+        message.setJustificationType(Justification::centredLeft);
+        message.setInterceptsMouseClicks(false, false);
+
+        addAndMakeVisible(sampleBox);
+        sampleBox.setLookAndFeel(&editorLookAndFeel());
+        sampleBox.setColour(ComboBox::backgroundColourId, color::surface::controlWell);
+        sampleBox.setColour(ComboBox::textColourId, color::text::primaryWhite);
+        sampleBox.setColour(ComboBox::outlineColourId, color::border::hairline);
+        sampleBox.setColour(ComboBox::arrowColourId, polytheme::accent);
+        sampleBox.setTextWhenNothingSelected("Choose a replacement sample");
+        sampleBox.setTooltip("Replacement sample from Documents/SCHLAG/samples");
+
+        addAndMakeVisible(assignButton);
+        assignButton.setButtonText("ASSIGN SAMPLE");
+        assignButton.setDrawsBox(true);
+        assignButton.setCalmText(false);
+        assignButton.setV05MaxFontHeight(10.0f);
+        assignButton.onClick = [this] { assignSelected(); };
+
+        addAndMakeVisible(cancelButton);
+        cancelButton.setButtonText("CANCEL");
+        cancelButton.setDrawsBox(true);
+        cancelButton.setCalmText(false);
+        cancelButton.setV05MaxFontHeight(10.0f);
+        cancelButton.onClick = [this] { skipCurrent(); };
+    }
+
+    ~MissingSamplesOverlay() override
+    {
+        sampleBox.setLookAndFeel(nullptr);
+    }
+
+    void enqueue (std::vector<schlag::samplerefs::MissingSample> items)
+    {
+        pending.insert (pending.end(), items.begin(), items.end());
+        if (! isVisible())
+            showNext();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colours::black.withAlpha (0.55f));
+        const auto card = cardBounds().toFloat();
+        g.setColour (color::surface::panel);
+        g.fillRoundedRectangle (card, geometry::radiusPanel);
+        g.setColour (color::border::hairline);
+        g.drawRoundedRectangle (card.reduced (0.5f), geometry::radiusPanel,
+                                geometry::strokeHairline);
+    }
+
+    void resized() override
+    {
+        const auto card = cardBounds();
+        title.setBounds (card.getX() + 18, card.getY() + 14,
+                         card.getWidth() - 36, 22);
+        message.setBounds (card.getX() + 18, card.getY() + 42,
+                           card.getWidth() - 36, 48);
+        sampleBox.setBounds (card.getX() + 18, card.getY() + 94,
+                             card.getWidth() - 36, 28);
+        assignButton.setBounds (card.getX() + 18, card.getY() + 138, 150, 28);
+        cancelButton.setBounds (card.getX() + 178, card.getY() + 138, 90, 28);
+    }
+
+private:
+    juce::Rectangle<int> cardBounds() const
+    {
+        const int w = juce::jlimit (320, 480, juce::jmax (320, getWidth() - 40));
+        const int h = 184;
+        return juce::Rectangle<int> (w, h).withCentre (getLocalBounds().getCentre());
+    }
+
+    static juce::String paramLabel (const juce::String& paramId)
+    {
+        int index = -1;
+        if (schlag::samplerefs::isWaveParamId (paramId, &index))
+            for (const auto& def : mockParams())
+                if (def.index == index)
+                    return def.name;
+        return paramId;
+    }
+
+    void showNext()
+    {
+        if (pending.empty())
+        {
+            current = {};
+            setVisible (false);
+            repaint();
+            return;
+        }
+        current = pending.front();
+        pending.erase (pending.begin());
+
+        message.setText ("The preset uses \"" + current.fileName
+                             + "\"\nfor " + paramLabel (current.paramId)
+                             + ", but the file was not found in\n"
+                               "Documents/SCHLAG/samples.",
+                         dontSendNotification);
+
+        sampleBox.clear (dontSendNotification);
+        sampleBox.setEnabled (false);
+        assignButton.setEnabled (false);
+        if (const auto snapshot = schlag::SampleLibrary::instance().current())
+        {
+            for (int i = 0; i < (int) snapshot->size(); ++i)
+            {
+                const auto& entry = (*snapshot)[(size_t) i];
+                const auto label = entry.fileName.isNotEmpty() ? entry.fileName
+                                                               : entry.displayName;
+                sampleBox.addItem (label, i + 1);
+            }
+        }
+        if (sampleBox.getNumItems() > 0)
+        {
+            sampleBox.setSelectedItemIndex (0, dontSendNotification);
+            sampleBox.setEnabled (true);
+            assignButton.setEnabled (true);
+        }
+        setVisible (true);
+        toFront (true);
+        resized();
+        repaint();
+    }
+
+    void assignSelected()
+    {
+        const int selected = sampleBox.getSelectedItemIndex();
+        if (selected < 0)
+            return;
+        const int choice = schlag::kOscWaveStockCount + selected;
+        if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (
+                apvts.getParameter (current.paramId)))
+        {
+            param->setValueNotifyingHost (param->convertTo0to1 ((float) choice));
+            schlag::samplerefs::setSampleRefForParam (apvts, current.paramId, choice);
+        }
+        if (onApplied != nullptr)
+            onApplied();
+        if (! pending.empty())
+            showNext();
+        else
+        {
+            current = {};
+            setVisible (false);
+            repaint();
+        }
+    }
+
+    void skipCurrent()
+    {
+        if (! pending.empty())
+            showNext();
+        else
+        {
+            current = {};
+            setVisible (false);
+            repaint();
+        }
+    }
+
+    juce::AudioProcessorValueTreeState& apvts;
+    std::function<void()> onApplied;
+    std::vector<schlag::samplerefs::MissingSample> pending;
+    schlag::samplerefs::MissingSample current;
+    juce::Label title, message;
+    juce::ComboBox sampleBox;
+    MacroSixPushButton assignButton { "ASSIGN SAMPLE" };
+    MacroSixPushButton cancelButton { "CANCEL" };
+};
 
 namespace
 {
@@ -266,53 +459,61 @@ polyui::BrowserFolderNode buildPresetBrowserTree (schlag::PresetManager& pm,
         addEntry(node, list[(size_t) i].name, i);
     };
 
-    // Init Kit lives at the bank root (pinned above the folders).
+    // Init Kit and root-level user presets live at the top level after the
+    // folders (Init Kit is kept as the last root entry).
+    int initKitId = -1;
     for (int i = 0; i < (int) list.size(); ++i)
         if (list[(size_t) i].kind == schlag::PresetInfo::Kind::InitKit)
+        {
+            initKitId = i;
             addPresetEntry(tree, i);
+        }
 
     // ELABS factory kits.
     if (std::any_of(list.begin(), list.end(),
                     [](const schlag::PresetInfo& info) { return info.folder == "ELABS"; }))
     {
-        auto& elabs = tree.getOrCreateFolder("ELABS", "ELABS");
+        auto& elabs = tree.getOrCreateFolder("ELABS", "Factory/ELABS");
         for (int i = 0; i < (int) list.size(); ++i)
             if (list[(size_t) i].folder == "ELABS")
                 addPresetEntry(elabs, i);
     }
 
-    // Imported kits: original bank paths directly at the root (no synthetic
-    // "User Presets" wrapper folder).
+    // Factory banks LXR01 and LXR02 remain embedded at the root. The
+    // user-library banks (USER, HRTL DLC, UNTZKITS) live as XML files in the
+    // user preset folder and are added by the user-preset loop below.
     for (int i = 0; i < (int) list.size(); ++i)
     {
         if (list[(size_t) i].folder != "User Presets")
             continue;
-        const auto& bank = list[(size_t) i].bank.isNotEmpty()
-                               ? list[(size_t) i].bank
-                               : juce::String ("USER");
-        auto& bankNode = tree.getOrCreateFolder (bank, "Imported/" + bank);
-        addPresetEntry(bankNode, i);
+        const auto& bank = list[(size_t) i].bank;
+        if (bank == "LXR01" || bank == "LXR02")
+        {
+            auto& bankNode = tree.getOrCreateFolder (bank, "Factory/" + bank);
+            addPresetEntry(bankNode, i);
+        }
     }
 
-    // Presets saved from the plugin (Documents/SCHLAG/presets), grouped by
-    // their Save-As subfolder below "My Presets".
+    // User presets from Documents/SCHLAG/presets: subfolder presets appear in
+    // top-level user folders, presets without a folder appear as root entries.
     for (int i = 0; i < (int) list.size(); ++i)
     {
         if (list[(size_t) i].folder != "My Presets")
             continue;
-        auto& saved = tree.getOrCreateFolder("My Presets", "My Presets");
-        polyui::BrowserFolderNode* node = &saved;
         const auto folderKey = list[(size_t) i].folderKey;
-        if (folderKey.isNotEmpty())
+        if (folderKey.isEmpty())
         {
-            juce::StringArray parts;
-            parts.addTokens (folderKey, "/", "");
-            juce::String key = "My Presets";
-            for (const auto& part : parts)
-            {
-                key += "/" + part;
-                node = &node->getOrCreateFolder (part, key);
-            }
+            addPresetEntry(tree, i);
+            continue;
+        }
+        polyui::BrowserFolderNode* node = &tree;
+        juce::StringArray parts;
+        parts.addTokens (folderKey, "/", "");
+        juce::String key = "User";
+        for (const auto& part : parts)
+        {
+            key += "/" + part;
+            node = &node->getOrCreateFolder (part, key);
         }
         addPresetEntry(*node, i);
     }
@@ -340,6 +541,41 @@ polyui::BrowserFolderNode buildPresetBrowserTree (schlag::PresetManager& pm,
     }
 
     sortPresetBrowserFolder(tree);
+
+    // Root display order: factory folders first, then a separator, then the
+    // user folders, then root-level presets with Init Kit kept at the end.
+    std::vector<polyui::BrowserFolderNode> factoryFolders, userFolders;
+    for (auto& folder : tree.folders)
+    {
+        if (folder.key.startsWith ("Factory/"))
+            factoryFolders.push_back (std::move (folder));
+        else
+            userFolders.push_back (std::move (folder));
+    }
+    const int factoryCount = (int) factoryFolders.size();
+    tree.folders.clear();
+    for (auto& folder : factoryFolders)
+        tree.folders.push_back (std::move (folder));
+    for (auto& folder : userFolders)
+        tree.folders.push_back (std::move (folder));
+    if (factoryCount > 0)
+    {
+        if (factoryCount < (int) tree.folders.size())
+            tree.folders[(size_t) factoryCount].dividerBefore = true;
+        else if (! tree.entries.empty())
+            tree.entries.front().dividerBefore = true;
+    }
+    if (initKitId >= 0)
+    {
+        for (int i = 0; i < (int) tree.entries.size(); ++i)
+            if (tree.entries[(size_t) i].id == initKitId)
+            {
+                auto initEntry = tree.entries[(size_t) i];
+                tree.entries.erase (tree.entries.begin() + i);
+                tree.entries.push_back (std::move (initEntry));
+                break;
+            }
+    }
     return tree;
 }
 
@@ -360,16 +596,15 @@ bool collectPresetIdsInSameFolder (const polyui::BrowserFolderNode& node, int pr
     return false;
 }
 
-// Folder-grouped preset order for the combo items: root entries first, then
-// the sorted folders and each folder's sorted entries (matching the browser
-// left/right columns).
+// Folder-grouped preset order for combo items and header prev/next: folders
+// first in browser display order, then the root entries (matching the browser).
 void collectPresetTreeIds (const polyui::BrowserFolderNode& node, std::vector<int>& out)
 {
+    for (const auto& folder : node.folders)
+        collectPresetTreeIds (folder, out);
     for (const auto& entry : node.entries)
         if (entry.id < kPatternSetIdBase)
             out.push_back (entry.id);
-    for (const auto& folder : node.folders)
-        collectPresetTreeIds (folder, out);
 }
 
 // Steps a choice parameter through the same alphabetically sorted order the
@@ -1117,10 +1352,22 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
         [this] { beginImportPreset(); },
         [this] { beginImportFolder(); },
         [this] { beginImportLxr01(); },
-        [this] { beginImportSamples(); });
+        [this] { scanSampleFolder(); });
     addChildComponent(*settingsPage);
     settingsPage->setBounds(designtokens::edgeMargin, kBodyTop,
                             kContentRight - designtokens::edgeMargin, kBodyHeight);
+
+    missingSamplesOverlay = std::make_unique<MissingSamplesOverlay>(
+        apvts,
+        [this]
+        {
+            refreshOscWaveChoices();
+            refreshMorphPreview();
+            updateVisualCurves();
+            repaint();
+        });
+    addChildComponent(*missingSamplesOverlay);
+    missingSamplesOverlay->setBounds(getLocalBounds());
 
     setSize(kEditorW, kEditorH);
     setPage(0);
@@ -1201,6 +1448,7 @@ void SchlagEditorComponent::timerCallback()
     updatePanEnabledState();
     updatePwmEnabledState();
     updateLfoSyncUi();
+    showPendingMissingSamples();
     if (! lfoScopeActive)
     {
         refreshMorphPreview();
@@ -1380,22 +1628,28 @@ void SchlagEditorComponent::loadPresetAt(int index)
         updateCurrentPresetDescription();
 
         // A main preset change behaves like loading the preset into Kit A:
-        // the embedded presets map 1:1 to the morphKitA choices, so select
-        // that entry (the processor then reloads it and resets the morph
-        // amount) and always return the morph engine to its start state.
+        // embedded kits (and their migrated user-library copies) map 1:1 to
+        // the morphKitA choices (0 = Init Kit, kitIndex + 1 = embedded kit),
+        // so select that entry (the processor then reloads it and resets the
+        // morph amount) and always return the morph engine to its start state.
         if (auto* kitA = dynamic_cast<juce::AudioParameterChoice*> (
                 apvts.getParameter ("morphKitA")))
         {
             const auto& list = pm->getPresets();
-            const bool embedded = index >= 0 && index < (int) list.size()
-                                  && list[(size_t) index].kind
-                                         != schlag::PresetInfo::Kind::UserPreset
-                                  && index < kitA->choices.size();
-            if (embedded)
+            int morphChoice = -1;
+            if (index >= 0 && index < (int) list.size())
             {
-                if (kitA->getIndex() != index)
-                    kitA->setValueNotifyingHost (kitA->convertTo0to1 ((float) index));
+                const auto& info = list[(size_t) index];
+                if (info.kind == schlag::PresetInfo::Kind::InitKit)
+                    morphChoice = 0;
+                else if (info.kitIndex >= 0)
+                    morphChoice = info.kitIndex + 1;
+                else if (info.embeddedKitIndex >= 0)
+                    morphChoice = info.embeddedKitIndex + 1;
             }
+            if (morphChoice >= 0 && morphChoice < kitA->choices.size()
+                && kitA->getIndex() != morphChoice)
+                kitA->setValueNotifyingHost (kitA->convertTo0to1 ((float) morphChoice));
         }
         schlag::resetMorphAmounts (apvts, false);
 
@@ -1439,6 +1693,7 @@ void SchlagEditorComponent::loadPresetAt(int index)
                 }
             }
         }
+        showPendingMissingSamples();
     }
 }
 
@@ -1453,24 +1708,27 @@ void SchlagEditorComponent::stepPreset(int delta)
     if (currentPresetIndex < 0 || currentPresetIndex >= count)
         currentPresetIndex = 0;
 
-    // Prev/next stay inside the folder of the currently loaded preset and
-    // follow the same sorted entry order as the browser (wrapping at the
-    // folder ends instead of jumping into another bank/folder).
+    // Prev/next step through all presets in preset-browser order across
+    // folders and wrap around at the very ends (no looping inside one folder).
     auto tree = buildPresetBrowserTree (*pm, false, false);
-    std::vector<int> folderIds;
-    if (! collectPresetIdsInSameFolder (tree, currentPresetIndex, folderIds)
-        || folderIds.empty())
-    {
-        folderIds.resize ((size_t) count);
-        std::iota (folderIds.begin(), folderIds.end(), 0);
-    }
-    const auto found = std::find (folderIds.begin(), folderIds.end(), currentPresetIndex);
-    const int pos = found != folderIds.end()
-                        ? (int) std::distance (folderIds.begin(), found)
-                        : 0;
-    const int nextPos = (pos + delta + (int) folderIds.size())
-                        % (int) folderIds.size();
-    loadPresetAt (folderIds[(size_t) nextPos]);
+    std::vector<int> order;
+    collectPresetTreeIds (tree, order);
+    // Safety net: include presets that were not represented in the tree.
+    for (int i = 0; i < count; ++i)
+        if (std::find (order.begin(), order.end(), i) == order.end())
+            order.push_back (i);
+    if (order.empty())
+        order.resize ((size_t) count), std::iota (order.begin(), order.end(), 0);
+    int pos = 0;
+    for (int i = 0; i < (int) order.size(); ++i)
+        if (order[(size_t) i] == currentPresetIndex)
+        {
+            pos = i;
+            break;
+        }
+    const int nextPos = (pos + delta + (int) order.size())
+                        % (int) order.size();
+    loadPresetAt (order[(size_t) nextPos]);
 }
 
 void SchlagEditorComponent::loadPatternSet(int project)
@@ -1951,24 +2209,31 @@ void SchlagEditorComponent::beginImportLxr01()
         });
 }
 
-void SchlagEditorComponent::beginImportSamples()
+void SchlagEditorComponent::scanSampleFolder()
 {
-    importFileChooser = std::make_unique<juce::FileChooser>(
-        "Import Samples Folder (WAV)", juce::File(), "*", true);
-    juce::Component::SafePointer<SchlagEditorComponent> safeThis(this);
-    importFileChooser->launchAsync(
-        juce::FileBrowserComponent::openMode
-            | juce::FileBrowserComponent::canSelectDirectories,
-        [safeThis](const juce::FileChooser& chooser)
-        {
-            if (safeThis == nullptr)
-                return;
-            const auto folder = chooser.getResult();
-            if (! folder.isDirectory())
-                return;
-            schlag::SampleLibrary::instance().importFolder(folder);
-            safeThis->refreshOscWaveChoices();
-        });
+    // Samples live in Documents/SCHLAG/samples (created automatically). The
+    // button rescans that folder; active wave choices are remapped by filename
+    // so their preset references stay valid when the sort order shifts.
+    const auto before = schlag::samplerefs::snapshotCurrentSampleRefs (apvts);
+    auto& library = schlag::SampleLibrary::instance();
+    library.rescan();
+    schlag::samplerefs::remapSampleParameters (apvts, before);
+    refreshOscWaveChoices();
+    showPendingMissingSamples();
+    refreshMorphPreview();
+    updateVisualCurves();
+    repaint();
+}
+
+void SchlagEditorComponent::showPendingMissingSamples()
+{
+    if (missingSamplesOverlay == nullptr)
+        return;
+    if (! schlag::samplerefs::hasPendingMissingSamples())
+        return;
+    auto pending = schlag::samplerefs::takeMissingSamples();
+    if (! pending.empty())
+        missingSamplesOverlay->enqueue (std::move (pending));
 }
 
 void SchlagEditorComponent::refreshOscWaveChoices()
@@ -2017,8 +2282,8 @@ void SchlagEditorComponent::showOscWaveMenu (const juce::String& paramId,
         menu.addItem (i + 1, stockWaves[i], true, current == i);
 
     // Only samples that actually exist are listed: the 9 embedded Catalyst
-    // samples and the WAVs the user imported via Settings -> IMPORT SAMPLES.
-    // The unused parameter slots (sN) stay hidden.
+    // samples and the WAVs in Documents/SCHLAG/samples (auto-created/scanned at
+    // startup; SCAN SAMPLE FOLDER rescans manually). Unused slots stay hidden.
     juce::PopupMenu catalystSamples;
     juce::PopupMenu importedSamples;
     int catalystCount = 0;
@@ -2062,6 +2327,8 @@ void SchlagEditorComponent::showOscWaveMenu (const juce::String& paramId,
                     safeThis->apvts.getParameter (paramId)))
                 p->setValueNotifyingHost (
                     p->convertTo0to1 ((float) (result - 1)));
+            schlag::samplerefs::setSampleRefForParam (safeThis->apvts, paramId,
+                                                      result - 1);
         });
 }
 
@@ -2867,16 +3134,24 @@ void SchlagEditorComponent::resized()
         if (auto* tab = allTabs[(size_t) i].get())
             totalTextW += GlyphArrangement::getStringWidth(boldTabFont, tab->getButtonText());
     const float soloButtonW = 96.0f;
-    const float soloButtonGap = 12.0f;
     const float toggleWidth = 10.0f;
     const float toggleGap = 0.0f;
-    const float available = (float) kContentRight - soloButtonW - soloButtonGap
-                            - (float) designtokens::edgeMargin
-                            - totalTextW - 3.0f * toggleWidth;
-    const float tabGap = jlimit(10.0f, 22.0f, available / 10.0f);
+    const float available = (float) kContentRight - (float) designtokens::edgeMargin
+                            - totalTextW - soloButtonW - 3.0f * toggleWidth;
+    const float tabGap = jlimit(10.0f, 22.0f, available / 11.0f);
+    constexpr int soloButtonH = 18;
     float cursorX = (float) designtokens::edgeMargin;
     for (int i = 0; i < 10; ++i)
     {
+        // SOLO KEYS sits directly after HIHAT, before the FX page tab.
+        if (i == 6)
+        {
+            midiSoloButton.setBounds(
+                roundToInt(cursorX),
+                kTopBarHeight + (kNavRowHeight - soloButtonH) / 2,
+                roundToInt(soloButtonW), soloButtonH);
+            cursorX += soloButtonW + tabGap;
+        }
         if (i >= 6 && i <= 8)
         {
             if (auto* toggle = pageToggles[(size_t) (i - 6)].get())
@@ -2896,11 +3171,6 @@ void SchlagEditorComponent::resized()
             cursorX += textW + tabGap;
         }
     }
-    // Match the compact height of the voice-tab MIDI highlight boxes.
-    constexpr int soloButtonH = 18;
-    midiSoloButton.setBounds(kContentRight - roundToInt(soloButtonW),
-                             kTopBarHeight + (kNavRowHeight - soloButtonH) / 2,
-                             roundToInt(soloButtonW), soloButtonH);
 
     // First header row: compacted to the width of the three content columns
     // (x 18 .. 722); all buttons/dropdown share one baseline (y 8..36).
@@ -2972,6 +3242,8 @@ void SchlagEditorComponent::resized()
         settingsPage->setBounds(designtokens::edgeMargin, kBodyTop,
                                 kContentRight - designtokens::edgeMargin,
                                 kBodyHeight);
+    if (missingSamplesOverlay != nullptr)
+        missingSamplesOverlay->setBounds (getLocalBounds());
 }
 
 void SchlagEditorComponent::applyTheme(int themeIndex, bool restyleChildren)

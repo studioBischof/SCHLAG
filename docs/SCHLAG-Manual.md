@@ -106,21 +106,24 @@ wins over the saved UI state.
 ### Preset Dropdown, Prev / Next
 
 > **What:** `presetBox` opens the two-column preset browser; `<` and `>` step
-> through the entries of the folder that contains the current preset, in the
-> same sorted order the browser shows for that folder.
+> through all presets in the same sorted browser order across folders and wrap
+> around at the very ends.
 >
 > **Effect:** Choosing a preset loads its complete sound state into the
-> instrument (voice parameters, faders, FX, master settings). `<` and `>` wrap
-> within the current folder (for example only through `LXR01 Factory`) and do
-> not jump into another bank/folder. The Init Kit at the root is its own
-> folder; the folder tree is sorted alphabetically (ELABS, imported banks such
-> as LXR01/LXR02 Factory, USER, HRTL DLC, UNTZKITS, and My Presets with its
-> subfolders).
+> instrument (voice parameters, faders, FX, master settings). `<` and `>`
+> continue from the last entry of a folder into the first entry of the next
+> folder (and backwards into the previous folder); Init Kit at the root is
+> included. The folder tree starts with the three installed factory banks
+> `ELABS`, `LXR01` and `LXR02`, followed by a divider line, then the user
+> folders under `Documents/SCHLAG/presets` (including the user-library banks
+> `USER`, `HRTL DLC` and `UNTZKITS`, which are exported there automatically on
+> first start), then presets without a folder (Init Kit last). Subfolder
+> columns may be taller than the root list (up to the available panel height).
 >
-> **Use:** Audition kits quickly inside one library bank, or open the browser
-> to reach embedded factory libraries and My Presets (Pattern Sets are only
-> listed in the sequencer's LOAD browser, not in this preset
-> dropdown).
+> **Use:** Audition kits quickly across the whole library and your own presets,
+> or open the browser to reach the three factory banks and your user preset
+> folders (Pattern Sets are only listed in the sequencer's LOAD browser, not in
+> this preset dropdown).
 >
 > **Details:** Hovering an entry shows its description in the side card. A
 > preset that belongs to one or more pattern sets also loads the matching
@@ -190,8 +193,8 @@ wins over the saved UI state.
 
 ### SOLO KEYS (MIDI Solo)
 
-> **What:** Header toggle that switches channel-1 MIDI keyboard input into
-> solo-keyboard mode.
+> **What:** Header toggle (placed directly after the `HIHAT` tab, before `FX`)
+> that switches channel-1 MIDI keyboard input into solo-keyboard mode.
 >
 > **Effect:** While active, channel-1 notes play the currently selected voice
 > with keyboard pitch and velocity instead of triggering the seven pad
@@ -211,8 +214,9 @@ wins over the saved UI state.
 ### Tabs and Power Toggles
 
 > **What:** The second header row holds the voice tabs `DRUM 1` .. `HIHAT`,
-> the page tabs `FX`, `SEQ`, `MORPH`, `SETTINGS`, and a small bar-style power
-> toggle in front of `FX`, `SEQ` and `MORPH`.
+> then `SOLO KEYS`, followed by the page tabs `FX`, `SEQ`, `MORPH`,
+> `SETTINGS`, and a small bar-style power toggle in front of `FX`, `SEQ` and
+> `MORPH`.
 >
 > **Effect:** The power toggles are the APVTS parameters `fxOn`, `seqOn` and
 > `morphOn` and are mirrored by an OFF/ON toggle on each page. `fxOn` selects
@@ -249,29 +253,40 @@ left, entries on the right, description side card, sorted folders and entries.
 
 ### Factory Kits and Pattern Sets
 
-> **What:** Embedded presets appear at the root / in library folders:
-> **Init Kit** (knob-root entry), **ELABS** factory kits (11 embedded ELABS
-> kits), imported library banks (155 kits, shown directly at the root as
-> `Imported/<bank>` entries such as LXR02 Factory, LXR01 Factory, USER,
-> HRTL DLC and UNTZKITS), and **Pattern Sets** (the 9 built-in sets: 7
-> imported ELABS RLX projects plus the built-in ELABS set with 6 kits and the
-> ENTROPIA set; imported LXR project folders and saved user pattern sets add
-> entries under `User Patterns`).
+> **What:** Only three factory banks are installed at the root:
+> **`ELABS`** (11 embedded ELABS kits), **`LXR01`** (29 kits) and **`LXR02`**
+> (85 kits). Below them a divider separates the user folders under
+> `Documents/SCHLAG/presets` (including **USER**, **HRTL DLC** and
+> **UNTZKITS**) and then the presets that live in no folder (including **Init
+> Kit** at the end); there is no extra My Presets wrapper folder. On first
+> start the embedded user-library banks **USER** (6), **HRTL DLC** (16) and
+> **UNTZKITS** (19) are exported once as normal XML preset files into
+> `Documents/SCHLAG/presets/<bank>/` (marker `.user_library_installed`), so
+> they become ordinary, editable user folders. **Pattern Sets** are the 9
+> built-in sets (7 imported ELABS RLX projects plus the built-in ELABS set
+> with 6 kits and the ENTROPIA set; imported LXR project folders and saved
+> user pattern sets add entries under `User Patterns`).
 >
-> **Effect:** Factory/library kits are read-only embedded sounds. Pattern
-> sets replace all 64 pattern slots in the `PatternModel` and mark them dirty
-> for the engine. Pattern Sets are listed in the sequencer's **LOAD** browser
-> (`Pattern Sets` folder with `Factory` and `User Patterns` subfolders), not
-> in the normal preset dropdown; the normal dropdown lists kits/presets, and
-> selecting a preset loads the pattern set associated with its kit when KIT
-> FOLLOW is on. Loading a pattern set from the LOAD browser never changes the
-> current kit.
+> **Effect:** Factory presets are read-only embedded sounds; user-folder
+> entries (including the exported user-library banks and every import) are
+> loaded from `Documents/SCHLAG/presets`, and each folder appears directly at
+> the top level of the preset browser. All imports land in that user preset
+> folder. Pattern sets replace all 64 pattern slots in the `PatternModel` and
+> mark them dirty for the engine. Pattern Sets are listed in the sequencer's
+> **LOAD** browser (`Pattern Sets` folder with `Factory` and `User Patterns`
+> subfolders), not in the normal preset dropdown; the normal dropdown lists
+> kits/presets, and selecting a preset loads the pattern set associated with
+> its kit when KIT FOLLOW is on. Loading a pattern set from the LOAD browser
+> never changes the current kit.
 >
 > **Use:** Start from classic LXR/ELABS kits, use a full pattern set as a
 > starting point, or load a clean Init Kit and build a drum kit from scratch.
 >
 > **Details:** `kKitCount` embedded entries plus Init Kit give **167** presets
 > available to the Morph Kit A/B selectors (Init Kit + 166 embedded kits).
+> The exported user-library kits keep their original slots in the preset list
+> (so preset/Morph indices stay stable) and can be deleted or edited from the
+> user folder afterwards.
 > Pattern-set names carry their non-empty pattern count in the name (for
 > example `ELABS (6)`); no separate `N patterns` subtitle line is shown.
 > The 9 built-in sets are: 7 imported ELABS RLX projects, ELABS (`TEKKNO`,
@@ -284,11 +299,14 @@ left, entries on the right, description side card, sorted folders and entries.
 
 <a id="My Presets"></a>
 
-### My Presets (User Presets)
+### User Presets (`Documents/SCHLAG/presets`)
 
-> **What:** Presets saved from the plugin are XML files in
-> `Documents/SCHLAG/presets` (with optional subfolders), shown in the browser
-> under **My Presets** grouped by their Save-As folder.
+> **What:** Every preset from the user preset folder is an XML file in
+> `Documents/SCHLAG/presets` (with optional subfolders). Folder entries are
+> shown directly in the preset browser's user section after the divider; root
+> XML files are shown as presets without a folder. There is no extra
+> `My Presets` wrapper folder. On first start the embedded user-library banks
+> `USER`, `HRTL DLC` and `UNTZKITS` are placed there as normal XML files.
 >
 > **Effect:** The user preset folder is scanned recursively and cached by
 > path + modification time + size; `Rescan Folder` or reopening the browser
@@ -299,7 +317,9 @@ left, entries on the right, description side card, sorted folders and entries.
 >
 > **Details:** Each preset XML carries its name, description, folder (`folderKey`)
 > and the complete parameter state. Save As creates subfolders when needed;
-> saving into an existing name in the same folder overwrites that preset.
+> saving into an existing name in the same folder overwrites that preset. The
+> exported bank files are ordinary user presets: edits and deletions persist
+> (the first-run marker prevents recreating deleted kits).
 
 <a id="Preset Context Menu"></a>
 
@@ -456,13 +476,14 @@ left, entries on the right, description side card, sorted folders and entries.
 >
 > **Details:** In Settings -> GENERAL the import actions sit directly under the
 > Rescan Folder / Open Folder row in the `IMPORT` section as `IMPORT PRESET` /
-> `IMPORT FOLDER` / `IMPORT LXR-01` (hint "Import: .xml/.snd, folders (.pat),
-> LXR-01 kits + patterns"). `IMPORT LXR-01` asks for the SD-card/source folder
+> `IMPORT FOLDER` / `IMPORT LXR-01` (hint "Import: .xml/.snd, folders, LXR-01 -
+> WAVs: SCHLAG/samples"). `IMPORT LXR-01` asks for the SD-card/source folder
 > first and then for the destination folder in Presets for the imported kits;
 > pattern sets are always stored under `Documents/SCHLAG/presets/.pattern_sets/`
 > and named `LXR-01 Pxxx EXT Kitname` (for example `LXR-01 P000 ALL Orgty`).
-> Imported files appear in My Presets after the dialog accepts and the list
-> refreshes. Native preset names are preserved; converted `.SND` presets take
+> Imported files appear as user presets/folders at the top level of the preset
+> browser's user section after the dialog accepts and the list refreshes.
+> Native preset names are preserved; converted `.SND` presets take
 > the kit name from the 8 name bytes (fallback: source file name). User
 > pattern sets are stored under `Documents/SCHLAG/presets/.pattern_sets/`
 > (one folder per `.PAT` project folder or LXR-01 source file, with the
@@ -1470,7 +1491,11 @@ defaults on double-click. Send cells reset to 0 on double-click.
 
 > **What:** The ENTROPIA engine's master stereo state-variable filter. It sits
 > at the top of the `MASTER INSERTS` frame (above `DRIVE` and `COMPRESSOR`)
-> and is also available as the header's **FILTER** knob. Controls:
+> and is also available as the header's **FILTER** knob. The FILTER card shows
+> a short description on the left (`LP left of centre (low-pass, cuts highs)`,
+> `HP right of centre (high-pass, cuts lows)`) directly beside the Filter knob,
+> with both Filter/Reso knobs moved left next to it.
+> Controls:
 >
 > - **Filter** (`fxFilter`, 0..127, default 64): low pass left of centre,
 >   open/off at centre 64, high pass right of centre.
@@ -1509,30 +1534,34 @@ state; pattern edits are mirrored to the engine on the audio thread.
 
 > **What:** The first header row contains the **SEQ** title with its `OFF | ON`
 > switch, followed by the **KIT FOLLOW** and **NOTE LOCK** `OFF | ON` switches.
-> The second row contains the pattern dropdown (`PATTERN 01` .. `PATTERN 64`),
-> ` < ` / ` > ` buttons, `LOAD` / `SAVE`, `COPY` / `PASTE`, `DUPLICATE x2`,
-> `HALVE /2`, `PLAY` and `REC`; `RESET` sits in the left column below the
-> detail tabs. Pattern grid, detail lanes and lock rows sit one row lower
-> below the header rows.
+> The second row starts at the left page edge and contains the pattern dropdown
+> (`PATTERN 01` .. `PATTERN 64`), ` < ` / ` > ` buttons, `LOAD` / `SAVE`,
+> `COPY` / `PASTE`, `DUPLICATE x2`, `HALVE /2`, `PLAY`, `REC` and `SYNC`;
+> `RESET` sits in the left column below the detail tabs. Pattern grid, detail
+> lanes and lock rows sit one row lower below the header rows.
 >
 > **Effect:** The dropdown or `<`/`>` selects one of the 64 pattern slots and
 > requests it immediately on the engine (`requestPattern(nr, immediate=true)`),
 > so a running sequence switches to the new pattern at step 0 instead of
-> waiting for the pattern end. PLAY toggles the internal transport; REC arms
-> live note capture into the playing pattern (red dot when active).
+> waiting for the pattern end. The dropdown keeps showing the chosen pattern
+> until the engine confirms it (no snap-back while stopped). PLAY toggles the
+> internal transport; REC arms live note capture into the playing pattern (red
+> dot when active). **SYNC** (default ON) enables following the DAW timeline:
+> OFF means the DAW transport does not auto-start SCHLAG and PLAY runs its own
+> clock even while the DAW is playing; ON follows DAW start/stop and PPQ.
 >
 > **Use:** Audition patterns during playback, build variations with
 > Duplicate/Halve, record a manual percussion jam into a pattern with REC.
 >
 > **Details:** The pattern label shows `PATTERN xx` and, when a switch is
-> pending, `PATTERN xx -> yy`; the dropdown displays the pending pattern. When
-> the host transport runs, the sequencer follows the host clock even without
-> pressing PLAY; PLAY drives the internal clock when the host is stopped.
-> Pattern switching during playback restarts the new pattern at step 0. REC
-> captures incoming MIDI notes (velocity and note) into the active track when
-> transport is running and REC is active; a recorded note uses the engine's
-> live recording (`seqRecord`). Pattern edits use the pattern undo history,
-> not the APVTS undo.
+> pending, `PATTERN xx -> yy`; the dropdown displays the pending pattern. With
+> SYNC ON, the sequencer/FX clock follows the host transport even without
+> pressing PLAY; with SYNC OFF the host timeline is ignored for transport
+> (tempo is still taken from the host when available). Pattern switching during
+> playback restarts the new pattern at step 0. REC captures incoming MIDI notes
+> (velocity and note) into the active track when transport is running and REC
+> is active; a recorded note uses the engine's live recording (`seqRecord`).
+> Pattern edits use the pattern undo history, not the APVTS undo.
 
 <a id="LOAD PATTERN"></a>
 
@@ -1805,37 +1834,44 @@ state; pattern edits are mirrored to the engine on the audio thread.
 
 ## Morph
 
-Morph blends the current sound (Kit A) toward a second embedded kit (Kit B)
-by a global amount. The Morph page holds the `KIT A`, `KIT B` and `MORPH`
-cards; the header MORPH knob is the same `morph` parameter.
+Morph blends the current sound (Kit A) toward a second embedded kit (Kit B).
+The Morph page holds the `KIT A`, `KIT B` and `RANDOM` cards plus the
+full-width `VOICE MORPH` card. All morph controls target the embedded **Kit B**
+selected in the KIT B card; the old per-voice `KIT B` / `PRESET` target buttons
+above the voice knobs are gone.
 
 <a id="Morph Knob and Morph On"></a>
 
-### Morph Knob and Morph ON/OFF
+### Master Morph, Voice Morph and Morph ON/OFF
 
-> **What:** **Morph** (0..100) is the A/B interpolation amount; the **Morph**
-> toggle (header/page `morphOn`) enables or disables morphing.
+> **What:** The `VOICE MORPH` card has a leftmost **Master** rotary with a red
+> `Master` caption, followed by six per-voice rotaries `DR1`, `DR2`, `DR3`,
+> `SNR`, `CYM`, `HAT`. Master also drives the global `morph` parameter; the
+> **Morph** toggle (header/page `morphOn`) enables or disables morphing.
 >
-> **Effect:** At 0 the current kit (Kit A) is heard. Moving toward 100
-> interpolates every morph-eligible sound parameter from the current A value
-> toward the Kit B value (firmware interpolation: fixed-point lerp rounded up,
-> `morphValue`). Morphing affects voice parameters (including the selected
-> voices when voice selection is active), not modulation destination choices,
-> the old LFO destination-voice helper values or legacy output parameters.
-> With Morph OFF the engine uses the un-morphed parameters regardless of the
-> knob value. Moving the Morph knob after `Save Morph to Kit A` automatically
-> switches Morph back ON. The header MORPH knob mirrors the page knob.
+> **Effect:** All amounts are `0..100` and default to **0** (Master and every
+> voice). Turning Master moves all six voice amounts together from 0 to 100;
+> individual voice knobs can then deviate, or a single voice can be morphed on
+> its own with Master left at 0. At 0 a voice/global parameter stays at its
+> Kit A value; toward 100 it interpolates to the Kit B value (firmware
+> interpolation: fixed-point lerp rounded up, `morphValue`). Voice parameters
+> follow their `voiceMorphN` amount; non-voice/shared parameters follow Master
+> (`morph`). Morphing applies to morph-eligible sound parameters, not
+> modulation destination choices, the old LFO destination-voice helper values
+> or legacy output parameters. With Morph OFF the engine uses the un-morphed
+> parameters regardless of knob values. Moving Master or any voice knob after
+> `Save Morph to Kit A` automatically switches Morph back ON.
 >
-> **Use:** Blend between a tight and a roomy kit, sweep between two kick
-> designs during a performance, or create a dynamic hybrid kit. Set a
-> morph amount and automate the `morph` parameter in the DAW.
+> **Use:** Move Master for a full kit blend, then pull individual voices back
+> for a partial hybrid, or raise just one voice knob to morph only that drum.
+> Automate `morph` (Master) and/or `voiceMorph1..6` in the DAW.
 >
 > **Details:** Morph is applied in `syncParameters` on the audio thread by
 > computing each engine value from the base parameter and Kit B bytes; it
 > does not alter the stored parameters themselves until `Save Morph to Kit A`.
-> Defaults: `morph` 0, `morphOn` ON. Morphing is skipped while a voice is
-> deselected (see below). Loading a new Kit A via the Morph Kit A card resets
-> the morph knob to 0.
+> Defaults: `morph` 0, `voiceMorph1..6` 0, `morphOn` ON. Loading a new Kit A
+> via the Morph Kit A card or circulating a header preset resets Master and
+> all voice amounts to 0. The RANDOM voice switches never filter morphing.
 
 <a id="Kit A and Kit B"></a>
 
@@ -1847,12 +1883,12 @@ cards; the header MORPH knob is the same `morph` parameter.
 > `Saved Morph Kit`.
 >
 > **Effect:** Kit A is the base/current kit; its selector loads a kit into the
-> current parameters (resets morph to 0).
-> Kit B is only a reference kit for morphing; its data is read from the
-> embedded kit table, not loaded into the parameters. `<`/`>` step through
-> the same list as the drop-down and are undoable ("Select Kit A"/"Select Kit
-> B"). The selectors include embedded factory and ELABS/library kits, not
-> user XML presets.
+> current parameters (resets Master and voice morph amounts to 0).
+> Kit B is the morph reference kit; its data is read from the embedded kit
+> table, not loaded into the parameters. `<`/`>` step through the same list as
+> the drop-down and are undoable ("Select Kit A"/"Select Kit B"). The
+> selectors include embedded factory and ELABS/library kits, not user XML
+> presets.
 >
 > **Use:** Pick a familiar base kit as A and a contrasting embedded kit as B;
 > use the arrows to audition kit combinations over a playing sequence.
@@ -1863,33 +1899,32 @@ cards; the header MORPH knob is the same `morph` parameter.
 
 <a id="Morph Voice Selection"></a>
 
-### Only for selected Voice (DR1..HAT switches)
+### RANDOM: Selected Voices (DR1..HAT switches)
 
-> **What:** Six toggle buttons `DR1`, `DR2`, `DR3`, `SNR`, `CYM`, `HAT`
-> under "Only for selected Voice" select which voices take part in morphing
-> (and in the Lucky Dice).
+> **What:** The former MORPH card is now the **RANDOM** card and contains only
+> the `I FEEL LUCKY` dice and the six `Selected Voices` buttons `DR1`, `DR2`,
+> `DR3`, `SNR`, `CYM`, `HAT`.
 >
-> **Effect:** A plain click on a voice makes it the solo selection (only
-> that voice morphs); clicking the already-only-active voice selects all
-> voices again. Ctrl/Shift/Command-click adds or removes one voice from the
-> selection (multi-select). If all six are OFF, morphing is treated as "all
-> voices" so the morph never silently becomes a no-op. With a partial
-> selection, only parameters belonging to the selected voices are
-> interpolated; non-voice/global parameters keep their base values.
+> **Effect:** Each button is an independent OFF/ON toggle for the dice only
+> (no solo click, no Ctrl/Shift multi-select behavior). Default: all six OFF;
+> click voices to include them one after another. Click-and-drag across the
+> button row paints the same target state (ON when starting on an OFF button,
+> OFF when starting on an ON button) over every crossed button. All six OFF
+> randomizes no voice. The selection has no effect on morphing or
+> `Save Morph to Kit A`.
 >
-> **Use:** Morph only the kick while keeping the rest of the kit fixed, or
-> blend just cymbals/hats between two kits; use the same selection to limit
-> the random generator to one drum.
+> **Use:** Roll a full random kit or click/select only the drum(s) you want to
+> change; drag over the row to quickly enable or disable several voices.
 >
 > **Details:** The selection is stored in `morphVoice1..6` (OFF/ON, default
-> ON) as part of the preset state. It affects both morph interpolation and
-> `I feel lucky`. A button click is its own undo transaction ("Morph Voices").
+> OFF) as part of the preset state and is read only by `randomizeVoices`.
+> A click or complete paint stroke is one undo transaction ("Random Voices").
 
 <a id="I Feel Lucky"></a>
 
 ### I FEEL LUCKY (Lucky Dice)
 
-> **What:** The dice button next to the Morph knob generates a musically
+> **What:** The dice button in the RANDOM card generates a musically
 > constrained random kit for the selected voices.
 >
 > **Effect:** It follows the open-source CLATTER archetype recipes
@@ -1897,16 +1932,16 @@ cards; the header MORPH knob is the same `morph` parameter.
 > acoustic, industrial, glitch, dub), mapped to SCHLAG/LXR-02 parameters, and
 > applies hard limits on loudness, envelope length, drive, resonance, FM and
 > mix so results stay usable: calibrated decay ranges, moderate volumes,
-> Velocity > Volume, `morph=0`. It only randomises the selected voices (all
-> when no voice is selected). The Kit A status overlay shows `RANDOM` after a
-> roll. Disabled/dimmed while Morph is OFF.
+> Velocity > Volume, `morph=0` and all voice-morph amounts reset to 0. It only
+> randomises the selected voices (none when all six are OFF). The Kit A status
+> overlay shows `RANDOM` after a roll. Disabled/dimmed while Morph is OFF.
 >
 > **Use:** Quickly explore new kits or generate a variation of a single drum;
 > roll repeatedly and keep the best result with normal preset save.
 >
 > **Details:** Each roll is one undo step named "I feel lucky". A fresh seed
 > is used per roll (system random + millisecond counter). The randomiser
-> respects the current voice selection and does not change the FX page or
+> respects the RANDOM card voice selection and does not change the FX page or
 > pattern data. In the plugin it runs through `SchlagController::randomizeKit`
 > / `schlag::randomizeVoices`.
 
@@ -1914,14 +1949,15 @@ cards; the header MORPH knob is the same `morph` parameter.
 
 ### Save Morph to Kit A
 
-> **What:** Button at the bottom of the MORPH card; it bakes the currently
-> heard morph into the base parameters.
+> **What:** Button directly below the Master knob in the `VOICE MORPH` card;
+> it bakes the currently heard morph into the base parameters.
 >
-> **Effect:** The current interpolated values (respecting the selected
-> voices) are written into the `p<idx>` base parameters (Kit A), the morph
-> amount is reset to 0 and Morph is switched OFF. No new user preset is
-> created; the header preset name stays unchanged. The Kit A status overlay
-> shows `Saved Morph Kit`. The action is its own undo transaction.
+> **Effect:** The current interpolated values (using Master and the individual
+> per-voice amounts, all toward Kit B) are written into the `p<idx>` base
+> parameters (Kit A); Master and all voice amounts reset to 0 and Morph is
+> switched OFF. No new user preset is created; the header preset name stays
+> unchanged. The Kit A status overlay shows `Saved Morph Kit`. The action is
+> its own undo transaction.
 >
 > **Use:** When a morph blend sounds right, freeze it as the new kit sound
 > and continue editing from there; then save the kit normally with Save/Save
@@ -1929,10 +1965,10 @@ cards; the header MORPH knob is the same `morph` parameter.
 >
 > **Details:** "Save Morph as New Preset" from older prototypes is replaced by
 > this in-place Save Morph to Kit A; create a new preset file with the
-> header's **Save As** instead. After saving, the first movement of the Morph
-> knob switches Morph back ON. Because the baked values become normal
-> parameters, they are covered by the APVTS undo manager and saved with the
-> preset.
+> header's **Save As** instead. After saving, the first movement of Master or
+> any voice-morph knob switches Morph back ON. Because the baked values become
+> normal parameters, they are covered by the APVTS undo manager and saved with
+> the preset.
 
 <a id="Settings"></a>
 
@@ -1976,6 +2012,37 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 > **Details:** See [Import Preset / Import Folder](#Import%20Preset%20and%20Folder).
 > IMPORT PRESET / IMPORT FOLDER / IMPORT LXR-01 sit in the same `GENERAL` card
 > directly under the RESCAN FOLDER / OPEN FOLDER row (labelled `IMPORT`).
+> Below them sits `SCAN SAMPLE FOLDER`.
+
+<a id="Samples"></a>
+
+### SCAN SAMPLE FOLDER (Samples)
+
+> **What:** Settings → GENERAL shows a single `SCAN SAMPLE FOLDER` button
+> (no sample import dialog). SCHLAG always creates and scans
+> `Documents/SCHLAG/samples` automatically at plugin start, recursively for
+> `.wav` files.
+>
+> **Effect:** The oscillator wave menus list the stock waveforms (`Sin`, `Tri`,
+> `Saw`, `Rec`, `Noi`, `PWM`), the 9 embedded Catalyst samples, and every WAV
+> found in `Documents/SCHLAG/samples`. `SCAN SAMPLE FOLDER` rescans that folder
+> while the plugin is running and refreshes the wave menus. Wave choices keep
+> their numeric slots internally (6..253), but saved user presets and host
+> state also store a `sampleRefs` metadata attribute with the matching
+> **filename** (for example `p1 = 00-cut.wav`). Loading resolves each filename
+> against the current sample folder/list order, so presets travel with their
+> sample names even if the folder order changes on another machine.
+>
+> **Missing samples:** if a preset/state references a filename that is not in
+> the sample folder, that oscillator wave falls back to stock `Sin` and an
+> overlay (`MISSING SAMPLE`) reports the missing filename. The overlay lets you
+> assign another available sample to that wave parameter, or cancel (leave it
+> unassigned; it can be reassigned later from the oscillator wave menu).
+>
+> **Details:** Embedded Catalyst samples keep their fixed names (`00-cut.wav`,
+> `01-unohit.wav`, ...); user WAVs are ordered after them, sorted by path.
+> Importing presets/patterns never copies WAVs; the sample folder is the single
+> user sample location.
 
 <a id="Output Routing"></a>
 
@@ -2112,9 +2179,11 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 
 ### Host Sync, Transport and Latency
 
-> **What:** The sequencer and synced FX follow the host transport and PPQ
-> when the host is playing; PLAY in the SEQ page runs an internal fallback
-> clock when the host is stopped.
+> **What:** The sequencer and synced FX follow the host transport and PPQ only
+> when the SEQ **SYNC** button (`seqSync`) is ON (**default ON**). With SYNC
+> OFF: PLAY in the SEQ page drives the internal fallback clock and the DAW
+> timeline does not auto-start the plugin; with SYNC ON the sequencer follows
+> the host start/stop and PPQ position.
 >
 > **Effect:** Host tempo (20..300 BPM) drives the 96-PPQ `SeqClock`;
 > shuffle from the pattern is honoured; pattern changes request immediate or

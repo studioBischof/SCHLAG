@@ -29,6 +29,7 @@
 #include "SchlagGraphWidgets.h"
 
 namespace polyui { class BrowserPopup; class PresetNameDialog; class HoverExplanationTipController; } // ui/BrowserPopup.h etc.
+class MissingSamplesOverlay;
 
 class HeaderMeter : public juce::Component
 {
@@ -259,9 +260,10 @@ private:
     void beginImportPreset();
     void beginImportFolder();
     void beginImportLxr01();
-    void beginImportSamples();
+    void scanSampleFolder();
     void refreshOscWaveChoices();
     void showOscWaveMenu (const juce::String& paramId, polyui::MacroSixChoice* choice);
+    void showPendingMissingSamples();
     // Leaves Morph mode on the first manual voice-page edit: bakes the
     // currently heard morph into the base parameters and resets the morph
     // controls to zero so the edited state becomes the new start state.
@@ -281,6 +283,7 @@ private:
     std::unique_ptr<polyui::PresetNameDialog> presetDialog;
     std::unique_ptr<juce::FileChooser> importFileChooser;
     std::unique_ptr<polyui::HoverExplanationTipController> hoverExplanationTips;
+    std::unique_ptr<MissingSamplesOverlay> missingSamplesOverlay;
 
     struct SlotControl
     {

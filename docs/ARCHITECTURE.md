@@ -33,7 +33,7 @@ Abschnitt 9).
 | `Routing` / `GuiState` / `RandomKit` | `src/model/Routing.h`, `src/model/GuiState.h`, `src/model/RandomKit.h` | Header-only: Legacy-Output-Normalisierung (`p215..p220` → Stereo 1) + Routing-Helfer; persistente Settings (`gui-state.json`: Theme, `midiStartNote`, `midiPadKeyLayout`, `midiOut`, `voiceOut1..6`; unbekannte Properties bleiben; GuiState-Cache); CLATTER-basierter Zufallsgenerator `I feel lucky` |
 | `VisualCurves` | `src/model/VisualCurves.h` | Header-only, reine Mathematik für die UI: exakte Firmware-`slopeEg2`-Simulation (`aegCurve`/`aegGraph`, log-Zeitachse 1 ms–30 s, Repeat-Zyklen, Attack 0) und Filter-Betragsfrequenzgang (`filterMagnitude`) |
 | `SchlagAudioProcessorEditor : AudioProcessorEditor` | `src/PluginEditor.h/.cpp` | Hostet die UI; delegiert an `SchlagEditorComponent`; 740×776, skalierbar 555×582..1480×1552, festes Seitenverhältnis `kEditorW/kEditorH` |
-| Catalyst-Edition (Samples, eigene Morph-Ziele, Per-Voice-Morph) | `src/model/SampleLibrary.*`, `src/model/OscWaveParams.h`, `src/model/Morph.h`, `engine/firmware/Core/.../Oscillator.c`, `engine/lxr_bridge.c`, `src/PluginProcessor.*`, `src/ui/MorphPage.*`, `src/ui/SettingsPage.*` | 9 Catalyst-WAVs eingebettet (`SchlagSamples`), Engine-Sample-Pool + Wiedergabe (waves 6..253), Settings-`IMPORT SAMPLES` nach `Documents/SCHLAG/samples`; `<PARAMETERS morphTarget="...">` (Base64, 220 B) + `morphTarget1..6` (`Kit B`/`Preset`) + `voiceMorph1..6` (0–100 %, Default 100 %) → `MorphContext`/`morphContextValue`; Locks 230–235 → Slots 221–226 → `lxr_voice_morph` (Details `docs/CATALYST-FEATURES.md` §4a) |
+| Catalyst-Edition (Samples, eigene Morph-Ziele, Per-Voice-Morph) | `src/model/SampleLibrary.*`, `src/model/SampleRefs.h`, `src/model/OscWaveParams.h`, `src/model/Morph.h`, `engine/firmware/Core/.../Oscillator.c`, `engine/lxr_bridge.c`, `src/PluginProcessor.*`, `src/ui/MorphPage.*`, `src/ui/SettingsPage.*` | 9 Catalyst-WAVs eingebettet (`SchlagSamples`), `Documents/SCHLAG/samples` wird automatisch angelegt/beim Start gescannt, Settings-`SCAN SAMPLE FOLDER`, Engine-Sample-Pool + Wiedergabe (waves 6..253); Sample-Referenzen in Presets/State zusätzlich per Dateiname (`sampleRefs`), fehlende Samples → Sine + `MISSING SAMPLE`-Overlay (Ersatzsample/Cancel); `<PARAMETERS morphTarget="...">` wird importiert/gespeichert; Voice-Morph auf der `VOICE MORPH`-Karte: Master (`morph`, Default 0) + `voiceMorph1..6` (0–100 %, Default 0), immer Ziel `KIT B`, `morphVoice1..6` nur Würfel-Auswahl; `MorphContext`/`morphContextValue`; Locks 230–235 → Slots 221–226 → `lxr_voice_morph` (Details `docs/CATALYST-FEATURES.md` §4a) |
 | `SchlagEditorComponent` (+ Seiten) | `src/ui/*` | Port von `SchlagMockupComponent`; HeaderBar (inkl. MIDI SOLO), VoicePage, FxPage, SeqPage (LOAD/SAVE/COPY/PASTE, Pattern-Ablage, LOAD-Browser mit `Pattern Sets` → `Factory`/`User Patterns`), MorphPage, SettingsPage (IMPORT-Zeile, MIDI-Karte mit MIDI OUTPUT, klickbarer GitHub-Link), Theme; `SchlagGraphWidgets.*` mit `CurvePlot` (AEG/Filter), `ScopeSection` (PRE/POST/LFO, VBlank-Pacing ~60 fps, Hintergrundkurven im LFO-Modus pausiert); Hi-Hat zweispaltige HI-HAT-Karte (OSC + AEG mit Dec OP rot, Spalte 3 FILTER/MIX/VOICE MIXER); Save/Save As über KLANG-`polyui::PresetNameDialog` (`showSavePresetDialog`), Preset-Tooltip über `polyui::HoverExplanationTipController` (`currentPresetDescription`), My-Presets-Gruppierung nach `folderKey`, Browser-Side-Card (`onEntryExplanation`, `dimBehind`, `explanationSectionWidth=260`); `loadPresetAt` wertet `kitFollow` aus (ON → Pattern laden, OFF → Pattern stehen lassen) |
 | `SCHLAGRender` (Console) | `src/RenderTest.cpp` | Headless: Audio-Smoke-Test (WAV) + UI-Snapshot-Vergleich (Port von `--snapshot`) sowie Testmodi (`--seqedit`, `--morph`, `--voiceclip`, `--state`, `--fx`, `--graphs`, `--skipbench`, …; s. §4/§9) |
 
@@ -432,7 +432,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 | Track-Length-Drag (Length-Box) | 1..64, 2 px/Step → `schlag::setTrackLength`, markDirty, ein Undo-Schritt pro Drag (C.2); Doppelklick setzt auf Original-Länge des Preset-Patterns (`PresetManager::getProjectTrackLength`, 16 bei Custom), ein Undo-Schritt |
 | Pattern-Aktionen Duplicate/Halve/Reset | je ein Pattern-Undo-Schritt (`beginEdit`/`endEdit`, C.3); HALVE /2 zeichnet nur Steps innerhalb der Track-Länge als aktiv (`on = inside && isOn`), Daten unverändert |
 | Kit-Follow / Note Lock (SEQ, erste Kopfzeile) | APVTS-Choices `kitFollow` (Default ON) / `noteLock` (Default OFF); `kitFollow` wird nur in `SchlagEditorComponent::loadPresetAt` (Haupt-Preset-Dropdown/Prev-Next/Browser) ausgewertet: ON → passendes Pattern laden/zeigen, OFF → nur Kit laden (Pattern bleibt); Pattern-Laden/-Wechsel im SEQ ändert das Kit nie, `showPattern(slot)` ohne Kit-Follow-Schalter, `requestPattern(nr, immediate)` ohne Suppress-Parameter; `noteLock` ON → `syncSequencer` sendet Kopie mit allen Step-Notes 60 (`schlag::lockNotes`) |
-| Preset laden (`presetBox` 2234–2248, Prev/Next) | Dropdown: Banken als Root-Ordner (`Imported/<bank>`, Anzeige Bankname; kein „User Presets“-Wrapper), keine Pattern Sets; `processor.loadPreset(name)` → `setStateInformation`; `loadPresetAt` lädt bei KIT FOLLOW ON und Preset-Pattern (`getPatternLocationsForPreset`/`getPatternLocationForPreset`) ggf. `loadProjectPatterns` + `PatternPage::showPattern(slot)`, bei OFF nur das Kit; setzt/leert die Preset-Pattern-Choices. Prev/Next bleibt im aktiven Ordner (Wrap) |
+| Preset laden (`presetBox` 2234–2248, Prev/Next) | Dropdown: Factory-Ordner `ELABS`/`LXR01`/`LXR02`, Trennlinie, User-Ordner aus `Documents/SCHLAG/presets` (inkl. exportierter `USER`/`HRTL DLC`/`UNTZKITS`), Root-Einträge mit Init Kit zuletzt; kein „User Presets“-Wrapper, keine Pattern Sets; `processor.loadPreset(name)` → `setStateInformation`; `loadPresetAt` lädt bei KIT FOLLOW ON und Preset-Pattern (`getPatternLocationsForPreset`/`getPatternLocationForPreset`) ggf. `loadProjectPatterns` + `PatternPage::showPattern(slot)`, bei OFF nur das Kit; setzt/leert die Preset-Pattern-Choices. Prev/Next läuft über die gesamte Browser-Reihenfolge inkl. Ordnerwechsel (Wrap) |
 | `PRESET PATTERN` (SEQ-Seite, nur bei >1 Pattern) | `PatternPage::setPresetPatternChoices`/`clearPresetPatternChoices` (Text z. B. `FACTORY 3  P05  (1/3)`); Klick zyklisiert: ggf. `loadProjectPatterns` (undo-fähig) + `showPattern(slot)`, Preset-Kit bleibt erhalten; `patternSetLoaded` leert die Choices |
 | SEQ `LOAD`/`SAVE`/`COPY`/`PASTE` | `LOAD` öffnet `polyui::BrowserPopup` im Pattern-Modus (`LOAD PATTERN`): Presets mit Pattern-Locations + `Pattern Sets` → `Factory`/`User Patterns`; Set-Wahl lädt nur Patterns/Kit-Map, nie das Kit. `SAVE` öffnet `Save User Patterns`-Dialog → `PresetManager::saveUserPatternSet` schreibt aktuelle 64 Slots + Kit-Map unter `presets/.pattern_sets/<Name>/` (gleicher Name überschreibt, leeres Set abgelehnt). `COPY`/`PASTE` über page-lokale `std::optional<PatternBytes>`-Ablage, ein Pattern-Undo-Schritt (`PASTE` bis `COPY` disabled) |
 | Settings Import | `GENERAL` → `IMPORT` mit `IMPORT PRESET`/`IMPORT FOLDER`/`IMPORT LXR-01` → `PresetManager::importPresetFile`/`importFolder`/`importLxr01Folder`; Ziel-Dialog (`PresetNameDialog`-artig) für Kit-Ordner; Pattern-Sets immer unter `presets/.pattern_sets/` |
@@ -737,28 +737,36 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   Plugin-Modus kurz auf (hellerer Text + sanfter Wash), gesteuert vom selben Voice-Pegel im
   30-Hz-Editor-Timer; Mockup-Modus unverändert (20/20 Snapshots).
 
-- **Presets / Import / Pattern-Sets (20.12.2026):** `src/model/PresetManager.*` (Controller-API
-  `getPresetManager()`), Header-Dropdown (Factory → Init Kit, ELABS → 11 Kits, importierte
-  Library-Banken als Root-Ordner `Imported/<bank>` mit Anzeige-Banknamen LXR02 Factory,
-  LXR01 Factory, USER, HRTL DLC, UNTZKITS – kein synthetischer „User Presets“-Wrapper mehr –,
-  My Presets → gespeicherte XML unter `Documents/SCHLAG/presets`, Pattern Sets → 9 Projekte: 7 importierte
-  ELABS-RLX-Projekte + die eingebetteten ELABS/ENTROPIA-Sets, s. Preset → Pattern unten), Prev/Next,
-  Save (überschreibt User-Preset, sonst Save As per FileChooser), Settings „Rescan Folder“; Theme
-  persistiert in `Documents/SCHLAG/ui/gui-state.json` (PluginEditor). Preset = APVTS-State
+- **Presets / Import / Pattern-Sets (20.12.2026, aktualisiert 23.12.2026):**
+  `src/model/PresetManager.*` (Controller-API `getPresetManager()`), Header-Dropdown
+  (Root-Reihenfolge: Factory-Ordner `ELABS` mit 11 Kits, `LXR01` mit 29 Kits, `LXR02` mit
+  85 Kits, Trennlinie, User-Ordner aus `Documents/SCHLAG/presets`, Root-Presets ohne
+  Ordner mit Init Kit zuletzt; kein synthetischer „User Presets“/„My Presets“-Wrapper).
+  Die eingebetteten User-Bänke `USER` (6), `HRTL DLC` (16) und `UNTZKITS` (19) werden
+  beim ersten Start per `PresetManager::installUserLibrary(apvts)` als XML-Presets nach
+  `Documents/SCHLAG/presets/<bank>/<kit>.xml` exportiert (Marker
+  `.user_library_installed` verhindert Re-Export gelöschter Dateien) und danach normal
+  gescannt/editiert/gelöscht; ihre bisherigen Slots 0..166 bleiben über
+  `PresetInfo::embeddedKitIndex` und `findPresetIndexForEmbeddedKit()` stabil
+  (`morphKitA`/`morphKitB` behalten 167 Choices). Pattern Sets → 9 Projekte: 7 importierte
+  ELABS-RLX-Projekte + die eingebetteten ELABS/ENTROPIA-Sets, s. Preset → Pattern unten),
+  Prev/Next über die gesamte Browser-Reihenfolge inkl. Ordnerwechsel, Save (überschreibt
+  User-Preset, sonst Save As per Dialog), Settings „Rescan Folder“; Theme persistiert in
+  `Documents/SCHLAG/ui/gui-state.json` (PluginEditor). Preset = APVTS-State
   (Sound + FX + Master); Patterns bleiben Session-State bzw. kommen aus Pattern-Sets.
   Daten: `tools/import_lxr_library.py` (liest `~/Music/ELABS RLX` wie `library.rs`: 155 eindeutige
   Kits, 448 .PAT → v3, 7 importierte Projekte/78 Non-Empty-Patterns, insb. `FACTORY 2..6`, `HRTL DLC`,
   `UNTZKITS`; dazu ELABS 6 + ENTROPIA 1 aus `presets/elabs_patterns.bin`), `tools/gen_preset_data.py` → `src/PresetData.h` (166 Kits + Init Kit) und
   `src/PatternLibraryData.h` (kProjectCount=9); `presets/library/patterns.bin` + `presets/elabs_patterns.bin` via `juce_add_binary_data(SchlagPatterns)`.
-  Import-Kits sind vorerst **User Presets** (Factory-Set wird später separat festgelegt).
-  Test: `SCHLAGRender --presets` (167 Presets, Kit-Mapping p50/p8, Save/Load-Roundtrip, Projekt 0
-  lädt 8 non-empty Patterns). **Preset-Menü = KLANG-Browser:** der geteilte Kit-Header `../KLANG/shared/ui/BrowserPopup.h` (keine Kopie mehr in SCHLAG
+  Test: `SCHLAGRender --presets` (167 Presets, Kit-Mapping p50/p8, User-Bank-Export +
+  Marker, Save/Load-Roundtrip, Projekt 0 lädt 8 non-empty Patterns). **Preset-Menü = KLANG-Browser:** der geteilte Kit-Header `../KLANG/shared/ui/BrowserPopup.h` (keine Kopie mehr in SCHLAG
   (`polyui::BrowserPopup`, zweispaltiger Flyout mit
   Ordnerbaum, Hover-/Auswahlzuständen, Tastatur, Dark/Cream-Palette); `showPresetMenu()` baut den
-  `BrowserFolderNode`-Baum (Init Kit im Root, ELABS, Bank-Root-Ordner `Imported/<bank>` mit
-  Anzeige-Banknamen, My Presets, Pattern Sets mit Patternanzahl als Beschreibung) und öffnet ihn wie KLANG
+  `BrowserFolderNode`-Baum (Init Kit im Root, Factory-Ordner `ELABS`/`LXR01`/`LXR02`,
+  User-Ordner inkl. exportierter `USER`/`HRTL DLC`/`UNTZKITS` aus `Documents/SCHLAG/presets`,
+  Root-Einträge) und öffnet ihn wie KLANG
   (`openFirstFolderIfUnselected=false`, `foldersBeforeRootEntries=true`, `onClosed` → `presetBox.hidePopup()`).
-  Rechtsklick auf My-Presets: „Show in Explorer“ / „Delete Preset“ (`setContextMenuActive`).
+  Rechtsklick auf User-Presets: "Show in Explorer" / "Delete Preset" (`setContextMenuActive`).
   Test: `SCHLAGRender --presetbrowser` (Combo öffnet sichtbaren `polyui::BrowserPopup`, 167 Items).
 
 - **KLANG-Theme-Update übernommen (21.12.2026):** Die gemeinsamen KLANG-Header (UiTheme, KlangTheme,
@@ -970,7 +978,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
     `Copy`/`Paste`); der kleine Erklärungstext darüber (`CopyHintComponent`) entfernt; Tooltip
     beider Buttons `Works for same Voice Type.` (`--seqedit` prüft das).
   - **UI-/Seq-Fixes (21.12.2026):** `SchlagEditorComponent::showPresetMenu` ohne synthetischen
-    Ordner „User Presets“ (Library-Banken als Root-Ordner `Imported/<bank>`); Kit-Follow-Sync
+    Ordner „User Presets“ (Library-Banken direkt als Root-Ordner); Kit-Follow-Sync
     (`PatternPage::maybeFollowKit` → `onPresetLoaded(index)` → `currentPresetIndex`/`presetBox`
     + Morph-Overlay leeren, Test `--seqedit` Brownie); Track-Length-Doppelklick =
     Original-Länge (`PresetManager::getProjectTrackLength`); dynamische Spaltenbreite
@@ -1005,7 +1013,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   `folderKey` + `description`; `PresetManager` scannt User-Presets rekursiv, `description` als
   XML-Attribut am `<SCHLAGPRESET>`-Root, `saveUserPreset(name, apvts, description={},
   folderKey={})` + `saveUserPresetToFile(file, name, apvts, description)`; `sanitizeFileStem`
-  erlaubt `+` und `&`; Folder-Key-Sanitizing. Header-Browser: My Presets nach `folderKey`
+  erlaubt `+` und `&`; Folder-Key-Sanitizing. Header-Browser: User-Presets nach `folderKey`
   gruppiert, `entry.description`, `BrowserPopup::onEntryExplanation` (Side-Card), `dimBehind=true`,
   `explanationSectionWidth=260`. Preset-Tooltip: `polyui::HoverExplanationTipController`
   (`ui/ExplanationTooltip.h`), Anker `presetBox`, Provider `currentPresetDescription` (Fallback

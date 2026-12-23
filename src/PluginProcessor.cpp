@@ -7,6 +7,7 @@
 #include "model/GuiState.h"
 #include "model/Morph.h"
 #include "model/SampleLibrary.h"
+#include "model/SampleRefs.h"
 #include "model/RandomKit.h"
 #include "model/Routing.h"
 #include "model/VoiceGroups.h"
@@ -100,6 +101,7 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     morphPtr = apvts.getRawParameterValue ("morph");
     fxOnPtr = apvts.getRawParameterValue ("fxOn");
     seqOnPtr = apvts.getRawParameterValue ("seqOn");
+    seqSyncPtr = apvts.getRawParameterValue ("seqSync");
     noteLockPtr = apvts.getRawParameterValue ("noteLock");
     morphOnPtr = apvts.getRawParameterValue ("morphOn");
     morphKitBPtr = apvts.getRawParameterValue ("morphKitB");
@@ -107,6 +109,9 @@ SchlagAudioProcessor::SchlagAudioProcessor()
         voiceMorphPtrs[(size_t) i] = apvts.getRawParameterValue ("voiceMorph" + juce::String (i + 1));
     sentVoiceMorphRaw.fill (-1);
     presetManager.onMorphTargetChanged = [this] { updatePresetMorphTargetFromState(); };
+    // First-run migration: move the embedded user-library banks (USER,
+    // HRTL DLC, UNTZKITS) into Documents/SCHLAG/presets as normal XML presets.
+    presetManager.installUserLibrary (apvts);
     updatePresetMorphTargetFromState();
     midiStartNotePtr = apvts.getRawParameterValue ("midiStartNote");
     midiPadKeyLayoutPtr = apvts.getRawParameterValue ("midiPadKeyLayout");
@@ -604,9 +609,12 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const bool midiOutputWasEnabled = lastMidiOutputEnabled;
     lastMidiOutputEnabled = midiOutputEnabled;
     pendingMidiOutCount = 0;
-    const bool hostClock = hostPlaying && hostHasPpq;
-    const bool hostFallbackClock = hostPlaying && ! hostHasPpq;
-    const bool internalWant = internalPlaying.load (std::memory_order_acquire) && ! hostPlaying;
+    const bool seqSync = seqSyncPtr != nullptr && seqSyncPtr->load (std::memory_order_relaxed) > 0.5f;
+    const bool hostTransport = seqSync && hostPlaying;
+    const bool hostClock = hostTransport && hostHasPpq;
+    const bool hostFallbackClock = hostTransport && ! hostHasPpq;
+    const bool internalWant = internalPlaying.load (std::memory_order_acquire)
+                              && ! hostTransport;
     const bool freeRunningClock = internalWant || hostFallbackClock;
     if (freeRunningClock && ! internalWasPlaying)
         internalBeat = 0.0;
@@ -831,6 +839,7 @@ void SchlagAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 
     // copyState() flushes pending parameter values into the tree first.
     auto paramsTree = apvts.copyState();
+    schlag::samplerefs::updateSampleRefsProperty (paramsTree, true);
     if (auto paramsXml = paramsTree.createXml())
         root->addChildElement (paramsXml.release());
 
@@ -902,6 +911,8 @@ void SchlagAudioProcessor::setStateInformation (const void* data, int sizeInByte
     if (auto* paramsXml = root->getChildByName ("PARAMETERS"))
         if (auto tree = juce::ValueTree::fromXml (*paramsXml); tree.isValid())
         {
+            // Name-based sample references: resolve against Documents/SCHLAG/samples.
+            schlag::samplerefs::resolveSampleRefsInStateTree (tree);
             // Replacing the state changes morphKitA too; that must not load the
             // Kit A preset over the restored parameter values.
             loadingState.store (true, std::memory_order_release);
@@ -1097,10 +1108,10 @@ void SchlagAudioProcessor::applyMorphKitA (int index)
 {
     if (index < 0 || presetManager.isLoading())
         return;
-    const auto& presets = presetManager.getPresets();
-    if (index >= (int) presets.size())
+    const int presetIndex = presetManager.findPresetIndexForEmbeddedKit (index);
+    if (presetIndex < 0)
         return;
-    if (! presetManager.loadPreset (index, apvts))
+    if (! presetManager.loadPreset (presetIndex, apvts))
         return;
     // Loading a new Kit A starts a fresh morph: Master and voice knobs back to 0.
     schlag::resetMorphAmounts (apvts, false);

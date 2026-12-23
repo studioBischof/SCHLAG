@@ -77,10 +77,15 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   für alle Detail-Lanes (VELOCITY/PROB/NOTE/RATCHET/SHIFT/LOCK); inaktive Steps speichern den
   Wert in den Pattern-Bytes und nutzen ihn beim Aktivieren, Balken nur für aktive Steps.
   Details §C.
-- **Presets/Bibliothek:** `PresetManager` + KLANG-`BrowserPopup`; Init Kit, 11 ELABS-Kits,
-  155 importierte ELABS-RLX-Kits (Banken als Root-Ordner direkt im Browser: `Imported/<bank>`
-  mit Anzeige-Banknamen LXR02 Factory, LXR01 Factory, USER, HRTL DLC, UNTZKITS; kein
-  synthetischer „User Presets“-Ordner/Wrapper mehr), My Presets (XML in `Documents/SCHLAG/presets`), **9 Factory-Pattern-Sets**
+- **Presets/Bibliothek:** `PresetManager` + KLANG-`BrowserPopup`; Init Kit, 11 ELABS-Kits
+  sowie die Factory-Banken LXR02 (85) und LXR01 (29) eingebettet. Die 41 User-Library-Kits
+  (USER 6, HRTL DLC 16, UNTZKITS 19) werden beim ersten Start per
+  `PresetManager::installUserLibrary` als XML nach `Documents/SCHLAG/presets/<bank>/`
+  exportiert (Marker `.user_library_installed`) und danach wie normale User-Presets
+  behandelt. Root-Reihenfolge im Browser: Factory-Ordner `ELABS`, `LXR01`, `LXR02`,
+  Trennlinie, alle User-Ordner aus `Documents/SCHLAG/presets`, dann Root-Presets ohne
+  Ordner (Init Kit zuletzt); kein synthetischer „User Presets“/„My Presets“-Wrapper.
+  **9 Factory-Pattern-Sets**
   (7 importierte PatV03 + ELABS + ENTROPIA; 78 nicht-leere Patterns in den importierten Sätzen,
   ELABS 6, ENTROPIA 1) sowie importierte/gespeicherte User-Pattern-Sets in
   `presets/.pattern_sets/<Name>/` (nur im SEQ-`LOAD`-Browser unter `Pattern Sets` →
@@ -103,7 +108,7 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   zugehörige Pattern, OFF lässt es stehen; Pattern-Laden im SEQ ändert nie das Kit). Import aus
   Settings (`IMPORT PRESET`/`IMPORT FOLDER`/`IMPORT LXR-01`); User-Sample-Wave-Fallback auf Sine
   (Import + `tools/gen_preset_data.py`, inkl. `FACTORY/Acid`). Details §C. Prev/Next,
-  Save/Save As, Settings-Rescan, Kontextmenü (Show in Explorer / Delete) für My Presets.
+  Save/Save As, Settings-Rescan, Kontextmenü (Show in Explorer / Delete) für User-Presets.
 - **FX (Paket A, 21.12.2026):** Sends-Matrix auf der FX-Seite interaktiv (Klick/Drag mit
   Parameter-Gesten); 18 Send-Parameter `sendDelay1..6` / `sendRing1..6` / `sendVerb1..6`
   (0..127, Default 0) in der APVTS → `LXR_FX_SEND + bus*6 + voice`; tote Regler
@@ -397,23 +402,29 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
      `morphedEngineValue`; `PluginProcessor::syncParameters` wendet Morph nur bei `morphOn` ON und
      `morph > 0` an, sonst exakt Basiswerte. Kit-A-Wechsel lädt das Preset (Listener mit
      `loadingState`-Schutz beim State-Restore).
-   - **Morph-Voice-Solo:** `morphVoice1..6` (Choices OFF/ON, Default ON) = Schalter
-     `DR1/DR2/DR3/SNR/CYM/HAT` in der MORPH-Karte unter der Überschrift `Only for selected
-     Voices`. Klick = Solo (nur diese Voice), Ctrl/Shift-Klick = hinzufügen/entfernen, erneuter
-     Klick auf bereits allein aktive Voice = alle Stimmen; mehrere gleichzeitig möglich; alle aus
-     = „Morph für alles“ (`effectiveMorphVoiceMask`: `0 || 0x3f → 0x3f`). Teilauswahl filtert
-     über `voiceOfParam`/`VoiceGroups.h`; unselektierte Stimmen bleiben unverändert (auch bei
-     `saveMorphPreset`, `bakeMorphIntoKitA` und bei p114 außerhalb der Vollauswahl). Dieselbe
-     Auswahl gilt für den `I feel lucky`-Würfel.
+   - **RANDOM-Auswahl:** `morphVoice1..6` (Choices OFF/ON, Default OFF), einzelne
+     OFF/ON-Buttons `DR1/DR2/DR3/SNR/CYM/HAT` in der `RANDOM`-Karte (vormals MORPH),
+     kein Solo/Ctrl/Shift-Toggle mehr; Click/Drag über die Reihe malt denselben Zielzustand
+     (an/aus) über alle überstrichenen Buttons; gelten ausschließlich für den `I feel lucky`-Würfel
+     (alle aus = keine Voice wird gewürfelt) und filtern Morph/`Save Morph to Kit A` nicht.
+   - **Per-Voice-Morph + Master (23.12.2026):** Karte `VOICE MORPH` (volle Breite) mit
+     Master-Regler links (rotes Label `Master`, `morph`, Default 0) und sechs Voice-Reglern
+     `voiceMorph1..6` (0..100 %, Default 0). Master bewegt alle sechs Voice-Mengen gemeinsam
+     0→100; individuelle Voices können danach abweichen oder bei Master 0 allein gemorpht
+     werden. Alle Voice-Morphs zielen immer auf die gewählte embedded `KIT B`; frühere
+     `KIT B`/`PRESET`-Buttons über den Voice-Reglern sind entfernt. `saveMorphPreset`/
+     `bakeMorphIntoKitA` backen Master + Voice-Mengen und setzen `morph=0`,
+     `voiceMorph1..6=0`, `morphOn=0`. `Save Morph to Kit A` sitzt unter dem Master.
    - **`I feel lucky`-Würfel + KIT-A-Overlay:** `src/model/RandomKit.h` (header-only; CLATTER-
      Archetyp-Rezepte, Limits, `Velocity > Volume`, `morph=0`) randomisiert nur die ausgewählten
      Voices (alle OFF = alle Voices). Würfel ist deaktiviert/abgedimmt, solange `morphOn` OFF ist
      (zusätzlich Klick-Guard). KIT-A-Overlay im Morph-Selektor (UI-only, klickdurchlässig) zeigt
      `RANDOM` nach Würfelwurf bzw. `Saved Morph Kit` nach Save; wird beim Laden/Wechsel von Kit A
      und beim Header-Presetload entfernt.
-   - **`Save Morph to Kit A`** (Button in der MORPH-Karte; ersetzt `SAVE MORPH AS NEW PRESET`):
-     `schlag::bakeMorphIntoKitA` backt den aktuellen Morphstand (inkl. Voice-Auswahl) in die
-     Kit-A/p-Parameter, setzt `morph=0` und `morphOn=0`; erzeugt KEIN neues User-Preset, der
+   - **`Save Morph to Kit A`** (Button unter dem Master in der `VOICE MORPH`-Karte; ersetzt
+     `SAVE MORPH AS NEW PRESET`): `schlag::bakeMorphIntoKitA` backt den aktuellen Morphstand
+     (Master + `voiceMorph1..6`, Ziel `KIT B`) in die Kit-A/p-Parameter, setzt `morph=0`,
+     `voiceMorph1..6=0` und `morphOn=0`; erzeugt KEIN neues User-Preset, der
      Header-Presetname bleibt unverändert. `PresetManager::saveMorphPreset` bleibt für bestehende
      Tests erhalten. Morph-Regler springt bei Würfelwurf, beim Laden eines neuen Kit-A-Presets
      (`parameterChanged("morphKitA")`) und beim Klick auf `>`/`<` der Kit-Karten auf 0; nach

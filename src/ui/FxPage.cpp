@@ -317,10 +317,24 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
                                       "1/8 T", "1/16", "1/16 T", "1/32" });
 
     // MASTER FILTER (inside MASTER INSERTS): the first stage of the master
-    // chain in lxr_entropia.c, before drive and compressor.
+    // chain in lxr_entropia.c, before drive and compressor. Description on
+    // the left explains the bipolar LP/HP control; the knobs sit on the right.
     auto* filterCard = addCard("FILTER", 12, 32, 440, 104, ownedMasterInserts.get());
-    addKnobRow(filterCard, { { "fxFilter", "Filter" },
-                             { "fxFilterReso", "Reso" } }, 32);
+    auto filterInfo = std::make_unique<Label>();
+    filterInfo->setText("LP left of centre (low-pass, cuts highs)\n"
+                        "HP right of centre (high-pass, cuts lows)",
+                        dontSendNotification);
+    filterInfo->setFont(Font(klangfont::options(10.0f)));
+    filterInfo->setColour(Label::textColourId, color::text::labelGray);
+    // Right-align against the Filter knob so the description sits directly
+    // beside the control; both knobs sit further left next to the text.
+    filterInfo->setJustificationType(Justification::centredRight);
+    filterInfo->setInterceptsMouseClicks(false, false);
+    filterCard->addAndMakeVisible(*filterInfo);
+    filterInfo->setBounds(12, 44, 195, 28);
+    controls.push_back(std::move(filterInfo));
+    addKnob(filterCard, "fxFilter", "Filter", 212, 32, 76, 64);
+    addKnob(filterCard, "fxFilterReso", "Reso", 294, 32, 76, 64);
     for (auto& control : controls)
         if (auto* knob = dynamic_cast<MacroSixKnob*> (control.get()))
             if (knob->getParameterId() == "fxFilter")

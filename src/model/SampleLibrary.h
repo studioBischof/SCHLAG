@@ -18,6 +18,7 @@ namespace schlag
 struct SampleEntry
 {
     juce::String displayName; // "00-cut"
+    juce::String fileName;    // canonical filename for preset references ("00-cut.wav")
     juce::String engineName;  // <= 3 chars stored in the firmware SampleInfo
     std::vector<int16_t> pcm; // mono 16-bit frames
     bool looped = false;
@@ -55,6 +56,11 @@ public:
 
     // "s0 00-cut" for a sample index 0..N-1.
     juce::String sampleDisplayName (int sampleIndex) const;
+
+    // Canonical filename for a sample index (preset references use this name).
+    juce::String fileNameForIndex (int sampleIndex) const;
+    // Resolves a stored filename/display name case-insensitively (-1 = missing).
+    int findIndexByName (const juce::String& fileName) const;
 
     // Full wave choice list for the oscillator wave parameters: 6 stock
     // waveforms followed by up to kMaxSamples sample slots (existing samples

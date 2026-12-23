@@ -39,6 +39,8 @@ private:
                     const juce::StringArray& presets);
     void addRandomCard();
     void addVoiceMorphCard();
+    void applyRandomVoice (int voiceIndex, bool on, juce::Button* button);
+    void endRandomVoiceGesture();
 
     juce::AudioProcessorValueTreeState& apvts;
     SchlagController* controller = nullptr;
@@ -53,4 +55,5 @@ private:
     std::unique_ptr<juce::ParameterAttachment> morphOnAttachment;
     juce::Component* kitAOverlay = nullptr;
     juce::Button* diceButton = nullptr;
+    bool randomVoiceGestureActive = false;
 };

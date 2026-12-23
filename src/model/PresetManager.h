@@ -41,6 +41,9 @@ struct PresetInfo
     juce::File file; // UserPreset only
     juce::String folderKey; // UserPreset only: relative subfolder under the presets root ("" = root)
     juce::String description; // optional description shown in the preset browser / tooltip
+    // Embedded kit index (0..kKitCount-1) for UserPresets exported from the
+    // embedded user-library banks (USER, HRTL DLC, UNTZKITS); -1 otherwise.
+    int embeddedKitIndex = -1;
 };
 
 class PresetManager
@@ -59,6 +62,13 @@ public:
     juce::File getUserFolder() const;
     void ensureUserFolder() const;
     void revealUserFolder() const;
+
+    // First-run migration: exports the embedded user-library banks (USER,
+    // HRTL DLC, UNTZKITS) as normal user preset XML files below the user
+    // preset folder (<presets>/<bank>/<kit>.xml) once, then rescans. Existing
+    // files are never overwritten; a marker prevents re-creating deleted kits.
+    // Returns the number of XML files written.
+    int installUserLibrary (juce::AudioProcessorValueTreeState& apvts);
 
     // Rebuilds the preset list (factory kits + user preset files).
     void rescan();
@@ -129,6 +139,11 @@ public:
     // Preset index of an embedded / user kit with that name (trimmed, case
     // insensitive); -1 when no preset matches. Used by pattern -> kit follow.
     int findPresetIndexByName (const juce::String& name) const;
+
+    // Resolves a morph-kit index (0 = Init Kit, 1..kKitCount = embedded kit
+    // order of morphPresetNames()/embeddedPresetKitData()) to the current
+    // getPresets() index, even when the kit lives in a user preset file.
+    int findPresetIndexForEmbeddedKit (int embeddedPresetIndex) const;
 
     // Kit-follow: loads the kit mapped to a pattern slot (from the loaded
     // pattern set) into the APVTS. Returns false when no kit is mapped.

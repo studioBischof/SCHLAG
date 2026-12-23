@@ -113,10 +113,11 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoiceParam (layout, "morphKitB", "Kit B", morphPresetNames(), 1);
 
     // Per-voice random selection for the "I feel lucky" dice: individual
-    // OFF/ON buttons, default all ON. These no longer affect morphing.
+    // OFF/ON buttons, default all OFF (pick voices to include). These no
+    // longer affect morphing.
     for (int voice = 1; voice <= 6; ++voice)
         addChoiceParam (layout, "morphVoice" + String (voice),
-                        "Random Voice " + String (voice), { "OFF", "ON" }, 1);
+                        "Random Voice " + String (voice), { "OFF", "ON" }, 0);
 
     // Per-voice morph amount (Catalyst params 230..235): 0 % = base Kit A,
     // 100 % = full target. Default 0; the Morph page's Master knob moves all
@@ -150,6 +151,10 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoiceParam (layout, "fxOn", "FX On",
                     { "OFF", "ON" }, 1);
     addChoiceParam (layout, "seqOn", "Sequencer On",
+                    { "OFF", "ON" }, 1);
+    // Host/DAW transport sync for the sequencer: ON (default) follows the
+    // DAW timeline/PPQ; OFF ignores host transport and runs only from SEQ PLAY.
+    addChoiceParam (layout, "seqSync", "Sync to Host",
                     { "OFF", "ON" }, 1);
     addChoiceParam (layout, "morphOn", "Morph On",
                     { "OFF", "ON" }, 1);
