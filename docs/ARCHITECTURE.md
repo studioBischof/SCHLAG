@@ -507,7 +507,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 ### CMake-Struktur (im SCHLAG-Repo)
 
 ```
-cmake_minimum_required(3.22); project(SCHLAG VERSION 0.2.0 LANGUAGES C CXX)
+cmake_minimum_required(3.22); project(SCHLAG VERSION 1.0 LANGUAGES C CXX)
 C++20, MSVC /Zc:__cplusplus, /Gy (Release), _USE_MATH_DEFINES
 option(SCHLAG_CLAP "Build CLAP" OFF)
 
@@ -1131,7 +1131,13 @@ SEQ-Button `PRESET PATTERN`), Live-Patternwechsel während laufender Sequenz, Sa
 Release 0.2.0-alpha (AEG-/Filter-Grafiken, SCOPE, MIDI Solo, Hi-Hat zweispaltig, Editor
 740×776, Tail 8 s/Latenz 1 Sample, globales Kit Follow, State-Mutes/Validierung,
 CLAP-Block-Split-Kompensation, Threading-/Preset-Fixes, Performance-Optimierungen,
-`--graphs`/`--skipbench`, 23 `run-checks`-Gates, `docs/RELEASE-NOTES-0.2.0-alpha.md`).
+`--graphs`/`--skipbench`, 23 `run-checks`-Gates, `docs/RELEASE-NOTES-0.2.0-alpha.md`),
+danach bis **Release 1.0** (23.12.2026): TR-Patches-Bank + 16 Samples, Factory-Overrides
+(`.factory_overrides`, `Reset to Factory`), Sample-Ordner-Gruppierung + 248-Slot-Warnung,
+Tastaturbedienung aller Dropdowns/Browser (roter Balken + fetter Text in normaler Farbe),
+Preset-/LXR-01-Import, MIDI Output, Factory- und User-Pattern-Sets (`LOAD`/`SAVE`/`COPY`/
+`PASTE`, Kit Follow/Note Lock), Multi-Out, Editor-Skalierung, Landing Page, Release-Paket
+`SCHLAG-1.0-win64.zip` (`docs/RELEASE-NOTES-1.0.md`).
 
 ---
 

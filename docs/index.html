@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SCHLAG - LXR-inspired drum synthesizer</title>
-<meta name="description" content="SCHLAG is an alpha, work-in-progress LXR-02-inspired drum synthesizer built on the LXR-02 code by Erica Synths / Sonic Potions: six drum voices, a 64-step parameter-lock sequencer and per-voice multi-output routing. VST3, CLAP and Standalone for Windows x64.">
+<meta name="description" content="SCHLAG is a clear, easy-to-use LXR-02-inspired drum synthesizer built on the LXR-02 engine by Erica Synths / Sonic Potions: six drum voices, a 64-step parameter-lock sequencer, graphical envelope/filter curves and scope, morphing, sample import, per-voice multi-out and a factory library of presets and patterns. VST3, CLAP and Standalone for Windows x64.">
 <meta property="og:title" content="SCHLAG - LXR-inspired drum synthesizer">
-<meta property="og:description" content="Alpha / work in progress: an LXR-02-inspired drum synthesizer with the LXR-02 firmware drum engine, a 7-track / 64-step parameter-lock sequencer and per-voice multi-out. VST3 + CLAP for Windows x64.">
+<meta property="og:description" content="A clear, easy-to-use LXR-02-inspired drum synthesizer with the LXR-02 firmware drum engine, 64-step parameter-lock sequencer, graphical envelope/filter curves and scope, morphing, sample import, multi-out and a factory library of presets and patterns. VST3 + CLAP + Standalone for Windows x64.">
 <meta property="og:image" content="https://raw.githubusercontent.com/studioBischof/SCHLAG/main/docs/screenshot-middark.png">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3Crect%20width=%2264%22%20height=%2264%22%20rx=%228%22%20fill=%22%2323272e%22/%3E%3Cpath%20d=%22M37.62%2075.63%20Q37.62%2073.96%2036.45%2073.03%20Q35.27%2072.10%2032.30%2071.11%20Q29.34%2070.11%2027.46%2069.18%20Q21.34%2066.18%2021.34%2060.92%20Q21.34%2058.30%2022.86%2056.30%20Q24.39%2054.30%2027.18%2053.19%20Q29.97%2052.07%2033.45%2052.07%20Q36.85%2052.07%2039.54%2053.28%20Q42.23%2054.50%2043.72%2056.73%20Q45.22%2058.97%2045.22%2061.85%20L37.65%2061.85%20Q37.65%2059.92%2036.47%2058.86%20Q35.29%2057.81%2033.28%2057.81%20Q31.24%2057.81%2030.06%2058.70%20Q28.89%2059.60%2028.89%2060.98%20Q28.89%2062.20%2030.18%2063.18%20Q31.48%2064.16%2034.75%2065.21%20Q38.01%2066.26%2040.11%2067.47%20Q45.22%2070.42%2045.22%2075.59%20Q45.22%2079.72%2042.10%2082.07%20Q38.99%2084.43%2033.56%2084.43%20Q29.73%2084.43%2026.62%2083.06%20Q23.52%2081.69%2021.95%2079.30%20Q20.38%2076.91%2020.38%2073.79%20L28.00%2073.79%20Q28.00%2076.32%2029.31%2077.52%20Q30.62%2078.72%2033.56%2078.72%20Q35.44%2078.72%2036.53%2077.91%20Q37.62%2077.10%2037.62%2075.63%20Z%22%20fill=%22%23d8dde6%22%20transform=%22translate(-22.19%20-47.36)%20scale(1.236)%22/%3E%3Cg%20transform=%22translate(-41.61%20-1.825)%20scale(0.425)%22%3E%3Cpath%20d=%22M204.59%2082.04%20L203.14%2078.32%20L210.97%2077.97%20L203.99%2071.95%20L224.56%2066.42%20L203.92%2061.07%20L211.02%2055.57%20L202.64%2055.07%20L213.52%2037.32%20L193.70%2049.45%20L193.14%2031.82%20L186.39%2042.69%20L181.89%2037.69%20L181.52%2041.69%20L177.95%2044.31%20L179.14%2026.07%20L185.14%2034.44%20L197.95%2010.95%20L198.77%2032.44%20L205.02%2027.82%20L204.27%2035.57%20L231.82%2019.33%20L214.02%2048.57%20L228.89%2047.69%20L217.27%2058.44%20L245.73%2066.23%20L216.52%2074.82%20L227.89%2085.07%20Z%22%20fill=%22%23d93b3b%22%20fill-opacity=%220.38%22/%3E%3Cpath%20d=%22M203.18%2083.97%20L201.73%2080.25%20L209.56%2079.90%20L202.58%2073.88%20L223.15%2068.35%20L202.51%2063.00%20L209.61%2057.50%20L201.23%2057.00%20L212.11%2039.25%20L192.29%2051.38%20L191.73%2033.75%20L184.98%2044.62%20L180.48%2039.62%20L180.11%2043.62%20L176.54%2046.24%20L177.73%2028.00%20L183.73%2036.37%20L196.54%2012.88%20L197.36%2034.37%20L203.61%2029.75%20L202.86%2037.50%20L230.41%2021.26%20L212.61%2050.50%20L227.48%2049.62%20L215.86%2060.37%20L244.32%2068.16%20L215.11%2076.75%20L226.48%2087.00%20Z%22%20fill=%22%23d93b3b%22%20fill-opacity=%220.62%22/%3E%3Cpath%20d=%22M201.76%2085.91%20L200.31%2082.19%20L208.14%2081.84%20L201.16%2075.82%20L221.73%2070.29%20L201.09%2064.94%20L208.19%2059.44%20L199.81%2058.94%20L210.69%2041.19%20L190.87%2053.32%20L190.31%2035.69%20L183.56%2046.56%20L179.06%2041.56%20L178.69%2045.56%20L175.12%2048.18%20L176.31%2029.94%20L182.31%2038.31%20L195.12%2014.82%20L195.94%2036.31%20L202.19%2031.69%20L201.44%2039.44%20L228.99%2023.20%20L211.19%2052.44%20L226.06%2051.56%20L214.44%2062.31%20L242.90%2070.10%20L213.69%2078.69%20L225.06%2088.94%20Z%22%20fill=%22%23d93b3b%22/%3E%3C/g%3E%3C/svg%3E">
@@ -536,21 +536,21 @@
 <main id="top">
   <section class="hero wrap">
     <p class="eyebrow">
-      <span><strong>v0.2.0-alpha</strong></span>
+      <span><strong>v1.0</strong></span>
       <span>Windows x64</span>
       <span>VST3 + CLAP + Standalone</span>
     </p>
     <h1 class="hero-logo"><svg class="logo-lockup" role="img" aria-label="SCHLAG"><use href="#schlag-logo"/></svg></h1>
     <p class="tagline">LXR-02 inspired drum synthesizer</p>
     <p class="lead">
-      SCHLAG is still alpha &ndash; work in progress. It builds on the LXR-02 code by
-      Erica Synths / Sonic Potions and is intended to gain more voice models over time.
-      The sequencer keeps growing (now including MIDI out); polyphonic modulation
-      via CLAP is planned. The full reference is in the
+      SCHLAG is a clear, easy-to-use software version of the LXR hardware.
+      It adds extra features such as convenient morphing, sample import and
+      multi-out, and comes with a factory library of collected presets and
+      patterns. The full reference is in the
       <a href="https://github.com/studioBischof/SCHLAG/blob/main/docs/SCHLAG-Manual.md">SCHLAG manual</a>.
     </p>
     <div class="actions">
-      <a class="btn btn-primary" href="https://github.com/studioBischof/SCHLAG/releases/download/v0.2.0-alpha/SCHLAG-0.2.0-alpha-win64.zip">Download Alpha 0.2</a>
+      <a class="btn btn-primary" href="https://github.com/studioBischof/SCHLAG/releases/download/v1.0/SCHLAG-1.0-win64.zip">Download v1.0</a>
       <a class="btn btn-secondary" href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">Read the README</a>
       <a class="btn btn-secondary" href="https://github.com/studioBischof/SCHLAG/blob/main/docs/SCHLAG-Manual.md">Read the manual</a>
       <a class="btn btn-secondary" href="https://github.com/studioBischof/SCHLAG">View source</a>
@@ -561,7 +561,7 @@
   <figure class="shot wrap">
     <img src="screenshot-middark.png" width="740" height="776" role="button" tabindex="0" draggable="false" title="Click to switch between Mid-Dark, Dark and Cream theme" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with oscillator, FM, click, AEG envelope curve, modulation, filter curve, LFO, scope, mix and the voice mixer.">
     <figcaption>
-      <span class="shot-caption-text">SCHLAG v0.2.0 &mdash; <span id="shot-theme-name" class="shot-theme-name">Mid-Dark theme</span></span>
+      <span class="shot-caption-text">SCHLAG v1.0 &mdash; <span id="shot-theme-name" class="shot-theme-name">Mid-Dark theme</span></span>
       <span class="theme-switch" role="group" aria-label="Screenshot theme">
         <button type="button" class="theme-switch-btn" data-theme="dark" aria-pressed="false">Dark</button>
         <button type="button" class="theme-switch-btn is-active" data-theme="midDark" aria-pressed="true">Mid-Dark</button>
@@ -572,7 +572,7 @@
 
   <section class="wrap" id="features">
     <h2>Features</h2>
-    <p class="section-intro">An alpha-stage drum synth in the spirit of the Erica Synths LXR-02.</p>
+    <p class="section-intro">A clear, easy-to-use drum synth in the spirit of the Erica Synths LXR-02, with a factory library and studio-ready extras.</p>
     <div class="features">
       <article class="card">
         <span class="num">01 / ENGINE</span>
@@ -581,26 +581,51 @@
       </article>
       <article class="card">
         <span class="num">02 / INTERFACE</span>
-        <h3>Clear software-plugin interface</h3>
-        <p>A clear, overview-friendly interface built for a software plugin &mdash; no longer limited by the hardware, with new functions such as Voice Copy, which also allows copying beyond presets, MIDI Solo for playing the selected voice from the keyboard, live AEG envelope and filter response curves, and an integrated scope.</p>
+        <h3>Clear, easy-to-use LXR interface</h3>
+        <p>A clear, overview-friendly software version of the LXR hardware with labelled controls, live value readouts and full keyboard operation for dropdowns and the preset browser. Voice Copy, MIDI Solo for playing the selected voice from the keyboard and a resizable 740 &times; 776 editor make it quick to dial in sounds.</p>
       </article>
       <article class="card">
-        <span class="num">03 / SEQUENCER</span>
+        <span class="num">03 / ENVELOPE CURVES</span>
+        <h3>Live AEG envelope curves</h3>
+        <p>Every voice page draws its amplitude envelope from the firmware <em>slopeEg2</em> math on a 1 ms&ndash;30 s logarithmic time axis, including Repeat cycles and correct Attack 0 handling. On the Hi-Hat the white Decay Closed curve is drawn with the red Decay Open curve beneath it.</p>
+      </article>
+      <article class="card">
+        <span class="num">04 / FILTER</span>
+        <h3>Live filter response graph</h3>
+        <p>A frequency-response graph updates as you change filter type, cutoff, resonance and drive, with 128 points across 20 Hz&ndash;20 kHz on a logarithmic axis. On the Snare it reflects the noise path that is filtered.</p>
+      </article>
+      <article class="card">
+        <span class="num">05 / SCOPE</span>
+        <h3>Integrated PRE / POST / LFO scope</h3>
+        <p>The SCOPE section below CLICK shows the voice signal at a glance: PRE is amp-envelope gated, POST shows the full voice block and LFO is a live modulation view. VBlank-paced rendering keeps the scope smooth at around 60 fps while the background curves pause in LFO mode.</p>
+      </article>
+      <article class="card">
+        <span class="num">06 / SEQUENCER</span>
         <h3>7 tracks &times; 64 steps with parameter locks</h3>
         <p>Per-step velocity, probability, note, ratchet/flam, shift and two parameter locks. Pattern undo/redo, live MIDI recording, instant pattern switching while playing, track length drag with reset to the original length, and a 32/64-step grid that fits the section width.</p>
       </article>
       <article class="card">
-        <span class="num">04 / MORPH &amp; RANDOM</span>
-        <h3>KIT A/B morph and &ldquo;I feel lucky&rdquo;</h3>
-        <p>Morph between Kit A and Kit B per selected voice or across all six voices. &ldquo;I feel lucky&rdquo; rolls a fresh kit from CLATTER-inspired archetype recipes, and <em>Save Morph to Kit A</em> bakes the current morph state into the kit.</p>
+        <span class="num">07 / MORPH &amp; RANDOM</span>
+        <h3>Comfortable Kit A/B morphing and &ldquo;I feel lucky&rdquo;</h3>
+        <p>Morph smoothly between Kit A and Kit B across all six voices or per selected voice, with dedicated master and per-voice controls. &ldquo;I feel lucky&rdquo; rolls a fresh kit from CLATTER-inspired archetype recipes, and <em>Save Morph to Kit A</em> bakes the current morph state into the kit.</p>
       </article>
       <article class="card">
-        <span class="num">05 / MULTI-OUT</span>
+        <span class="num">08 / SAMPLE IMPORT</span>
+        <h3>Sample import and embedded sample library</h3>
+        <p>Drop your own WAV files into <code>Documents/SCHLAG/samples</code> and SCHLAG scans them automatically; oscillator and FM sample waves play them at their original sample rate. 9 Catalyst samples and 16 TR-Patches samples are embedded, with folder grouping, missing-sample handling and 248 sample slots.</p>
+      </article>
+      <article class="card">
+        <span class="num">09 / FACTORY LIBRARY</span>
+        <h3>Presets and patterns as a factory library</h3>
+        <p>A factory library of 134 kits &mdash; ELABS, LXR01, LXR02 and TR-Patches &mdash; plus Init Kit, with 9 factory pattern sets, preset descriptions, folders, user presets and pattern sets. Factory kits can be overwritten in place with Save and restored with Reset to Factory.</p>
+      </article>
+      <article class="card">
+        <span class="num">10 / MULTI-OUT</span>
         <h3>Multi-out per voice</h3>
         <p>Each voice &mdash; Drum 1&ndash;3, Snare, Cymbal and Hi-Hat &mdash; can be routed to the stereo main output or its own dedicated mono output for separate processing in the DAW.</p>
       </article>
       <article class="card">
-        <span class="num">06 / SAFETY &amp; PERFORMANCE</span>
+        <span class="num">11 / SAFETY &amp; PERFORMANCE</span>
         <h3>Tested every release, optimized continuously</h3>
         <p>Every release is checked for audio issues and other problem cases - from null tests and audio-safety checks to regression tests - before it ships. We also continuously optimize the plugin's performance across DSP, CPU load, host timing metadata and the interface, including smoothly animated scope rendering.</p>
       </article>
@@ -609,12 +634,12 @@
 
   <section class="wrap" id="download">
     <h2>Download &amp; install</h2>
-    <p class="section-intro">SCHLAG 0.2.0 Alpha ships the VST3 bundle, the CLAP bundle and the Standalone in one Windows x64 archive.</p>
+    <p class="section-intro">SCHLAG 1.0 ships the VST3 bundle, the CLAP bundle and the Standalone in one Windows x64 archive.</p>
     <div class="install">
       <ol class="steps">
         <li>
           <strong>Get a build</strong>
-          Grab <a href="https://github.com/studioBischof/SCHLAG/releases/download/v0.2.0-alpha/SCHLAG-0.2.0-alpha-win64.zip">SCHLAG-0.2.0-alpha-win64.zip</a> from the latest release, or build from source with CMake (see the <a href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">README</a>).
+          Grab <a href="https://github.com/studioBischof/SCHLAG/releases/download/v1.0/SCHLAG-1.0-win64.zip">SCHLAG-1.0-win64.zip</a> from the latest release, or build from source with CMake (see the <a href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">README</a>).
         </li>
         <li>
           <strong>Install the plugin bundles</strong>
@@ -627,7 +652,7 @@
       </ol>
       <table class="specs" aria-label="Release details">
         <tbody>
-          <tr><th>Version</th><td>0.2.0-alpha</td></tr>
+          <tr><th>Version</th><td>1.0</td></tr>
           <tr><th>Formats</th><td>VST3, CLAP, Standalone</td></tr>
           <tr><th>Platform</th><td>Windows x64</td></tr>
           <tr><th>Sound engine</th><td>LXR-02 firmware DSP (GPL-3.0)</td></tr>

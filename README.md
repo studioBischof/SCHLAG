@@ -11,10 +11,10 @@ system (`../KLANG/shared`) and the design decisions in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The full reference manual is
 [`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md).
 
-Current release: **v0.2.0-alpha** - Windows x64 download
-[`SCHLAG-0.2.0-alpha-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v0.2.0-alpha/SCHLAG-0.2.0-alpha-win64.zip)
+Current release: **v1.0** - Windows x64 download
+[`SCHLAG-1.0-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.0/SCHLAG-1.0-win64.zip)
 (VST3, CLAP, Standalone; release notes in
-[`docs/RELEASE-NOTES-0.2.0-alpha.md`](docs/RELEASE-NOTES-0.2.0-alpha.md)).
+[`docs/RELEASE-NOTES-1.0.md`](docs/RELEASE-NOTES-1.0.md)).
 
 ## Status
 
@@ -113,7 +113,7 @@ instance) and the landing page (`docs/index.html`). See
 [`docs/ROADMAP.md`](docs/ROADMAP.md)** - C.7 song/PERF/copy-clear/Maestro/large
 browser (deferred), MixerCurveOverlay, meter position, factory preset curation /
 preset management / live import, release packaging (`pluginval`, manual;
-`LICENSE`/`NOTICE.md` ship in the 0.2.0-alpha zip), firmware ideas F2-F7.
+`LICENSE`/`NOTICE.md` ship in the 1.0 zip), firmware ideas F2-F7.
 Dedicated tests for multi-out/dice/save/persistence/pan-dimming are accepted
 as-is by the user. Audit points intentionally left unchanged/accepted:
 SeqClock shuffle/large-locate skip, `fxSetMode` memset, SafetyStage, MIDI
@@ -232,7 +232,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
   `docs/ARCHITECTURE.md` - architecture spec, decisions and status;
   `docs/ROADMAP.md` - current open points / next-session plan;
-  `docs/RELEASE-NOTES-0.2.0-alpha.md` - release notes template for 0.2.0-alpha;
+  `docs/RELEASE-NOTES-1.0.md` - release notes for 1.0;
+  `docs/RELEASE-NOTES-0.2.0-alpha.md` - archived 0.2.0-alpha release notes;
   `docs/FIRMWARE-IDEAS.md` - notes on firmware-side ideas
 
 ## Licence

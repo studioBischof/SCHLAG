@@ -37,7 +37,7 @@ private:
 CreditsText::CreditsText()
 {
     lines = {
-        "SCHLAG v0.2.0",
+        "SCHLAG v1.0",
         " ",
         "",
         "THANKS TO THE OPEN SOURCE FROM",

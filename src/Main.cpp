@@ -122,7 +122,7 @@ class MockupApplication : public JUCEApplication
 {
 public:
     const String getApplicationName() override { return "SCHLAG Mockup"; }
-    const String getApplicationVersion() override { return "0.1"; }
+    const String getApplicationVersion() override { return "1.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise(const String& commandLine) override

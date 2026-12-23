@@ -67,12 +67,14 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   embedded `KIT B`. Presets/Host-State speichern Sample-Referenzen zusätzlich als
   Dateinamen (`sampleRefs`); fehlende Samples fallen auf Sine zurück und werden im
   Overlay `MISSING SAMPLE` gemeldet (anderes Sample zuweisen oder Cancel).
-- Aktueller Release (**0.2.0-alpha**): AEG-/Filter-Kurvengrafiken, SCOPE (PRE/POST/LFO),
-  MIDI Solo, Hi-Hat zweispaltig, Editor 740×776; Host-Metadaten Tail 8 s / Latenz 1 Sample;
-  Kit Follow über das Haupt-Preset-Dropdown (Pattern-Laden im SEQ ändert kein Kit); MIDI Output;
-  Preset-/LXR-01-Import; State-Mutes/Validierung; CLAP-Block-Split-Kompensation;
-  Threading-/Preset-Fixes und Performance-Optimierungen (siehe
-  `docs/RELEASE-NOTES-0.2.0-alpha.md`).
+- Aktueller Release (**1.0**): AEG-/Filter-/Scope-Grafiken, MIDI Solo, Hi-Hat zweispaltig,
+  Editor 740×776; Host-Metadaten Tail 8 s / Latenz 1 Sample; Kit Follow über das
+  Haupt-Preset-Dropdown (Pattern-Laden im SEQ ändert kein Kit); MIDI Output;
+  Preset-/LXR-01-Import; TR-Patches-Factory-Bank + 16 Samples, Factory-Overrides via Save und
+  `Reset to Factory`, Sample-Ordner-Gruppierung und 248-Slot-Warnung; Tastaturbedienung aller
+  Dropdowns/Browser mit rotem Balken und fettem Text in normaler Farbe; State-Mutes/Validierung;
+  CLAP-Block-Split-Kompensation; Threading-/Preset-Fixes und Performance-Optimierungen (siehe
+  `docs/RELEASE-NOTES-1.0.md`; `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert).
 - Alle Hauptbereiche des LXR-02 sind als UI/Interaktion abgebildet:
   - 6 Stimmen-Seiten (`DRUM 1` … `HIHAT`)
   - `FX`
@@ -513,7 +515,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     -Velocity) als Host-MIDI-Output, beim Abschalten All Notes Off
 - `CREDITS` (zweispaltig, 680 px breit):
   - linke Spalte:
-    - `SCHLAG v0.2.0`
+    - `SCHLAG v1.0`
     - klickbarer Projekt-Link `https://github.com/studioBischof/SCHLAG` (eigene Projektseite;
       öffnet GitHub im Standardbrowser, Tooltip `Open SCHLAG on GitHub`; Landing Page `docs/index.html`)
     - `THANKS TO THE OPEN SOURCE FROM`

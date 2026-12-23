@@ -1,10 +1,22 @@
-# SCHLAG — Offene Punkte / Roadmap (Stand 22.12.2026)
+# SCHLAG — Offene Punkte / Roadmap (Stand 23.12.2026)
 
 Dieses Dokument ist die aktuelle Backlog-Liste nach Abschluss von MVP + Presets/Themes/Metering.
 Es ergänzt `docs/HANDOFF.md` (Design/Interaktion) und `docs/ARCHITECTURE.md` (Architektur, Status,
 Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge“** starten.
 
-**Release 0.2.0-alpha (22.12.2026):** gepackt als
+**Release 1.0 (23.12.2026):** gepackt als `SCHLAG-1.0-win64.zip` (Tag `v1.0`; `SCHLAG.vst3`,
+`SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`,
+`engine/firmware/LICENSE` + `NOTICE.md`, `docs/SCHLAG-Manual.md`; Release-Notes
+`docs/RELEASE-NOTES-1.0.md`). Enthält den kompletten Stand seit 0.2.0-alpha: TR-Patches-Bank
+(9 Kits) + 16 eingebettete Samples neben den 9 Catalyst-Samples, Sample-Ordner `Catalyst`/
+`TR-Patches`/`Imported Samples` mit 248-Slot-Warnung, Factory-Overrides via Save und
+`Reset to Factory`, Tastaturbedienung aller Dropdowns/Preset-Browser (roter Balken + fetter
+Text in normaler Farbe), Coarse-/Filter-Drive-Default 0, `SAMPLE IMPORT`-Überschrift,
+Preset-/Ordner-/LXR-01-Import, Factory-/User-Pattern-Sets, MIDI Output, Multi-Out,
+History-/Kit-Follow-Verbesserungen, Credits-Fix und aktualisiertes Manual/README/Landing
+Page mit neuem Screenshot. Verifikation: siehe `docs/RELEASE-NOTES-1.0.md`.
+
+**Vorheriger Release 0.2.0-alpha (22.12.2026):** gepackt als
 `SCHLAG-0.2.0-alpha-win64.zip` (Tag `v0.2.0-alpha`; `SCHLAG.vst3`, `SCHLAG.clap`,
 `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`; Release-Notes
 `docs/RELEASE-NOTES-0.2.0-alpha.md`). Neu: AEG-/Filter-Kurvengrafiken, SCOPE (PRE/POST/LFO),
@@ -650,12 +662,13 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    `LXR-02/src/engine.rs`. Test `SCHLAGRender --multiinstance`: zwei LxrEngine gleichzeitig
    (Parameteränderung isoliert, B still) und zwei SchlagAudioProcessor gleichzeitig; Temp-Kopien
    entfernt.
-2. **Release-Paketierung (0.2.0-alpha teilweise erledigt, 22.12.2026):** POST_BUILD-Deploy für
+2. **Release-Paketierung (1.0 erledigt, 23.12.2026):** POST_BUILD-Deploy für
    VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`);
-   Release-Zip `SCHLAG-0.2.0-alpha-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
-   `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md` (Release-Notes
-   `docs/RELEASE-NOTES-0.2.0-alpha.md`); Endnutzer-Manual als `docs/SCHLAG-Manual.md` umgesetzt;
-   offen/optional: `pluginval`-Lauf;
+   Release-Zip `SCHLAG-1.0-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
+   `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
+   `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`
+   (Release-Notes `docs/RELEASE-NOTES-1.0.md`; `0.2.0-alpha`-Notes archiviert);
+   Endnutzer-Manual als `docs/SCHLAG-Manual.md` umgesetzt; offen/optional: `pluginval`-Lauf;
    Deploy-Skript liegt in `../KLANG/cmake/deploy-vst3.ps1` (optional ins Projekt `cmake/`
    kopieren).
 3. **CLAP:** Basis-Build vorhanden; polyphone Modulation/CLAP-Parameter (wie KLANG) optional später.
