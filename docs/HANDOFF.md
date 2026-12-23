@@ -90,10 +90,13 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Header-Browser nach `folderKey` gruppiert; Browser-Side-Card (`onEntryExplanation`) und
   Preset-Dropdown-Tooltip (`polyui::HoverExplanationTipController`, Fallback `Load preset`) zeigen
   die Description.
-- Header-Regler in dieser Reihenfolge: **TUNE · MORPH · SMP RATE · MASTER**
+- Header-Regler in dieser Reihenfolge: **TUNE · SMP RATE · FILTER · MASTER**
   - ohne dauerhafte Zahlen, Captions zeigen beim Ziehen den Wert
   - `SMP RATE` (= Master Sample Rate `p114`): Bereich jetzt **1..127** (Minimalwert 1 statt 0,
     0 wird auf 1 geklemmt); Wert 1 links bleibt hörbar; alte Presets/States mit 0 landen auf 1
+  - `FILTER` (= `fxFilter`, 0..127, Default 64 = offen): Master-Filter der ENTROPIA-Kette
+    (links LP, Mitte offen, rechts HP; Detail-Resonanz `fxFilterReso` auf der FX-Seite)
+  - der frühere Morph-Regler in der Titelzeile ist entfernt; Morph bleibt auf der MORPH-Seite
 - Pegel-Meter rechts (live: Master-Ausgangs-Peak nach Volume, `getOutputLevel()`); **kein Settings-Zahnrad** mehr (Settings ist ein Tab)
 - **MIDI SOLO**-Button im Header (rote Punkt-Anzeige im aktiven Zustand,
   `setRedDotWhenActive(true)`): aktiv spielt das Kanal-1-Keyboard die aktuell
@@ -183,22 +186,30 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Kein äußerer Rahmen, kein Extra-Margin.
 - Kartenraster 3 Spalten:
   - obere Reihe: `SENDS`, `DELAY`, `REVERB`
-  - untere Reihe: `RING MOD`, `MASTER INSERTS` (umfasst `DRIVE` + `COMPRESSOR`)
+  - untere Reihe: `RING MOD`, `MASTER INSERTS` (umfasst `FILTER` + `DRIVE` + `COMPRESSOR`)
 - **SENDS:** Matrix für Delay / Ring / Reverb × 6 Stimmen (interaktiv: Klick/Drag mit Parameter-Gesten, 18 Send-Parameter `sendDelay1..6`, `sendRing1..6`, `sendVerb1..6` in der APVTS; Handle auch bei Wert 0 sichtbar, aktive Zelle zeigt den Wert, Doppelklick setzt den Default zurück)
-- **DELAY:** Type, Time, Range, Tone, Feedback, Return
+- **DELAY:** Type, Sync (`OFF | ON`), Time/Beats, Range, Tone, Feedback, Return
+  - Sync Off: **Time** (0..127) und **Range** wie gehabt; Sync On: der Time-Platz wird zum
+    **Beats**-Knopf (Bar-Anteile `1/32, 1/16, 1/12, 1/8, 1/6, 3/16, 1/4, 1/3, 3/8, 1/2`),
+    Delay folgt dem Host-/Sequencer-Tempo; Range ist dabei deaktiviert/gedimmt
+  - Parameter: `fxDelaySync` (Choice 0 = OFF + 10 Anteile) → Engine `LXR_FX_DELAY_SYNC`
+  - Ping-Pong nutzt im Sync den halben Delay-Buffer als Obergrenze
 - **REVERB:** Type, Size, Decay, Tone, Variation, Return
-- **RING MOD:** Wave, LFO Wave, Sync, Freq, Return, LFO Rate, LFO Depth
+- **RING MOD:** Wave, LFO Wave, Sync, Freq, Return, LFO Rate/Beats, LFO Depth
   - Defaults nach ENTROPIA-Referenz: Wave `RECT` (3), Freq 38 (264 Hz), Return 127, LFO Rate 51 (0,33 Hz), LFO Depth 0 (statischer Ringmodulator)
   - LFO Wave: Sine / Tri / Saw / Square / Random
-  - Sync: Free … 1/32
+  - Sync: `OFF | ON`-Toggle; Sync On blendet LFO Rate aus und zeigt **Beats** (dieselbe
+    Noten-Divisionen-Liste wie bei `fxRingLfoSync`: 4 BARS … 1/32, inkl. punktiert/triolisch)
   - `LFO Phase`-Platzhalter entfernt
   - Auswahl-Dropdowns der FX-Seite sortieren ihre Einträge (`setSortedItems(true)`)
 - **Kein Mix-Regler bei Delay/Reverb/Ring Mod:** Die Sends bzw. `Return` übernehmen die Dosierung.
-- **MASTER INSERTS:** eigener Rahmen um `DRIVE` und `COMPRESSOR`, damit klar ist, dass alle Stimmen durchgehen.
+- **MASTER INSERTS:** eigener Rahmen um `FILTER`, `DRIVE` und `COMPRESSOR`, damit klar ist, dass alle Stimmen durchgehen.
+  - Reihenfolge der Kette (auch im Engine-Code `lxr_entropia.c`): **Filter → Drive → Compressor**
+  - **FILTER:** Filter (`fxFilter`, 0..127, Default 64 = offen; links LP, rechts HP) und
+    Reso (`fxFilterReso`, Default 0); oberste Karte im MASTER INSERTS-Rahmen
   - **DRIVE:** Type, Drive, Color, Tone, Level, Mix
   - **COMPRESSOR:** Ratio, Attack, Release, Threshold, Gain, Mix
   - **Mix** steht jeweils unten rechts als Drehregler und ist standardmäßig **0 / aus**
-- **Master-Filter** (Freq/Reso aus ENTROPIA MOD) ist bewusst erstmal weggelassen.
 
 ---
 
@@ -419,7 +430,6 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 ## 9. Bewusst zurückgestellt / nicht im aktuellen Stand
 
 - **Separate Step-Seite** (Rechtsklick/Long-Press auf einzelnen Step mit 3 Ansichten) → wird nicht gebraucht; Einzelstep-Bearbeitung läuft über die Detail-Leiste unter dem Pattern.
-- **Master-Filter** (ENTROPIA MOD) → bewusst weggelassen (optional später).
 - **Offene Pakete** (Details/Reihenfolge in `docs/ROADMAP.md`):
   - B.3 `MixerCurveOverlay` (Pegelkurve zeichnen), B.4 Levelmeter-Entscheidung (pre-/post-Volume)
   - C Sequencer-Vollausbau: C.1–C.6 erledigt 21.12.2026 (Detail-Lanes inkl. voller Lock-Liste
@@ -481,7 +491,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 3. **Parameter-Locks:** vollständige Mod-Target-Zielliste umgesetzt (C.1: `src/model/LockTargets.h`,
    221 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c`); Lock-Edit im Seq per Drag.
 4. **FX:** Sends-Matrix ist interaktiv umgesetzt; tote Regler (`fxVerbType`, `fxDriveBias`,
-   `fxCompKnee`) wurden entfernt; offen ist nur der optionale Master-Filter.
+   `fxCompKnee`) wurden entfernt; Master-Filter (`fxFilter`/`fxFilterReso`) und Delay-Sync
+   sind umgesetzt (Header/FX-Seite, Sync-Toggle + Beats auch für Ring-LFO und Voice-LFO).
 5. **Output-Routing:** Multi-Out ist umgesetzt (Hauptbus Stereo + 6 optionale Mono-Busse
    Ch3..Ch8, Settings → OUTPUT ROUTING); Legacy `p215..p220` auf Stereo 1 normalisiert.
 6. **Settings:** Rescan-Funktion real angebunden; Output Routing + MIDI INPUT + Theme in

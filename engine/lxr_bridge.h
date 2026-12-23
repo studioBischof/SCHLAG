@@ -114,6 +114,7 @@ enum {
 	LXR_FX_RING_LFO_RATE, // 0.05-20 Hz
 	LXR_FX_RING_LFO_DEPTH, // up to 3 octaves either way
 	LXR_FX_RING_LFO_SYNC, // 0 free (RATE), else one of the LXR_FX_LFO_SYNCS note lengths
+	LXR_FX_DELAY_SYNC, // 0 free, 1..10: fraction of a bar (1/32 .. 1/2)
 	LXR_FX_COUNT
 };
 // free + 4 bars ... 1/32 (lxr_entropia.c lfo_beats, src/entropia.rs LFO_SYNCS)

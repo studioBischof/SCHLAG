@@ -360,8 +360,8 @@ private:
 
     ClickableSectionFrame* oscFrame = nullptr;
     std::unique_ptr<polyui::MacroSixKnob> masterTuneKnob;
-    std::unique_ptr<polyui::MacroSixKnob> morphKnob;
     std::unique_ptr<polyui::MacroSixKnob> sampleRateKnob;
+    std::unique_ptr<polyui::MacroSixKnob> filterKnob;
     std::unique_ptr<polyui::MacroSixKnob> masterVolumeKnob;
     std::array<juce::String, 4> headerKnobDragText;
     HeaderMeter headerMeter;

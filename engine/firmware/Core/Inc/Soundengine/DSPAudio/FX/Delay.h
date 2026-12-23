@@ -66,6 +66,7 @@ typedef struct DelayStruct
 	OnePoleFilter tone2;
 	//RingBuffer timeBuffer;
 	uint8_t delayType;
+	uint8_t syncDivision;	// 0 = free time, 1..DELAY_SYNC_DIVISIONS = fraction of a bar
 
 } Delay;
 
@@ -75,9 +76,13 @@ void Delay_calcBuffer(Delay* d, uint8_t bufferIdx);
 void Delay_process(Delay *d, int16_t *fxBuffer,int16_t* outL, int16_t* outR, uint16_t size,  uint8_t channels, float dryWet);
 void Delay_processPingPong(Delay *d, int16_t *fxBuffer,int16_t* outL, int16_t* outR, uint16_t size,  uint8_t channels, float dryWet);
 void Delay_setDelayTime(Delay* d, float t);
+void Delay_setSync(Delay* d, uint8_t division);
+void Delay_tempoChanged(Delay* d);
 void Delay_setFeedback(Delay* d, float fb);
 void Delay_setRange(Delay* d, float r);
 void Delay_setFilter(Delay* d, float f);
+
+#define DELAY_SYNC_DIVISIONS 10
 
 
 

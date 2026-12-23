@@ -113,8 +113,8 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
       onImportLxr01(std::move(onImportLxr01In)),
       onImportSamples(std::move(onImportSamplesIn))
 {
-    // General card: theme, user folder actions and preset import.
-    auto* general = addCard("GENERAL", 0, 48, 344, 244);
+    // General card: theme, user folder actions and the two import blocks.
+    auto* general = addCard("GENERAL", 0, 0, 344, 280);
 
     setupSectionLabel(themeLabel, "THEME");
     general->addAndMakeVisible(themeLabel);
@@ -160,10 +160,12 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
             onRescan();
     };
 
-    // Import sits directly below the Rescan Folder row.
-    setupSectionLabel(importLabel, "IMPORT");
-    general->addAndMakeVisible(importLabel);
-    importLabel.setBounds(12, 148, 240, 16);
+    // Two separate import blocks keep preset import and WAV sample import
+    // visually apart (no shared button row). The page uses the full body
+    // height (no extra SETTINGS heading above the cards).
+    setupSectionLabel(importPresetsLabel, "IMPORT PRESETS");
+    general->addAndMakeVisible(importPresetsLabel);
+    importPresetsLabel.setBounds(12, 146, 240, 14);
 
     setupSmall(importPresetButton, "IMPORT PRESET");
     setupSmall(importFolderButton, "IMPORT FOLDER");
@@ -171,9 +173,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     general->addAndMakeVisible(importPresetButton);
     general->addAndMakeVisible(importFolderButton);
     general->addAndMakeVisible(importLxr01Button);
-    importPresetButton.setBounds(12, 164, 102, 26);
-    importFolderButton.setBounds(121, 164, 102, 26);
-    importLxr01Button.setBounds(230, 164, 102, 26);
+    importPresetButton.setBounds(12, 162, 102, 26);
+    importFolderButton.setBounds(121, 162, 102, 26);
+    importLxr01Button.setBounds(230, 162, 102, 26);
     importPresetButton.onClick = [this]
     {
         importPresetButton.flashFor(120);
@@ -193,11 +195,14 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
             onImportLxr01();
     };
 
-    // Own samples: WAV files/folders copied into Documents/SCHLAG/samples and
-    // selectable as user-sample oscillator waveforms.
+    // Separate sample import block below the preset import row.
+    setupSectionLabel(importSamplesLabel, "IMPORT SAMPLES");
+    general->addAndMakeVisible(importSamplesLabel);
+    importSamplesLabel.setBounds(12, 196, 240, 14);
+
     setupSmall(importSamplesButton, "IMPORT SAMPLES");
     general->addAndMakeVisible(importSamplesButton);
-    importSamplesButton.setBounds(12, 194, 154, 26);
+    importSamplesButton.setBounds(12, 212, 154, 26);
     importSamplesButton.onClick = [this]
     {
         importSamplesButton.flashFor(120);
@@ -211,11 +216,11 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     importNote.setJustificationType(Justification::centredLeft);
     importNote.setInterceptsMouseClicks(false, false);
     general->addAndMakeVisible(importNote);
-    importNote.setBounds(12, 224, 320, 14);
+    importNote.setBounds(12, 246, 320, 14);
 
     // Output routing card: each voice goes to Stereo or its own output
     // channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).
-    auto* routing = addCard("OUTPUT ROUTING", 360, 48, 344, 232);
+    auto* routing = addCard("OUTPUT ROUTING", 360, 0, 344, 280);
     for (int voice = 0; voice < 6; ++voice)
     {
         const String id = "voiceOut" + String(voice + 1);

@@ -1215,17 +1215,11 @@ void SchlagEditorComponent::exitMorphForManualEdit()
         return;
 
     const auto* morphOn = apvts.getRawParameterValue ("morphOn");
-    const auto* morphValue = apvts.getRawParameterValue ("morph");
-    if (morphOn == nullptr || morphOn->load() <= 0.5f || morphValue == nullptr)
-        return;
-    const int percent = (int) std::lround ((double) morphValue->load());
-    if (percent <= 0)
+    if (morphOn == nullptr || morphOn->load() <= 0.5f)
         return;
 
     const auto ctx = schlag::morphContextFromApvts (apvts);
-    std::array<uint8_t, schlag::kMorphTargetSize> targetData {};
-    const bool hasTarget = schlag::presetMorphTarget (apvts.state, targetData);
-    if (ctx.globalAmount <= 0 || (ctx.kitB == nullptr && ! hasTarget))
+    if (! schlag::morphContextActive (ctx))
         return;
 
     morphEditGuard = true;
@@ -1251,12 +1245,7 @@ void SchlagEditorComponent::refreshMorphPreview()
     };
 
     auto ctx = schlag::morphContextFromApvts (apvts);
-    std::array<uint8_t, schlag::kMorphTargetSize> targetData {};
-    const bool hasTarget = schlag::presetMorphTarget (apvts.state, targetData);
-    if (hasTarget)
-        ctx.presetTarget = targetData.data();
-    const bool morphActive = ctx.globalAmount > 0
-                             && (ctx.kitB != nullptr || ctx.presetTarget != nullptr);
+    const bool morphActive = schlag::morphContextActive (ctx);
     if (! morphActive && ! lastMorphPreviewActive)
         return;
     lastMorphPreviewActive = morphActive;
@@ -1390,6 +1379,26 @@ void SchlagEditorComponent::loadPresetAt(int index)
         presetBox.setSelectedId (index + 1, dontSendNotification);
         updateCurrentPresetDescription();
 
+        // A main preset change behaves like loading the preset into Kit A:
+        // the embedded presets map 1:1 to the morphKitA choices, so select
+        // that entry (the processor then reloads it and resets the morph
+        // amount) and always return the morph engine to its start state.
+        if (auto* kitA = dynamic_cast<juce::AudioParameterChoice*> (
+                apvts.getParameter ("morphKitA")))
+        {
+            const auto& list = pm->getPresets();
+            const bool embedded = index >= 0 && index < (int) list.size()
+                                  && list[(size_t) index].kind
+                                         != schlag::PresetInfo::Kind::UserPreset
+                                  && index < kitA->choices.size();
+            if (embedded)
+            {
+                if (kitA->getIndex() != index)
+                    kitA->setValueNotifyingHost (kitA->convertTo0to1 ((float) index));
+            }
+        }
+        schlag::resetMorphAmounts (apvts, false);
+
         // Preset -> pattern: only the main preset dropdown applies KIT
         // FOLLOW. With KIT FOLLOW ON, selecting a preset also loads its
         // associated pattern set/slot; with OFF the current pattern stays.
@@ -1506,8 +1515,10 @@ void SchlagEditorComponent::showPresetMenu()
         presetBrowser->openFirstFolderIfUnselected = false;
         presetBrowser->foldersBeforeRootEntries = true;
         // Folder columns open one after another to the right; the first
-        // column only lists top-level folders and root entries.
+        // column only lists top-level folders and root entries. Deeper levels
+        // open at the hovered folder row (where the pointer is).
         presetBrowser->hierarchicalFolders = true;
+        presetBrowser->hierarchicalColumnsAtPointer = true;
         presetBrowser->onEntryExplanation = [this](const polyui::BrowserEntry& entry)
         {
             if (auto* pm = presetManager())
@@ -1555,10 +1566,12 @@ void SchlagEditorComponent::showPresetMenu()
             showPresetContextMenu(id, screenPosition);
         };
         // The base combo never entered its own popup; clear its flag anyway.
+        // Do not reset presetBrowserVoice / presetBrowserPatternMode here:
+        // BrowserPopup::activateEntry() closes the popup before invoking
+        // onEntryChosen, so the chosen entry still needs the mode to route
+        // voice/pattern selections correctly. Each opener sets both flags.
         presetBrowser->onClosed = [this]
         {
-            presetBrowserVoice = -1;
-            presetBrowserPatternMode = false;
             presetBox.hidePopup();
         };
         addChildComponent(*presetBrowser);
@@ -2642,9 +2655,6 @@ void SchlagEditorComponent::updateVisualCurves()
     };
 
     auto ctx = schlag::morphContextFromApvts (apvts);
-    std::array<uint8_t, schlag::kMorphTargetSize> targetData {};
-    if (schlag::presetMorphTarget (apvts.state, targetData))
-        ctx.presetTarget = targetData.data();
 
     auto effective = [&] (int index) -> int
     {
@@ -2771,11 +2781,11 @@ void SchlagEditorComponent::paint(Graphics& g)
 
     // Header knob captions (value while dragging).
     const MacroSixKnob* headerKnobs[4] = { masterTuneKnob.get(),
-                                           morphKnob.get(),
                                            sampleRateKnob.get(),
+                                           filterKnob.get(),
                                            masterVolumeKnob.get() };
-    static const char* const knobCaptions[4] = { "TUNE", "MORPH",
-                                                 "SMP RATE", "MASTER" };
+    static const char* const knobCaptions[4] = { "TUNE", "SMP RATE",
+                                                 "FILTER", "MASTER" };
     for (int i = 0; i < 4; ++i)
     {
         if (headerKnobs[i] == nullptr)
@@ -2903,10 +2913,10 @@ void SchlagEditorComponent::resized()
     saveAsButton.setBounds(484, 8, 48, 28);
     if (masterTuneKnob != nullptr)
         masterTuneKnob->setBounds(552, 4, 34, 36);
-    if (morphKnob != nullptr)
-        morphKnob->setBounds(591, 4, 34, 36);
     if (sampleRateKnob != nullptr)
-        sampleRateKnob->setBounds(630, 4, 34, 36);
+        sampleRateKnob->setBounds(591, 4, 34, 36);
+    if (filterKnob != nullptr)
+        filterKnob->setBounds(630, 4, 34, 36);
     if (masterVolumeKnob != nullptr)
         masterVolumeKnob->setBounds(669, 4, 34, 36);
     headerMeter.setBounds(706, 8, 14, 28);
@@ -3151,6 +3161,7 @@ void SchlagEditorComponent::buildHeader()
         presetBox.onShowPopup = [this]
         {
             presetBrowserVoice = -1;
+            presetBrowserPatternMode = false;
             showPresetMenu();
         };
     }
@@ -3199,8 +3210,10 @@ void SchlagEditorComponent::buildHeader()
         return knob;
     };
     masterTuneKnob = addHeaderKnob("masterTune", 0);
-    morphKnob = addHeaderKnob("morph", 1);
-    sampleRateKnob = addHeaderKnob("p114", 2);
+    sampleRateKnob = addHeaderKnob("p114", 1);
+    filterKnob = addHeaderKnob("fxFilter", 2);
+    if (filterKnob != nullptr)
+        filterKnob->setZeroMarkerValue (64.0); // default = filter bypassed
     masterVolumeKnob = addHeaderKnob("masterVolume", 3);
 
     addAndMakeVisible(headerMeter);
@@ -3297,7 +3310,7 @@ void SchlagEditorComponent::buildSections()
         oscFrame->onStateClick = nullptr;
 
     // Right side (spanning columns 4 + 5): the voice mixer page section.
-    // Master, Tune and Morph live in the top bar now.
+    // Master, Tune and the Master Filter live in the top bar now.
 }
 
 void SchlagEditorComponent::buildMixer()
@@ -3783,7 +3796,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
             // Second knob bound to the Sync parameter: shown in the Freq cell
             // while Sync is on, with the note-division labels.
             const String syncId = "p" + String(kLfoSyncParam[v]);
-            auto divisionKnob = makeKnob(syncId, "Rate");
+            auto divisionKnob = makeKnob(syncId, "Beats");
             if (auto* macro = dynamic_cast<MacroSixKnob*>(divisionKnob.get()))
                 macro->setValueLabels(StringArray{
                     "Off", "4/1", "2/1", "1/1", "1/2", "1/3",

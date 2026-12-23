@@ -1654,35 +1654,9 @@ int PresetManager::saveUserPresetToFile (const juce::File& file, const juce::Str
 int PresetManager::saveMorphPreset (const juce::String& name,
                                     juce::AudioProcessorValueTreeState& apvts)
 {
-    auto ctx = morphContextFromApvts (apvts);
-    std::array<uint8_t, kMorphTargetSize> targetData {};
-    const bool hasTarget = presetMorphTarget (apvts.state, targetData);
-    if (hasTarget)
-        ctx.presetTarget = targetData.data();
-
-    // Bake the morphed engine values into the p<idx> APVTS parameters.
-    if (ctx.globalAmount > 0)
-    {
-        for (const auto& p : mockParams())
-        {
-            const auto id = "p" + juce::String (p.index);
-            const auto* raw = apvts.getRawParameterValue (id);
-            if (raw == nullptr)
-                continue;
-            const int offset = (p.kind == 1) ? p.offset : 0;
-            const int base = juce::jlimit (0, 127, (int) std::lround ((double) raw->load()) + offset);
-            const int v = morphContextValue (base, p, ctx);
-            if (v == base)
-                continue;
-            if (auto* param = apvts.getParameter (id))
-                param->setValueNotifyingHost (param->convertTo0to1 ((float) (v - offset)));
-        }
-    }
-
-    // The baked preset plays without morph.
-    if (auto* morphParam = apvts.getParameter ("morph"))
-        morphParam->setValueNotifyingHost (morphParam->convertTo0to1 (0.0f));
-
+    // Bake the morphed engine values into the p<idx> APVTS parameters and
+    // return the morph amounts to their fresh start before saving.
+    bakeMorphIntoKitA (apvts);
     return saveUserPreset (name, apvts);
 }
 

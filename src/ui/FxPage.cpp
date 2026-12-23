@@ -1,4 +1,5 @@
 #include "FxPage.h"
+#include "SchlagEditorComponent.h"
 
 using namespace juce;
 using namespace klangtheme;
@@ -241,10 +242,37 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
         "MASTER INSERTS");
     masterInserts->setInterceptsMouseClicks(false, true);
     panel.addAndMakeVisible(*masterInserts);
-    masterInserts->setBounds(240, 272, 464, 264);
-    addCard("DRIVE", 12, 32, 216, 216, masterInserts.get());
-    addCard("COMPRESSOR", 236, 32, 216, 216, masterInserts.get());
+    masterInserts->setBounds(240, 272, 464, 376);
+    addCard("DRIVE", 12, 148, 216, 216, masterInserts.get());
+    addCard("COMPRESSOR", 236, 148, 216, 216, masterInserts.get());
     ownedMasterInserts = std::move(masterInserts);
+
+    auto addSyncToggle = [this](MacroSixSectionFrame* frame, const String& id,
+                                int x, int y, int w, int h) -> LfoSyncToggle*
+    {
+        auto toggle = std::make_unique<LfoSyncToggle>(apvts, id, "Sync");
+        auto* raw = toggle.get();
+        toggle->onSyncChanged = [this](bool)
+        {
+            updateSyncUi();
+        };
+        frame->addAndMakeVisible(*toggle);
+        toggle->setBounds(x, y, w, h);
+        controls.push_back(std::move(toggle));
+        return raw;
+    };
+    auto addBeatsKnob = [this](MacroSixSectionFrame* frame, const String& id,
+                               int x, int y, int w, int h,
+                               const StringArray& labels) -> MacroSixKnob*
+    {
+        auto* knob = addKnob(frame, id, "Beats", x, y, w, h);
+        if (knob != nullptr)
+        {
+            knob->setValueLabels(labels);
+            knob->setVisible(false);
+        }
+        return knob;
+    };
 
     auto* sends = card(0);
     auto* matrix = new SendMatrixComponent(apvts);
@@ -252,13 +280,20 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
     matrix->setBounds(12, 32, 200, 178);
     ownedSendMatrix.reset(matrix);
 
-    // DELAY (no Mix: the sends do the blending, Return sets the bus level)
-    addChoice(card(1), "fxDelayType", "Type", 12, 32, 200);
-    addKnobRow(card(1), { { "fxDelayTime", "Time" },
-                          { "fxDelayRange", "Range" },
-                          { "fxDelayTone", "Tone" } }, 80);
+    // DELAY (no Mix: the sends do the blending, Return sets the bus level).
+    // Sync turns the Time knob into the musical Beats division; Range only
+    // scales the free Time and is dimmed while synced.
+    addChoice(card(1), "fxDelayType", "Type", 12, 32, 124);
+    delaySyncToggle = addSyncToggle(card(1), "fxDelaySync", 140, 32, 72, 46);
+    delayTimeControl = addKnob(card(1), "fxDelayTime", "Time", 12, 80, 62, 64);
+    delayRangeControl = addKnob(card(1), "fxDelayRange", "Range", 80, 80, 62, 64);
+    addKnob(card(1), "fxDelayTone", "Tone", 148, 80, 62, 64);
     addKnobRow(card(1), { { "fxDelayFeedback", "Feedback" },
                           { "fxDelayReturn", "Return" } }, 146);
+    delayBeatsControl = addBeatsKnob(card(1), "fxDelaySync", 12, 80, 62, 64,
+                                     { "OFF", "1/32", "1/16", "1/12", "1/8",
+                                       "1/6", "3/16", "1/4", "1/3", "3/8",
+                                       "1/2" });
 
     // REVERB (no Type choice: the engine has no reverb type parameter)
     addKnobRow(card(2), { { "fxVerbSize", "Size" },
@@ -270,11 +305,26 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
     // RING MOD
     addChoice(card(3), "fxRingWave", "Wave", 12, 32, 200);
     addChoice(card(3), "fxRingLfoWave", "LFO Wave", 12, 82, 96);
-    addChoice(card(3), "fxRingLfoSync", "Sync", 116, 82, 96);
-    addKnobRow(card(3), { { "fxRingFreq", "Freq" },
-                          { "fxRingReturn", "Return" },
-                          { "fxRingLfoRate", "LFO Rate" } }, 130);
+    ringSyncToggle = addSyncToggle(card(3), "fxRingLfoSync", 116, 82, 96, 46);
+    addKnob(card(3), "fxRingFreq", "Freq", 12, 130, 62, 64);
+    addKnob(card(3), "fxRingReturn", "Return", 80, 130, 62, 64);
+    ringLfoRateControl = addKnob(card(3), "fxRingLfoRate", "LFO Rate", 148, 130, 62, 64);
     addKnobRow(card(3), { { "fxRingLfoDepth", "LFO Depth" } }, 196);
+    ringBeatsControl = addBeatsKnob(card(3), "fxRingLfoSync", 148, 130, 62, 64,
+                                    { "OFF", "4 BARS", "2 BARS", "1 BAR",
+                                      "1/2 .", "1/2", "1/4 .", "1/2 T",
+                                      "1/4", "1/8 .", "1/4 T", "1/8",
+                                      "1/8 T", "1/16", "1/16 T", "1/32" });
+
+    // MASTER FILTER (inside MASTER INSERTS): the first stage of the master
+    // chain in lxr_entropia.c, before drive and compressor.
+    auto* filterCard = addCard("FILTER", 12, 32, 440, 104, ownedMasterInserts.get());
+    addKnobRow(filterCard, { { "fxFilter", "Filter" },
+                             { "fxFilterReso", "Reso" } }, 32);
+    for (auto& control : controls)
+        if (auto* knob = dynamic_cast<MacroSixKnob*> (control.get()))
+            if (knob->getParameterId() == "fxFilter")
+                knob->setZeroMarkerValue (64.0); // default = filter bypassed
 
     // DRIVE (inside MASTER INSERTS)
     addChoice(card(4), "fxDriveType", "Type", 12, 32, 192);
@@ -292,8 +342,41 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
     addKnobRow(card(5), { { "fxCompGain", "Gain" },
                           { "fxCompMix", "Mix" } }, 146);
 
+    updateSyncUi();
+
     setInterceptsMouseClicks(true, true);
     setSize(kPageWidth, kBodyHeight);
+}
+
+void FxOverlay::updateSyncUi()
+{
+    // LfoSyncToggle updates its own state before its callback fires; the raw
+    // APVTS value can still be the previous one at that moment.
+    const bool delaySynced = delaySyncToggle != nullptr ? delaySyncToggle->isSyncOn() : false;
+    const bool ringSynced = ringSyncToggle != nullptr ? ringSyncToggle->isSyncOn() : false;
+
+    if (delayTimeControl != nullptr)
+        delayTimeControl->setVisible(! delaySynced);
+    if (delayRangeControl != nullptr)
+    {
+        delayRangeControl->setEnabled(! delaySynced);
+        delayRangeControl->setAlpha(delaySynced ? 0.35f : 1.0f);
+    }
+    if (delayBeatsControl != nullptr)
+    {
+        delayBeatsControl->setVisible(delaySynced);
+        if (delaySynced && delayTimeControl != nullptr)
+            delayBeatsControl->setBounds(delayTimeControl->getBounds());
+    }
+
+    if (ringLfoRateControl != nullptr)
+        ringLfoRateControl->setVisible(! ringSynced);
+    if (ringBeatsControl != nullptr)
+    {
+        ringBeatsControl->setVisible(ringSynced);
+        if (ringSynced && ringLfoRateControl != nullptr)
+            ringBeatsControl->setBounds(ringLfoRateControl->getBounds());
+    }
 }
 
 void FxOverlay::paint(Graphics& g)
@@ -329,14 +412,16 @@ void FxOverlay::addChoice(MacroSixSectionFrame* frame, const String& id,
     controls.push_back(std::move(c));
 }
 
-void FxOverlay::addKnob(MacroSixSectionFrame* frame, const String& id,
-                        const String& caption, int x, int y, int w, int h)
+MacroSixKnob* FxOverlay::addKnob(MacroSixSectionFrame* frame, const String& id,
+                                 const String& caption, int x, int y, int w, int h)
 {
     auto c = std::make_unique<MacroSixKnob>(
         apvts, id, caption, MacroSixKnobStyle::Rotary);
+    auto* raw = c.get();
     frame->addAndMakeVisible(*c);
     c->setBounds(x, y, w, h);
     controls.push_back(std::move(c));
+    return raw;
 }
 
 void FxOverlay::addKnobRow(MacroSixSectionFrame* frame,

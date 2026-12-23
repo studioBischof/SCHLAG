@@ -227,13 +227,17 @@ darunter warnungsfrei bauen (Risiko 3).
   `fader1..6` sind entfernt (Fader = `p88..p93`); `p215..p220` sind Legacy (Pre-/State-Normalisierung
   auf Stereo 1, `syncParameters` hält sie auf 0).
 - **FX-Parameter** (map auf `lxr_fx_set(id, value)` + `lxr_fx_set_mode`; IDs aus
-  `lxr_bridge.h:42–79`): `fxDelay*` (Type/Time/Range/Tone/Feedback/Return), `fxVerb*`
+  `lxr_bridge.h:42–79`): `fxDelay*` (Type/Sync/Time/Range/Tone/Feedback/Return; `fxDelaySync`
+  schaltet auf die 10 Bar-Anteile aus `Delay.c` `Delay_setSync`), `fxVerb*`
   (Type/Size/Decay/Tone/Variation/Return), `fxRing*` (Wave/Freq/Return/LfoRate/LfoDepth/LfoWave/
-  LfoSync, 16 Sync-Stufen), `fxDrive*` (Type/Amount/Color/Tone/Level/Mix), `fxComp*`
-  (Ratio/Attack/Release/Thresh/Gain/Mix). `fxVerbType`, `fxDriveBias` und `fxCompKnee` waren tot
+  LfoSync, 16 Sync-Stufen; UI als Off/On-Toggle + `Beats`-Knopf), `fxDrive*`
+  (Type/Amount/Color/Tone/Level/Mix), `fxComp*` (Ratio/Attack/Release/Thresh/Gain/Mix),
+  `fxFilter`/`fxFilterReso` (Master-Filter der ENTROPIA-Kette, `LXR_FX_FILTER`/
+  `LXR_FX_FILTER_RESO`; Header-Knopf `fxFilter` zwischen SMP RATE und MASTER, Detailkarte oben
+  in `MASTER INSERTS`, Engine-Reihenfolge Filter → Drive → Compressor). `fxVerbType`,
+  `fxDriveBias` und `fxCompKnee` waren tot
   und sind aus UI/APVTS entfernt (Paket A). Sends-Matrix (18 Werte) umgesetzt (Paket A,
   `sendDelay1..6`/`sendRing1..6`/`sendVerb1..6` → `LXR_FX_SEND + bus*6 + voice`).
-  Master-Filter (Freq/Reso) bewusst erstmal raus (HANDOFF §5).
 - **Count-Skizze:** 234 LXR + 6 Fader + 4 Master + 2 Morph-Kit + 2 Lock + 2 Kit-Follow/Note-Lock
   + 3 On + ~33 FX ≈ 286 Parameter.
 
@@ -621,7 +625,8 @@ Engine-Sound für alle 6 Stimmen/7 Tracks, Sequencer-Basic (64 Steps + Transport
 
 **Vollausbau (Phase 2, danach):**
 - FX-Feinschliff: Sends-Matrix ist interaktiv umgesetzt; tote Regler (Bias/Knee/Reverb-Type)
-  wurden entfernt (Paket A); Master-Filter optional.
+  wurden entfernt (Paket A); Master-Filter (`fxFilter`/`fxFilterReso`, Header + MASTER INSERTS)
+  und Delay-Tempo-Sync (Toggle + Beats, ebenso Ring-LFO/Voice-LFO Beats) sind umgesetzt.
 - Morph-Interpolation A→B + `Save Morph to Kit A` (umgesetzt 21.12.2026).
 - Parameter-Locks: volle Mod-Target-Liste (`LockTargets.h`) + Lock-Edit im Seq — umgesetzt
   21.12.2026 (C.1).

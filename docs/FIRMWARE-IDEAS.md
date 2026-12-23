@@ -189,36 +189,35 @@ SCHLAG inzwischen mehr kann als beim Schreiben der Liste. Kurzstatus gegen den C
 
 **Was aus heutiger Sicht noch sinnvoll ist (Reihenfolge):**
 
-1. **Master-Filter ins UI holen** (klein): `LXR_FX_FILTER` / `LXR_FX_FILTER_RESO` sind
-   in `lxr_entropia.c` implementiert (LP links / HP rechts vom Center, wie AnalogModels/
-   OpenElixir), aber weder APVTS-parametriert noch auf der FX-Seite. Nur UI + Mapping +
-   State/Test — füllt die letzte bewusst offene Lücke der FX-Seite.
-2. **Workflow-Mikrofeatures (F4, klein):** Shift+Knob = gröbere Schritte, Shift+Knob
-   ändert denselben Parameter über alle Stimmen, Shift+Reload als Reset, Voice-Preview
-   bei Stop, Notennamen (60 = C4). Kein DSP-Risiko, hoher Bediennutzen.
-3. **Delay-Tempo-Sync** (mittel): 1/32–1/2 bzw. Free im Delay, Delay-/Reverb-Return als
-   Mod-Ziel. Für ein Plugin erwartbar und der wichtigste verbleibende FX-Baustein;
-   `lxr_entropia.c` hat bereits Host-Clock/BPM für das Ringmod-LFO, das lässt sich
-   als Muster nutzen.
-4. **PERF-/Sequencer-Bedienung für vorhandene Engine-Features** (mittel, kein DSP):
+1. **Master-Filter ins UI holen — umgesetzt 23.12.2026:** `fxFilter`/`fxFilterReso`
+   (`LXR_FX_FILTER`/`LXR_FX_FILTER_RESO`) sind im Header (ersetzt dort den Morph-Regler,
+   zwischen `SMP RATE` und `MASTER`) und als `FILTER`-Karte oben in `MASTER INSERTS`
+   editierbar; die Engine-Kette ist Filter → Drive → Compressor.
+2. **Delay-Tempo-Sync — umgesetzt 23.12.2026:** `fxDelaySync` (Off + 10 Bar-Anteile
+   1/32–1/2) mit Sync-Toggle und `Beats`-Knopf; Ring-LFO und Voice-LFO nutzen denselben
+   Toggle + `Beats`-Knopf. Offen aus diesem Punkt: Delay-/Reverb-Return als Mod-Ziel.
+3. **PERF-/Sequencer-Bedienung für vorhandene Engine-Features** (mittel, kein DSP):
    Euklid-Generator pro Track, Shuffle, Track-Rotation (inkl. Locks), Momentary Mute,
    2/4/6/8-Step-Loops sowie Song-Modus mit REP (Engine-Song-Modus vorhanden).
    Das ist der sinnvoll zu schneidende Teil von C.7 — zuerst diese Punkte, nicht
    direkt der große Song-/Maestro-Browser.
-5. **Pattern-Format-Paket (mittel–groß, nur einmal):** Trigger-Conditions (A:B, FILL,
+4. **Pattern-Format-Paket (mittel–groß, nur einmal):** Trigger-Conditions (A:B, FILL,
    PRE, NEI, 1ST; Elixir/Stochas) zusammen mit 8 Locks/Step + Extra-Locks und
    Waveform-Lock (AnalogModels) in einer versionierten `PatternBytes`-Erweiterung.
    Größter Identitätsgewinn langfristig, aber nur gebündelt mit Formatversion.
-6. **Per-Voice-FX** (AnalogModels: Kompressor/Tube/Wavefolder/Clipper/Ringmod mit
+5. **Per-Voice-FX** (AnalogModels: Kompressor/Tube/Wavefolder/Clipper/Ringmod mit
    Send) und ein musikalischer Master-Limiter. Die vorhandene `SafetyStage` schützt
    schon vor Übersteuerung/DC, ersetzt aber keinen bewusst klingenden Limiter.
-7. **Performance-FX / Extras:** Beat Repeat, Bitcrusher, Humanize, Autofill
+6. **Performance-FX / Extras:** Beat Repeat, Bitcrusher, Humanize, Autofill
    (HY-mod/Bribeluge) — nett, aber nach den Punkten 1–5.
-8. **Große Klangausbauten:** AnalogModels’ 808/909- und Modal-Instrumente (F5),
+7. **Große Klangausbauten:** AnalogModels’ 808/909- und Modal-Instrumente (F5),
    ggf. Peaks/Grids-Ideen (Lizenz/Namen beachten), danach Sample-/Wavetable-Schicht
    (F6) und Engine-Zuordnung pro Slot (F7, ändert die Voice-Architektur).
 
-**Eher nicht weiterverfolgen:** Geonkick-Layering (passt nicht zur 6-Voice-Architektur),
+**Eher nicht weiterverfolgen:** **Workflow-Mikrofeatures aus F4** (Shift+Knob coarse/über
+alle Stimmen, Shift-Latch, Voice-Preview bei Stop, Notennamen) — für die eigene GUI nicht
+relevant, User-Entscheidung 23.12.2026; direkte Regler, Undo/Redo und Copy/Paste Voice decken
+das ab. Geonkick-Layering (passt nicht zur 6-Voice-Architektur),
 Helicase-Experimentier-Engines (Forschungsstand), Stochas-Polyrhythmik-Layer (eigene
 Takt/Tempo pro Layer sprengt den LXR-Clock), Single-Voice-Plugin-Varianten (reine
 Produktentscheidung, kein Feature). Lizenzen der GPL-3.0-Projekte (Tack, OpenElixir,

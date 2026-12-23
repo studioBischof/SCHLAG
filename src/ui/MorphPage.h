@@ -37,7 +37,7 @@ private:
     void addKitCard(int index, const juce::String& title,
                     const juce::String& paramId,
                     const juce::StringArray& presets);
-    void addMorphCard();
+    void addRandomCard();
     void addVoiceMorphCard();
 
     juce::AudioProcessorValueTreeState& apvts;
@@ -45,11 +45,10 @@ private:
     std::function<void()> onPresetsChanged;
     std::function<void()> onRandomPreset;
     std::unique_ptr<polyui::MacroSixToggle> onToggle;
-    polyui::MacroSixPushButton saveMorphButton { "SAVE MORPH AS NEW PRESET" };
+    polyui::MacroSixPushButton saveMorphButton { "SAVE MORPH TO KIT A" };
     std::vector<std::unique_ptr<polyui::MacroSixSectionFrame>> cards;
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::array<std::unique_ptr<juce::ParameterAttachment>, 6> voiceAttachments;
-    std::array<std::unique_ptr<juce::ParameterAttachment>, 6> morphTargetAttachments;
     std::unique_ptr<juce::ParameterAttachment> morphKitAAttachment;
     std::unique_ptr<juce::ParameterAttachment> morphOnAttachment;
     juce::Component* kitAOverlay = nullptr;

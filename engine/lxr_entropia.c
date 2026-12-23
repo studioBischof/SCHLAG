@@ -46,6 +46,7 @@ static const float lfo_beats[LXR_FX_LFO_SYNCS] = {
 static double clock_beat = -1.;
 static float clock_bpm = 120.f;
 static uint8_t clock_fresh;
+static int delay_sync_bpm = -1;
 
 // master filter: a stereo state variable filter (TPT), low pass left of centre, high pass right
 static float svf_ic1[2], svf_ic2[2], svf_g;
@@ -88,6 +89,7 @@ void lxr_voice_block(uint8_t voice, const int16_t *data)
 void lxr_fx_init(void)
 {
 	memset(ent_value, 0, sizeof ent_value);
+	delay_sync_bpm = -1;
 	Delay_init(&delay);
 	Ringmod_init(&ring);
 	reverb.reverbBufferSram = reverb_buffer;
@@ -134,7 +136,14 @@ void lxr_fx_set(uint16_t id, float v)
 		if (t != delay.delayType) {
 			memset(FX_BUFFER, 0, sizeof(__fp16) * (FX_BUFFER_SIZE + 1));
 			delay.delayType = t;
+			Delay_setDelayTime(&delay, delay.delayTime);
 		}
+		break;
+	}
+	case LXR_FX_DELAY_SYNC: {
+		if (v < 0.f) v = 0.f;
+		if (v > (float)DELAY_SYNC_DIVISIONS) v = (float)DELAY_SYNC_DIVISIONS;
+		Delay_setSync(&delay, (uint8_t)v);
 		break;
 	}
 	case LXR_FX_RING_WAVE: Ringmod_setWave(&ring, (uint8_t)v > REC ? REC : (uint8_t)v); break;
@@ -161,6 +170,11 @@ void lxr_fx_clock(double beat, float bpm)
 	clock_beat = beat;
 	clock_bpm = bpm > 1.f ? bpm : 120.f;
 	clock_fresh = 1;
+	const int bpmInt = (int)(clock_bpm + 0.5f);
+	if (bpmInt != delay_sync_bpm) {
+		delay_sync_bpm = bpmInt;
+		Delay_tempoChanged(&delay);
+	}
 }
 
 uint8_t lxr_fx_mode(void)

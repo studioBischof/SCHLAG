@@ -13,11 +13,12 @@
  */
 
 
+#include "Soundengine/Sequencer/sequencer.h"
 #include "Soundengine/DSPAudio/FX/Delay.h"
 
 void Delay_init(Delay* d)
 {
-
+	d->syncDivision = 0;
 
 	d->pendingDelayTime = 0.f;
 	d->timePending = 0;
@@ -296,6 +297,23 @@ float calcDelayTime(Delay* d, float timeCv)
 
 }
 
+// Tempo-synced delay: the division is a fraction of a 4/4 bar.
+static const float delayFractionOfBar[DELAY_SYNC_DIVISIONS] = {
+	1.f/32.f, 1.f/16.f, 1.f/12.f, 1.f/8.f, 1.f/6.f,
+	3.f/16.f, 1.f/4.f, 1.f/3.f, 3.f/8.f, 1.f/2.f
+};
+
+static float delaySyncSamples(const Delay* d)
+{
+	float bpm = (float)seq_getBpm();
+	if(bpm < 1.f) bpm = 120.f;
+	const uint32_t i = (uint32_t)(d->syncDivision - 1);
+	const float fraction = delayFractionOfBar[i < DELAY_SYNC_DIVISIONS ? i : DELAY_SYNC_DIVISIONS - 1];
+	const float top = d->delayType == DELAY_NORMAL ? (float)FX_BUFFER_SIZE - 2.f : (float)FX_BUFFER_SIZE * 0.48f;
+	float samples = 240.f / bpm * fraction * REAL_FS;
+	return samples < top ? samples : top;
+}
+
 void Delay_setDelayTime(Delay* d, float t)
 {
 
@@ -309,7 +327,8 @@ void Delay_setDelayTime(Delay* d, float t)
 
 
 		//uint32_t offset = medianFilter(delayTime*SRAM_SIZE*range);
-		float offset =  /*medianFilter*/(calcDelayTime(d, d->delayTime * d->range));
+		float offset = d->syncDivision ? delaySyncSamples(d)
+		                              : /*medianFilter*/(calcDelayTime(d, d->delayTime * d->range));
 		//timeBuffer.write(offset);
 		//offset = timeBuffer.getAverage();
 
@@ -350,6 +369,19 @@ void Delay_setDelayTime(Delay* d, float t)
 
 #endif
 
+}
+
+void Delay_setSync(Delay* d, uint8_t division)
+{
+	if(division > DELAY_SYNC_DIVISIONS) division = DELAY_SYNC_DIVISIONS;
+	if(d->syncDivision == division) return;
+	d->syncDivision = division;
+	Delay_setDelayTime(d, d->delayTime);
+}
+
+void Delay_tempoChanged(Delay* d)
+{
+	if(d->syncDivision) Delay_setDelayTime(d, d->delayTime);
 }
 
 void Delay_setFeedback(Delay* d, float fb)

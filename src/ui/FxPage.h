@@ -59,11 +59,14 @@ private:
 
     void addChoice(polyui::MacroSixSectionFrame* frame, const juce::String& id,
                    const juce::String& caption, int x, int y, int w);
-    void addKnob(polyui::MacroSixSectionFrame* frame, const juce::String& id,
-                 const juce::String& caption, int x, int y, int w, int h);
+    polyui::MacroSixKnob* addKnob(polyui::MacroSixSectionFrame* frame,
+                                  const juce::String& id,
+                                  const juce::String& caption, int x, int y,
+                                  int w, int h);
     void addKnobRow(polyui::MacroSixSectionFrame* frame,
                     std::initializer_list<std::pair<const char*, const char*>> row,
                     int y);
+    void updateSyncUi();
 
     juce::AudioProcessorValueTreeState& apvts;
     std::function<void()> onClose;
@@ -73,6 +76,13 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::unique_ptr<juce::Component> ownedSendMatrix;
     std::unique_ptr<polyui::MacroSixSectionFrame> ownedMasterInserts;
+    juce::Component* delayTimeControl = nullptr;
+    juce::Component* delayRangeControl = nullptr;
+    juce::Component* delayBeatsControl = nullptr;
+    juce::Component* ringLfoRateControl = nullptr;
+    juce::Component* ringBeatsControl = nullptr;
+    class LfoSyncToggle* delaySyncToggle = nullptr;
+    class LfoSyncToggle* ringSyncToggle = nullptr;
 };
 
 class PowerToggle : public juce::Component

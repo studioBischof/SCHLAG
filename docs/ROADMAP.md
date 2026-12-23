@@ -359,7 +359,7 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
 
 ---
 
-## A. FX-Seite (erledigt 21.12.2026; offen nur Master-Filter)
+## A. FX-Seite (erledigt 21.12.2026; Master-Filter/Delay-Sync ergänzt 23.12.2026)
 
 1. **Sends-Matrix interaktiv + 18 Sends in die APVTS — erledigt**
    - Engine-IDs `LXR_FX_SEND + bus*6 + voice` = 0–17 (3 Busse Delay/Ring/Reverb × 6 Voices);
@@ -375,8 +375,17 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
    - `fxVerbType`, `fxDriveBias`, `fxCompKnee` aus UI und APVTS entfernt; Reverb-Karte mit zwei
      Reglerreihen (y=54/122), Drive/Compressor je zwei zentrierte Regler in Reihe 2.
    - Test: `--fx` prüft `getParameter(...) == nullptr` für alle drei; Snapshots 30/30.
-3. Master-Filter (`LXR_FX_FILTER/FILTER_RESO`, Engine-IDs 32/33) ist bewusst weggelassen;
-   optional später ergänzen (FX-Page/Master).
+3. **Master-Filter — erledigt 23.12.2026:** `fxFilter`/`fxFilterReso` (`LXR_FX_FILTER`/
+   `LXR_FX_FILTER_RESO`, Default 64/0); Header-Knopf `FILTER` zwischen `SMP RATE` und `MASTER`
+   (ersetzt den Morph-Regler), FX-Detailkarte `FILTER` oben in `MASTER INSERTS` (Engine-Kette
+   Filter → Drive → Compressor). Test `--fx`: Parameter-/State-Roundtrip, Header-/FX-Knöpfe,
+   Nutzlast ändert Klang; `--state` prüft `fxFilter`/`fxFilterReso`.
+4. **Delay-/Ring-/Voice-LFO Sync-Toggle + Beats — erledigt 23.12.2026:** Delay
+   `fxDelaySync` (OFF + 10 Bar-Anteile 1/32..1/2, `LXR_FX_DELAY_SYNC`, `Delay.c` Sync-Pfad mit
+   Host-BPM, Ping-Pong-Clamp; Range im Sync deaktiviert/gedimmt), Ring-LFO `fxRingLfoSync` und
+   Voice-LFO `p179..p184` als Off/On-Toggle mit `Beats`-Divisionen (vorher LFO Rate).
+   Test `--fx`: Delay-Echo landet bei 1/8 bei 0,25 s und bei 1/4 bei 0,50 s (120 BPM), UI-Toggles
+   tauschen Time/LFO Rate ↔ Beats und zurück. `--seqedit` erwartet jetzt `BEATS`.
 
 ## B. Morph & Voice-Funktionen (B.1/B.2/B.5/B.6 erledigt 21.12.2026; offen B.3/B.4)
 

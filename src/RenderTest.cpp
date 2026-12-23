@@ -707,6 +707,9 @@ int runStateTest()
     setParamNormalized ("p50", 90);   // Drum 1 Decay
     setParamNormalized ("masterVolume", 55);
     setParamNormalized ("fxDelayReturn", 100);
+    setParamNormalized ("fxDelaySync", 7);
+    setParamNormalized ("fxFilter", 20);
+    setParamNormalized ("fxFilterReso", 44);
     setParamNormalized ("fxVerbDecay", 33);
     setParamNormalized ("sendDelay1", 111);
     setParamNormalized ("sendVerb6", 77);
@@ -738,7 +741,8 @@ int runStateTest()
     b->setStateInformation (state.getData(), (int) state.getSize());
 
     int mismatches = 0;
-    for (const char* id : { "p8", "p50", "masterVolume", "fxDelayReturn", "fxVerbDecay",
+    for (const char* id : { "p8", "p50", "masterVolume", "fxDelayReturn", "fxDelaySync",
+                            "fxFilter", "fxFilterReso", "fxVerbDecay",
                             "sendDelay1", "sendVerb6", "morphKitA", "morphKitB",
                             "midiStartNote", "midiPadKeyLayout" })
     {
@@ -1660,6 +1664,63 @@ int runSeqEditTest()
         }
     }
 
+    // ---- per-track lengths: a shorter lane wraps on its own and must not
+    // shorten the other lanes (engine step indices + rendered playback).
+    {
+        auto laneProcessor = std::make_unique<SchlagAudioProcessor>();
+        laneProcessor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        laneProcessor->prepareToPlay (kSampleRate, kBlockSize);
+        if (auto* seqOn = laneProcessor->getAPVTS().getParameter ("seqOn"))
+            seqOn->setValueNotifyingHost (seqOn->convertTo0to1 (1.0f));
+        auto* laneModel = laneProcessor->getPatternModel();
+        {
+            std::lock_guard<std::mutex> lock (laneModel->getMutex());
+            auto& pat = laneModel->pattern (0);
+            for (int t = 0; t < schlag::kNumTracks; ++t)
+                schlag::setTrackLength (pat, t, 16);
+            schlag::setTrackLength (pat, 0, 8);
+            for (int s = 0; s < 16; ++s)
+            {
+                if (s % 4 == 0)
+                    schlag::toggleStep (pat, 0, s);
+                schlag::toggleStep (pat, 1, s);
+            }
+        }
+        laneModel->markDirty (0);
+        laneProcessor->selectPattern (0);
+        laneProcessor->setTransportPlaying (true);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        int maxStep0 = 0;
+        int maxStep1 = 0;
+        int last0 = -1;
+        int last1 = -1;
+        bool independentWrap = false;
+        bool rangesOk = true;
+        for (int b = 0; b < 420; ++b)
+        {
+            midi.clear();
+            buffer.clear();
+            laneProcessor->processBlock (buffer, midi);
+            const int s0 = (int) laneModel->stepIndex (0);
+            const int s1 = (int) laneModel->stepIndex (1);
+            if (s0 < 0 || s0 > 7 || s1 < 0 || s1 > 15)
+                rangesOk = false;
+            maxStep0 = juce::jmax (maxStep0, s0);
+            maxStep1 = juce::jmax (maxStep1, s1);
+            if (last0 == 7 && s0 == 0 && last1 >= 0 && last1 != 7 && s1 != last1)
+                independentWrap = true;
+            last0 = s0;
+            last1 = s1;
+        }
+        std::cout << "seqedit: lane lengths maxStep0=" << maxStep0
+                  << " maxStep1=" << maxStep1 << " independent=" << independentWrap << "\n";
+        check (rangesOk && maxStep0 <= 7 && maxStep1 > 7,
+               "short lane 0 stays within 8 steps while lane 1 reaches steps beyond 8");
+        check (independentWrap,
+               "short lane wraps independently without resetting the other lane");
+    }
+
     // ---- NOTE lane edits the step note and turns NOTE LOCK off
     {
         auto noteProcessor = std::make_unique<SchlagAudioProcessor>();
@@ -1848,9 +1909,9 @@ int runSeqEditTest()
             check (syncToggle->isSyncOn() && syncIndex == 6
                    && ! freqKnob->isVisible() && divisionKnob->isVisible()
                    && divisionKnob->getValueText() == "1/4"
-                   && hasLabelText (*divisionKnob, "RATE")
+                   && hasLabelText (*divisionKnob, "BEATS")
                    && ! hasLabelText (*divisionKnob, "FREQ"),
-                   "LFO Sync turns on with 1/4 and swaps FREQ to a RATE division knob");
+                   "LFO Sync turns on with 1/4 and swaps FREQ to a BEATS division knob");
             syncToggle->mouseDown (click);
             const int offIndex = syncRaw != nullptr
                                      ? (int) std::lround ((double) syncRaw->load())
@@ -1984,6 +2045,87 @@ int runSeqEditTest()
             if (browser2 != nullptr)
                 browser2->close();
         }
+    }
+
+    // ---- Loading a pattern from another preset via SEQ LOAD never changes
+    // the kit (APVTS and engine), even with PRESETS CHANGE KITS ON. Only the
+    // main preset dropdown may swap the pattern together with the kit.
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        proc->prepareToPlay (kSampleRate, kBlockSize);
+        auto& st = proc->getAPVTS();
+        auto* pm = proc->getPresetManager();
+        auto* model = proc->getPatternModel();
+        SchlagEditorComponent component (st, 0, proc.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        component.setPage (2);
+        if (auto* kf = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("kitFollow")))
+            kf->setValueNotifyingHost (kf->convertTo0to1 (1.0f)); // ON
+        const int kitPreset = pm->findPresetIndexByName ("Brownie");
+        const int otherPreset = pm->findPresetIndexByName ("Badonka");
+        const auto otherLocations = pm->getPatternLocationsForPreset (otherPreset);
+        auto* combo = findComponentIf<polyui::PresetComboBox> (
+            component, [] (polyui::PresetComboBox*) { return true; });
+        if (combo != nullptr && combo->onShowPopup != nullptr && kitPreset >= 0)
+        {
+            combo->onShowPopup();
+            auto* browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+            if (browser != nullptr && browser->onEntryChosen != nullptr)
+            {
+                browser->onEntryChosen (kitPreset);
+                browser->setVisible (false);
+            }
+        }
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        midi.clear();
+        buffer.clear();
+        proc->processBlock (buffer, midi);
+        const float p50Before = st.getRawParameterValue ("p50")->load();
+        const float morphKitABefore = st.getRawParameterValue ("morphKitA")->load();
+        const int selectedPresetBefore = combo != nullptr ? combo->getSelectedId() : -1;
+        const uint8_t engineP50Before = proc->getEngine().getParam (50);
+
+        auto* loadPattern = findComponentIf<polyui::MacroSixPushButton> (
+            component, [] (polyui::MacroSixPushButton* b)
+                       { return b->getButtonText() == "LOAD"; });
+        if (loadPattern != nullptr && loadPattern->onClick != nullptr)
+        {
+            loadPattern->onClick();
+            auto* browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+            if (browser != nullptr && browser->onEntryChosen != nullptr && otherPreset >= 0)
+            {
+                // BrowserPopup::activateEntry() closes first and then calls
+                // onEntryChosen; mirror that real order.
+                browser->close();
+                browser->onEntryChosen (otherPreset);
+            }
+        }
+        midi.clear();
+        buffer.clear();
+        proc->processBlock (buffer, midi);
+        const float p50After = st.getRawParameterValue ("p50")->load();
+        const float morphKitAAfter = st.getRawParameterValue ("morphKitA")->load();
+        const uint8_t engineP50After = proc->getEngine().getParam (50);
+        const int selectedPresetAfter = combo != nullptr ? combo->getSelectedId() : -1;
+        const bool loadedOtherPattern = ! otherLocations.empty()
+                                        && model->loadedProject() == otherLocations.front().project;
+        std::cout << "seqedit: SEQ pattern load kit check p50=" << p50Before << "->"
+                  << p50After << " engine=" << (int) engineP50Before << "->"
+                  << (int) engineP50After << " kitA=" << morphKitABefore << "->"
+                  << morphKitAAfter << " preset=" << selectedPresetBefore << "->"
+                  << selectedPresetAfter << " locations=" << (int) otherLocations.size() << "\n";
+        check (! otherLocations.empty()
+               && selectedPresetAfter == selectedPresetBefore
+               && std::abs (p50After - p50Before) < 0.01f
+               && engineP50After == engineP50Before
+               && std::abs (morphKitAAfter - morphKitABefore) < 0.01f,
+               "SEQ LOAD of a pattern from another preset keeps kit and Kit A unchanged");
+        check (loadedOtherPattern,
+               "SEQ LOAD in pattern mode still loads the chosen pattern set");
     }
 
     // ---- Sequencer MIDI output switch publishes outgoing sequencer notes
@@ -3141,6 +3283,25 @@ int runFxTest()
         check (ringDepth != nullptr && std::abs (ringDepthDefault) < 1e-4f,
                "ring LFO depth defaults to 0 (static ring mod)");
 
+        // Master filter + delay sync parameters (header/FX page controls).
+        auto* filterRaw = processor->getAPVTS().getRawParameterValue ("fxFilter");
+        auto* filterResoRaw = processor->getAPVTS().getRawParameterValue ("fxFilterReso");
+        const float filterDefault = filterRaw != nullptr ? filterRaw->load() : -1.0f;
+        const float filterResoDefault = filterResoRaw != nullptr ? filterResoRaw->load() : -1.0f;
+        const auto* delaySync =
+            dynamic_cast<juce::AudioParameterChoice*> (processor->getAPVTS().getParameter ("fxDelaySync"));
+        std::cout << "fx: fxFilter default=" << filterDefault
+                  << " fxFilterReso default=" << filterResoDefault
+                  << " fxDelaySync choices="
+                  << (delaySync != nullptr ? delaySync->choices.size() : -1)
+                  << " index=" << (delaySync != nullptr ? delaySync->getIndex() : -1) << "\n";
+        check (filterRaw != nullptr && std::abs (filterDefault - 64.0f) < 0.01f
+               && filterResoRaw != nullptr && std::abs (filterResoDefault) < 0.01f,
+               "fxFilter defaults to 64 (open) and fxFilterReso to 0");
+        check (delaySync != nullptr && delaySync->choices.size() == 11
+               && delaySync->getIndex() == 0 && delaySync->choices[7] == "1/4",
+               "fxDelaySync has 11 choices (OFF + 10 bar fractions), default OFF");
+
         // Removed dead FX controls (no engine counterpart): must be gone from the APVTS.
         for (const char* id : { "fxVerbType", "fxDriveBias", "fxCompKnee" })
         {
@@ -3227,6 +3388,105 @@ int runFxTest()
            "scenario B delay tail clearly above scenario A");
     check (a.tailPeak <= 0.001, "scenario A tail near zero");
 
+    // 2b) Master filter changes the rendered output; Delay sync uses bar fractions.
+    {
+        auto renderPeak = [&] (auto&& configure) -> double
+        {
+            auto processor = std::make_unique<SchlagAudioProcessor>();
+            auto setP = [&processor] (const juce::String& id, int value)
+            {
+                if (auto* p = processor->getAPVTS().getParameter (id))
+                    p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+            };
+            setP ("fxOn", 1);
+            configure (setP);
+            processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            processor->prepareToPlay (kSampleRate, kBlockSize);
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            double peak = 0.0;
+            const int blocks = (int) std::lround (kSampleRate * 1.0 / kBlockSize);
+            for (int b = 0; b < blocks; ++b)
+            {
+                midi.clear();
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 115), 0);
+                buffer.clear();
+                processor->processBlock (buffer, midi);
+                peak = std::max (peak, (double) buffer.getMagnitude (0, 0, kBlockSize));
+            }
+            return peak;
+        };
+
+        const double filterOpen = renderPeak ([] (auto& setP) { setP ("fxFilter", 64); });
+        const double filterLow = renderPeak ([] (auto& setP) { setP ("fxFilter", 0); setP ("fxFilterReso", 110); });
+        const double filterHigh = renderPeak ([] (auto& setP) { setP ("fxFilter", 127); setP ("fxFilterReso", 110); });
+        std::cout << "fx filter peaks: open=" << filterOpen << " lp=" << filterLow
+                  << " hp=" << filterHigh << "\n";
+        check (filterOpen > 0.001 && filterLow > 0.0 && filterHigh > 0.0
+               && (std::abs (filterLow - filterOpen) > 0.02 * filterOpen
+                   || std::abs (filterHigh - filterOpen) > 0.02 * filterOpen),
+               "master filter changes the rendered sound");
+
+        auto renderDelayWindow = [&] (int syncIndex, double startSec, double endSec) -> double
+        {
+            auto processor = std::make_unique<SchlagAudioProcessor>();
+            auto setP = [&processor] (const juce::String& id, int value)
+            {
+                if (auto* p = processor->getAPVTS().getParameter (id))
+                    p->setValueNotifyingHost (p->convertTo0to1 ((float) value));
+            };
+            for (int bus = 0; bus < 3; ++bus)
+                for (int v = 0; v < 6; ++v)
+                    setP (juce::String (bus == 0 ? "sendDelay" : bus == 1 ? "sendRing" : "sendVerb")
+                              + juce::String (v + 1), 0);
+            setP ("fxOn", 1);
+            setP ("fxDelayType", 0);
+            setP ("fxDelaySync", syncIndex);
+            setP ("fxDelayFeedback", 0);
+            setP ("fxDelayReturn", 127);
+            setP ("fxDelayTone", 120);
+            setP ("sendDelay1", 127);
+            setP ("p50", 0); // short Drum 1 decay so the echo is isolated
+            setP ("masterVolume", 100);
+            processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            processor->prepareToPlay (kSampleRate, kBlockSize);
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            const int blocks = (int) std::lround (kSampleRate * 1.0 / kBlockSize);
+            double peak = 0.0;
+            long long samplePos = 0;
+            const long long from = (long long) std::lround (kSampleRate * startSec);
+            const long long to = (long long) std::lround (kSampleRate * endSec);
+            for (int b = 0; b < blocks; ++b)
+            {
+                midi.clear();
+                if (b == 0)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 115), 0);
+                buffer.clear();
+                processor->processBlock (buffer, midi);
+                for (int i = 0; i < kBlockSize; ++i)
+                {
+                    const long long pos = samplePos + i;
+                    if (pos >= from && pos < to)
+                        peak = std::max (peak, (double) buffer.getMagnitude (0, i, 1));
+                }
+                samplePos += kBlockSize;
+            }
+            return peak;
+        };
+
+        const double earlyEighth = renderDelayWindow (4, 0.20, 0.30); // 1/8 bar at 120 bpm = 0.25 s
+        const double lateEighth = renderDelayWindow (4, 0.45, 0.55);
+        const double earlyQuarter = renderDelayWindow (7, 0.20, 0.30); // 1/4 bar at 120 bpm = 0.50 s
+        const double lateQuarter = renderDelayWindow (7, 0.45, 0.55);
+        std::cout << "fx delay sync windows: 1/8 early=" << earlyEighth << " late=" << lateEighth
+                  << " 1/4 early=" << earlyQuarter << " late=" << lateQuarter << "\n";
+        check (earlyEighth > 3.0 * lateEighth + 0.0005
+               && lateQuarter > 3.0 * earlyQuarter + 0.0005,
+               "delay sync places the echo at the selected bar fraction");
+    }
+
     // 3) UI interaction: clicking the DLY/D1 cell at ~75% of the track width
     // sets sendDelay1 to about 95.
     {
@@ -3281,6 +3541,150 @@ int runFxTest()
                       << " sendDelay1=" << value << " (expected ~95)\n";
             check (value > 50.0f && std::abs (value - 95.0f) <= 1.5f,
                    "send matrix click sets sendDelay1 (~95)");
+        }
+    }
+
+    // 4) Header Master Filter knob (between SMP RATE and MASTER), FX page
+    // filter card, and the Delay / Ring LFO Sync toggle + Beats knobs.
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent component (processor->getAPVTS(), 0, processor.get());
+        component.setSize (component.getWidth(), component.getHeight());
+        component.setPage (1);
+
+        bool headerFilter = false;
+        bool headerMorph = false;
+        for (auto* child : component.getChildren())
+            if (auto* knob = dynamic_cast<polyui::MacroSixKnob*> (child))
+            {
+                if (knob->getParameterId() == "fxFilter" && knob->getX() == 630)
+                    headerFilter = true;
+                if (knob->getParameterId() == "morph")
+                    headerMorph = true;
+            }
+        check (headerFilter && ! headerMorph,
+               "header shows Master Filter between SMP RATE and MASTER (no Morph knob)");
+
+        auto countKnobs = [&] (const juce::String& id)
+        {
+            int count = 0;
+            std::function<void (juce::Component&)> walk = [&] (juce::Component& root)
+            {
+                for (auto* child : root.getChildren())
+                {
+                    if (auto* knob = dynamic_cast<polyui::MacroSixKnob*> (child))
+                        if (knob->getParameterId() == id)
+                            ++count;
+                    walk (*child);
+                }
+            };
+            walk (component);
+            return count;
+        };
+        std::cout << "fx ui: fxFilter knobs=" << countKnobs ("fxFilter")
+                  << " fxFilterReso knobs=" << countKnobs ("fxFilterReso") << "\n";
+        check (countKnobs ("fxFilter") == 2 && countKnobs ("fxFilterReso") == 1,
+               "master filter is editable in the header and in the FX MASTER INSERTS card");
+
+        auto findKnob = [&] (const juce::String& id) -> polyui::MacroSixKnob*
+        {
+            return findComponentIf<polyui::MacroSixKnob> (
+                component, [&id] (polyui::MacroSixKnob* k) { return k->getParameterId() == id; });
+        };
+        if (auto* filterKnob = findKnob ("fxFilter"))
+        {
+            if (auto* filterParam = processor->getAPVTS().getParameter ("fxFilter"))
+            {
+                auto displayAt = [&] (int raw)
+                {
+                    filterParam->setValueNotifyingHost (filterParam->convertTo0to1 ((float) raw));
+                    return filterKnob->getValueText();
+                };
+                const auto dDefault = displayAt (64);
+                const auto dLow = displayAt (0);
+                const auto dHigh = displayAt (127);
+                const auto hostLow = filterParam->getText (
+                    filterParam->convertTo0to1 (0.0f), 0);
+                const auto hostHigh = filterParam->getText (
+                    filterParam->convertTo0to1 (127.0f), 0);
+                displayAt (64);
+                std::cout << "fx ui: fxFilter display default=" << dDefault.toStdString()
+                          << " low=" << dLow.toStdString()
+                          << " high=" << dHigh.toStdString()
+                          << " host=" << hostLow.toStdString() << "/"
+                          << hostHigh.toStdString() << "\n";
+                check (dDefault == "0" && dLow == "-63" && dHigh == "+63"
+                       && hostLow == "-63" && hostHigh == "+63",
+                       "master filter displays -63..0..+63 (default 0)");
+            }
+        }
+        auto* delayToggle = findComponentIf<LfoSyncToggle> (
+            component, [] (LfoSyncToggle* t) { return t->getParameterId() == "fxDelaySync"; });
+        auto* ringToggle = findComponentIf<LfoSyncToggle> (
+            component, [] (LfoSyncToggle* t) { return t->getParameterId() == "fxRingLfoSync"; });
+        auto* delayTime = findKnob ("fxDelayTime");
+        auto* delayBeats = findKnob ("fxDelaySync");
+        auto* delayRange = findKnob ("fxDelayRange");
+        auto* ringRate = findKnob ("fxRingLfoRate");
+        auto* ringBeats = findKnob ("fxRingLfoSync");
+        std::cout << "fx ui: delayToggle=" << (delayToggle != nullptr)
+                  << " ringToggle=" << (ringToggle != nullptr)
+                  << " delayBeats=" << (delayBeats != nullptr)
+                  << " ringBeats=" << (ringBeats != nullptr) << "\n";
+        check (delayToggle != nullptr && ringToggle != nullptr
+               && delayTime != nullptr && delayBeats != nullptr
+               && delayRange != nullptr && ringRate != nullptr && ringBeats != nullptr,
+               "FX Delay/Ring sync toggles and Beats knobs exist");
+        if (delayToggle != nullptr && ringToggle != nullptr && delayTime != nullptr
+            && delayBeats != nullptr && delayRange != nullptr && ringRate != nullptr
+            && ringBeats != nullptr)
+        {
+            check (delayTime->isVisible() && ! delayBeats->isVisible()
+                   && ringRate->isVisible() && ! ringBeats->isVisible()
+                   && delayRange->isEnabled(),
+                   "FX sync starts Off: Time / LFO Rate visible, Beats hidden, Range live");
+
+            auto clickToggle = [&] (LfoSyncToggle* t)
+            {
+                const auto source = juce::Desktop::getInstance().getMainMouseSource();
+                const auto now = juce::Time::getCurrentTime();
+                const juce::Point<float> pos ((float) t->getWidth() * 0.5f, 32.0f);
+                const juce::MouseEvent click (source, pos, juce::ModifierKeys(), 1.0f,
+                                              0.0f, 0.0f, 0.0f, 0.0f, t, t, now, pos, now,
+                                              1, false);
+                t->mouseDown (click);
+            };
+            clickToggle (delayToggle);
+            auto* delayRaw = processor->getAPVTS().getRawParameterValue ("fxDelaySync");
+            const int delayIndex = delayRaw != nullptr ? (int) std::lround ((double) delayRaw->load()) : -1;
+            std::cout << "fx ui: delay sync after click index=" << delayIndex
+                      << " timeVisible=" << delayTime->isVisible()
+                      << " beatsVisible=" << delayBeats->isVisible()
+                      << " rangeEnabled=" << delayRange->isEnabled()
+                      << " beatsText=" << delayBeats->getValueText().toStdString() << "\n";
+            check (delayIndex > 0 && ! delayTime->isVisible() && delayBeats->isVisible()
+                   && ! delayRange->isEnabled()
+                   && delayBeats->getValueText() == "3/16",
+                   "Delay Sync swaps Time to the Beats knob and dims Range");
+
+            clickToggle (ringToggle);
+            auto* ringRaw = processor->getAPVTS().getRawParameterValue ("fxRingLfoSync");
+            const int ringIndex = ringRaw != nullptr ? (int) std::lround ((double) ringRaw->load()) : -1;
+            std::cout << "fx ui: ring sync after click index=" << ringIndex
+                      << " rateVisible=" << ringRate->isVisible()
+                      << " beatsVisible=" << ringBeats->isVisible()
+                      << " beatsText=" << ringBeats->getValueText().toStdString() << "\n";
+            check (ringIndex > 0 && ! ringRate->isVisible() && ringBeats->isVisible()
+                   && ringBeats->getValueText() == "1/4 .",
+                   "Ring Mod Sync swaps LFO Rate to the Beats knob");
+
+            clickToggle (delayToggle);
+            clickToggle (ringToggle);
+            check (! delayToggle->isSyncOn() && ! ringToggle->isSyncOn()
+                   && delayTime->isVisible() && ! delayBeats->isVisible()
+                   && ringRate->isVisible() && ! ringBeats->isVisible()
+                   && delayRange->isEnabled(),
+                   "FX Sync turns off again and restores Time / LFO Rate / Range");
         }
     }
 
@@ -3779,6 +4183,40 @@ int runMorphTest()
                && std::abs (rawOf (sr, "p8") - 47.0f) < 0.01f,
                "state restore keeps p values (no Kit A reload)");
         check (std::abs (rawOf (sr, "morphKitA") - 2.0f) < 0.01f, "state restore keeps morphKitA");
+    }
+
+    // e) a main preset change loads the preset into Kit A and resets the
+    // whole morph engine (morph amount 0, Kit A selector follows the preset).
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        auto& st = processor->getAPVTS();
+        SchlagEditorComponent editor (st, 0, processor.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        setInt (st, "morph", 100);
+        setChoice (st, "morphKitA", 0);
+        auto* combo = findComponentIf<polyui::PresetComboBox> (
+            editor, [] (polyui::PresetComboBox*) { return true; });
+        check (combo != nullptr && combo->onShowPopup != nullptr,
+               "morph preset-switch: header preset combo present");
+        if (combo != nullptr && combo->onShowPopup != nullptr)
+        {
+            combo->onShowPopup();
+            auto* browser = findComponentIf<polyui::BrowserPopup> (
+                editor, [] (polyui::BrowserPopup*) { return true; });
+            check (browser != nullptr && browser->onEntryChosen != nullptr,
+                   "morph preset-switch: preset browser opens");
+            if (browser != nullptr && browser->onEntryChosen != nullptr)
+            {
+                browser->onEntryChosen (2);
+                browser->setVisible (false);
+            }
+        }
+        std::cout << "morph: preset switch morphKitA=" << rawOf (st, "morphKitA")
+                  << " morph=" << rawOf (st, "morph") << "\n";
+        check (std::abs (rawOf (st, "morphKitA") - 2.0f) < 0.01f,
+               "main preset change selects that preset as Kit A");
+        check (std::abs (rawOf (st, "morph")) < 1e-3f,
+               "main preset change resets the morph amount to 0");
     }
 
     tempFolder.deleteRecursively();
@@ -4571,14 +5009,14 @@ int runAudioSafetyTest (bool quickMode)
     };
 
     static const char* kFxIds[] = {
-        "fxDelayType", "fxDelayTime", "fxDelayRange", "fxDelayTone",
+        "fxDelayType", "fxDelaySync", "fxDelayTime", "fxDelayRange", "fxDelayTone",
         "fxDelayFeedback", "fxDelayReturn", "fxVerbSize", "fxVerbDecay",
         "fxVerbTone", "fxVerbVariation", "fxVerbReturn", "fxRingWave",
         "fxRingFreq", "fxRingReturn", "fxRingLfoRate", "fxRingLfoDepth",
         "fxRingLfoWave", "fxRingLfoSync", "fxDriveType", "fxDriveAmount",
         "fxDriveColor", "fxDriveTone", "fxDriveLevel", "fxDriveMix",
         "fxCompRatio", "fxCompAttack", "fxCompRelease", "fxCompThresh",
-        "fxCompGain", "fxCompMix"
+        "fxCompGain", "fxCompMix", "fxFilter", "fxFilterReso"
     };
     const char* busIds[3] = { "sendDelay", "sendRing", "sendVerb" };
 

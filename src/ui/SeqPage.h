@@ -115,7 +115,8 @@ private:
     std::unique_ptr<polyui::MacroSixChoice> lock1Choice;
     std::unique_ptr<polyui::MacroSixChoice> lock2Choice;
 
-    // KIT FOLLOW / NOTE LOCK (OFF / ON segment pairs at the bottom of the page).
+    // PRESETS CHANGE KITS / PRESETS SET NOTES (OFF / ON segment pairs at the
+    // top of the page).
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 4> seqOptionButtons;
     std::unique_ptr<juce::ParameterAttachment> kitFollowAttachment;
     std::unique_ptr<juce::ParameterAttachment> noteLockAttachment;
@@ -127,7 +128,7 @@ private:
     int selectedTrack = 0;
     int detailTab = 0;
     int activeLock = 0;
-    int playhead = 0;
+    std::array<int, 7> playheads {};
     int paintValue = -1;
     bool playing = false;
     bool recording = false;

@@ -112,24 +112,18 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoiceParam (layout, "morphKitA", "Kit A", morphPresetNames(), 0);
     addChoiceParam (layout, "morphKitB", "Kit B", morphPresetNames(), 1);
 
-    // Per-voice morph selection: default all ON (morph all voices as before).
+    // Per-voice random selection for the "I feel lucky" dice: individual
+    // OFF/ON buttons, default all ON. These no longer affect morphing.
     for (int voice = 1; voice <= 6; ++voice)
         addChoiceParam (layout, "morphVoice" + String (voice),
-                        "Morph Voice " + String (voice), { "OFF", "ON" }, 1);
+                        "Random Voice " + String (voice), { "OFF", "ON" }, 1);
 
-    // Per-voice morph depth (Catalyst params 230..235): 100 % = the voice
-    // follows the main Morph knob fully; lowering it reduces how far this
-    // voice travels towards its morph target.
+    // Per-voice morph amount (Catalyst params 230..235): 0 % = base Kit A,
+    // 100 % = full target. Default 0; the Morph page's Master knob moves all
+    // six together, individual knobs can then deviate.
     for (int voice = 1; voice <= 6; ++voice)
         addIntParam (layout, "voiceMorph" + String (voice),
-                     "Voice Morph " + String (voice), 0, 100, 100);
-
-    // Per-voice morph target: embedded Kit B or the preset's own Catalyst
-    // morph target block (<PARAMETERS morphTarget="...">). When a preset has
-    // no own target, "Preset" falls back to Kit B.
-    for (int voice = 1; voice <= 6; ++voice)
-        addChoiceParam (layout, "morphTarget" + String (voice),
-                        "Morph Target " + String (voice), { "Kit B", "Preset" }, 1);
+                     "Voice Morph " + String (voice), 0, 100, 0);
 
     // Multi-Out: every voice goes to the main stereo mix by default or to its
     // own mono output channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).
@@ -144,12 +138,12 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addChoiceParam (layout, "lock1Dest", "Lock 1 Parameter", lockTargets, 0);
     addChoiceParam (layout, "lock2Dest", "Lock 2 Parameter", lockTargets, 0);
 
-    // Sequencer pattern -> kit: follow the kit of the loaded pattern set and
-    // lock step notes to the kit's own pitch. Note Lock defaults OFF so the
-    // NOTE detail lane changes the step pitch; turn it ON to ignore notes.
-    addChoiceParam (layout, "kitFollow", "Kit Follow",
+    // Sequencer pattern -> kit association and note source toggles. The
+    // main preset dropdown uses kitFollow to also swap pattern sets; the
+    // pattern loader in SEQ never reloads the kit.
+    addChoiceParam (layout, "kitFollow", "Presets Change Kits",
                     { "OFF", "ON" }, 1);
-    addChoiceParam (layout, "noteLock", "Note Lock",
+    addChoiceParam (layout, "noteLock", "Presets Set Notes",
                     { "OFF", "ON" }, 0);
 
     // FX / page-state parameters.
@@ -162,6 +156,9 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     addChoiceParam (layout, "fxDelayType", "Delay Type",
                     { "DELAY", "PING-PONG" }, 0);
+    addChoiceParam (layout, "fxDelaySync", "Delay Sync",
+                    { "OFF", "1/32", "1/16", "1/12", "1/8", "1/6",
+                      "3/16", "1/4", "1/3", "3/8", "1/2" }, 0);
     addIntParam (layout, "fxDelayTime", "Delay Time", 0, 127, 62);
     addIntParam (layout, "fxDelayRange", "Delay Range", 0, 127, 44);
     addIntParam (layout, "fxDelayTone", "Delay Tone", 0, 127, 72);
@@ -205,6 +202,23 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     addIntParam (layout, "fxCompThresh", "Threshold", 0, 127, 72);
     addIntParam (layout, "fxCompGain", "Gain", 0, 127, 42);
     addIntParam (layout, "fxCompMix", "Mix", 0, 127, 0);
+
+    // Master filter of the ENTROPIA chain (LP left of centre, HP right of it).
+    // Stored 0..127 with 64 = neutral/open, displayed symmetrically -63..+63.
+    {
+        auto attrs = AudioParameterIntAttributes().withStringFromValueFunction (
+            [] (int value, int)
+            {
+                const int v = jlimit (0, 127, value);
+                const int sym = v >= 64
+                                    ? v - 64
+                                    : roundToInt ((double) (v - 64) * 63.0 / 64.0);
+                return sym > 0 ? String ("+") + String (sym) : String (sym);
+            });
+        layout.add (std::make_unique<AudioParameterInt> (
+            ParameterID { "fxFilter", 1 }, "Master Filter", 0, 127, 64, attrs));
+    }
+    addIntParam (layout, "fxFilterReso", "Filter Reso", 0, 127, 0);
 
     // Per-voice sends into the ENTROPIA MOD FX buses (Delay, Ring, Reverb x 6 voices).
     // Engine ids: LXR_FX_SEND + bus * 6 + voice; 0..127 raw, default 0.

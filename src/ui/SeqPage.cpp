@@ -181,7 +181,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         if (selected < 0 || selected >= schlag::kNumPatterns)
             return;
         patternIndex = selected;
-        playhead = 0;
+        playheads.fill(0);
         if (auto* model = activeModel())
         {
             model->requestPattern(patternIndex, true);
@@ -243,7 +243,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         }
         updatePatternLabel();
         prevButton.flashFor(120);
-        playhead = 0;
+        playheads.fill(0);
         repaint();
     };
     nextButton.onClick = [this]
@@ -256,7 +256,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         }
         updatePatternLabel();
         nextButton.flashFor(120);
-        playhead = 0;
+        playheads.fill(0);
         repaint();
     };
     loadPatternButton.onClick = [this]
@@ -450,7 +450,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     lock2Choice->setBounds(276, 408 + rowShift, 200, 46);
     updateLockChooser();
 
-    // KIT FOLLOW / NOTE LOCK segment pairs below the lock row.
+    // PRESETS CHANGE KITS / PRESETS SET NOTES segment pairs below the lock row.
     auto setupOptionButton = [this](int index, const String& text, int segment)
     {
         auto button = std::make_unique<MacroSixPushButton>(text);
@@ -466,15 +466,15 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     setupOptionButton(1, "ON", 1);
     setupOptionButton(2, "OFF", 0);
     setupOptionButton(3, "ON", 1);
-    // First row: KIT FOLLOW and NOTE LOCK sit beside SEQ ON/OFF.
-    seqOptionButtons[0]->setBounds(208, 4, 52, 26);
-    seqOptionButtons[1]->setBounds(260, 4, 52, 26);
-    seqOptionButtons[2]->setBounds(394, 4, 52, 26);
-    seqOptionButtons[3]->setBounds(446, 4, 52, 26);
-    seqOptionButtons[0]->setTooltip("ON: choosing a preset in the main preset dropdown also loads its associated pattern.");
-    seqOptionButtons[1]->setTooltip("ON: choosing a preset in the main preset dropdown also loads its associated pattern.");
-    seqOptionButtons[2]->setTooltip("ON: every step plays at the pitch set in the kit; the note stored in the pattern is ignored.");
-    seqOptionButtons[3]->setTooltip("ON: every step plays at the pitch set in the kit; the note stored in the pattern is ignored.");
+    // First row: PRESETS CHANGE KITS and PRESETS SET NOTES sit beside SEQ ON/OFF.
+    seqOptionButtons[0]->setBounds(268, 4, 52, 26);
+    seqOptionButtons[1]->setBounds(320, 4, 52, 26);
+    seqOptionButtons[2]->setBounds(510, 4, 52, 26);
+    seqOptionButtons[3]->setBounds(562, 4, 52, 26);
+    seqOptionButtons[0]->setTooltip("ON: selecting a preset in the main preset dropdown also loads its associated pattern. Loading patterns in SEQ never changes the kit.");
+    seqOptionButtons[1]->setTooltip("ON: selecting a preset in the main preset dropdown also loads its associated pattern. Loading patterns in SEQ never changes the kit.");
+    seqOptionButtons[2]->setTooltip("ON: presets set notes - every step plays at the pitch of the loaded preset; the note stored in the pattern is ignored.");
+    seqOptionButtons[3]->setTooltip("ON: presets set notes - every step plays at the pitch of the loaded preset; the note stored in the pattern is ignored.");
 
     auto attachOption = [this](const char* id, int offIndex, int onIndex,
                                std::unique_ptr<ParameterAttachment>& attachment)
@@ -566,7 +566,7 @@ void PatternPage::patternSetLoaded()
 {
     patternIndex = 0;
     selectedTrack = 0;
-    playhead = 0;
+    playheads.fill(0);
     refreshFromModel();
     // Loading a pattern set in SEQ only replaces the pattern slots; the
     // current kit stays untouched.
@@ -657,7 +657,7 @@ void PatternPage::loadPatternLocation (const schlag::PresetManager::PatternLocat
 void PatternPage::showPattern (int nr)
 {
     patternIndex = jlimit (0, schlag::kNumPatterns - 1, nr);
-    playhead = 0;
+    playheads.fill(0);
     if (auto* model = activeModel())
     {
         model->requestPattern (patternIndex, true);
@@ -773,7 +773,9 @@ void PatternPage::paint(Graphics& g)
             }
             g.fillRoundedRectangle(cell, 1.5f);
 
-            if (playing && playhead == s)
+            // Each lane has its own playhead: a shorter track wraps without
+            // moving the playhead markers of the longer tracks.
+            if (playing && playheads[(size_t) t] == s)
             {
                 g.setColour(color::text::primaryWhite);
                 g.drawRoundedRectangle(cell.expanded(0.5f), 1.5f, 1.2f);
@@ -838,13 +840,13 @@ void PatternPage::paint(Graphics& g)
         g.fillRoundedRectangle(bar, 1.5f);
     }
 
-    // First-row captions for KIT FOLLOW / NOTE LOCK, plus PRESET PATTERN
-    // above its bottom-row button.
+    // First-row captions for PRESETS CHANGE KITS / PRESETS SET NOTES, plus
+    // PRESET PATTERN above its bottom-row button.
     g.setFont(Font(klangfont::options(9.0f, Font::bold)));
     g.setColour(color::text::labelGray);
-    g.drawText("KIT FOLLOW", 134, 4, 70, 26,
+    g.drawText("PRESETS CHANGE KITS", 134, 4, 132, 26,
                Justification::centredLeft, false);
-    g.drawText("NOTE LOCK", 326, 4, 64, 26,
+    g.drawText("PRESETS SET NOTES", 386, 4, 120, 26,
                Justification::centredLeft, false);
     if (presetPatternChoices.size() > 1)
         g.drawText("PRESET PATTERN", 410, 462 + rowShift, 180, 16,
@@ -1331,7 +1333,8 @@ void PatternPage::timerCallback()
         playButton.setToggleState(playing, dontSendNotification);
         recButton.setToggleState(recording, dontSendNotification);
 
-        playhead = running ? (int) model->stepIndex(selectedTrack) : 0;
+        for (int t = 0; t < 7; ++t)
+            playheads[(size_t) t] = running ? (int) model->stepIndex(t) : 0;
         updatePatternLabel();
         repaint();
         return;
@@ -1339,6 +1342,8 @@ void PatternPage::timerCallback()
 
     if (! playing)
         return;
-    playhead = (playhead + 1) % 64;
+    for (int t = 0; t < 7; ++t)
+        playheads[(size_t) t] = (playheads[(size_t) t] + 1)
+                                   % jmax (1, lengthAt (t));
     repaint();
 }

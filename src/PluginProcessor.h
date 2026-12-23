@@ -182,8 +182,6 @@ private:
     std::atomic<float>* noteLockPtr = nullptr;
     std::atomic<float>* morphOnPtr = nullptr;
     std::atomic<float>* morphKitBPtr = nullptr;
-    std::array<std::atomic<float>*, 6> morphVoicePtrs {};
-    std::array<std::atomic<float>*, 6> morphTargetPtrs {};
     std::array<std::atomic<float>*, 6> voiceMorphPtrs {};
     // Own Catalyst morph target of the loaded preset (audio-thread snapshot).
     std::atomic<std::shared_ptr<const std::array<uint8_t, schlag::kMorphTargetSize>>>

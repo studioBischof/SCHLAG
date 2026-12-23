@@ -32,6 +32,7 @@ struct FxEntry
 
 const FxEntry kFxEntries[] = {
     { "fxDelayType", LXR_FX_DELAY_TYPE, true },
+    { "fxDelaySync", LXR_FX_DELAY_SYNC, true },
     { "fxDelayTime", LXR_FX_DELAY_TIME, false },
     { "fxDelayRange", LXR_FX_DELAY_RANGE, false },
     { "fxDelayTone", LXR_FX_DELAY_TONE, false },
@@ -61,6 +62,8 @@ const FxEntry kFxEntries[] = {
     { "fxCompThresh", LXR_FX_COMP_THRESH, false },
     { "fxCompGain", LXR_FX_COMP_GAIN, false },
     { "fxCompMix", LXR_FX_COMP_MIX, false },
+    { "fxFilter", LXR_FX_FILTER, false },
+    { "fxFilterReso", LXR_FX_FILTER_RESO, false },
 };
 
 } // namespace
@@ -101,11 +104,7 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     morphOnPtr = apvts.getRawParameterValue ("morphOn");
     morphKitBPtr = apvts.getRawParameterValue ("morphKitB");
     for (int i = 0; i < 6; ++i)
-    {
-        morphVoicePtrs[(size_t) i] = apvts.getRawParameterValue ("morphVoice" + juce::String (i + 1));
-        morphTargetPtrs[(size_t) i] = apvts.getRawParameterValue ("morphTarget" + juce::String (i + 1));
         voiceMorphPtrs[(size_t) i] = apvts.getRawParameterValue ("voiceMorph" + juce::String (i + 1));
-    }
     sentVoiceMorphRaw.fill (-1);
     presetManager.onMorphTargetChanged = [this] { updatePresetMorphTargetFromState(); };
     updatePresetMorphTargetFromState();
@@ -283,33 +282,22 @@ void SchlagAudioProcessor::syncParameters()
     const bool morphOn = morphOnPtr != nullptr && morphOnPtr->load() > 0.5f;
     const int morphPercent = morphPtr != nullptr ? (int) std::lround ((double) morphPtr->load()) : 0;
 
-    // Per-voice morph depth: the APVTS voiceMorphN (0..100 %) sets the engine
-    // baseline (0..127 raw); step locks on the voice-morph destinations
-    // temporarily override it inside the engine, so read the effective value
-    // back before evaluating the morph.
-    uint8_t voiceMask = 0;
-    for (size_t i = 0; i < morphVoicePtrs.size(); ++i)
-        if (morphVoicePtrs[i] != nullptr && morphVoicePtrs[i]->load() > 0.5f)
-            voiceMask |= (uint8_t) (1u << i);
-    // All six OFF means all voices (same as all ON).
-    voiceMask = schlag::effectiveMorphVoiceMask (voiceMask);
-
+    // Per-voice morph amount: voiceMorphN (0..100 %) sets the engine baseline
+    // (0..127 raw); step locks on the voice-morph destinations temporarily
+    // override it inside the engine, so read the effective value back.
+    // Voice morph always targets embedded Kit B; morphVoiceN only filters the
+    // "I feel lucky" dice, never morphing itself.
     schlag::MorphContext ctx;
-    ctx.voiceMask = voiceMask;
+    ctx.voiceMask = 0x3f;
     const int global255 = schlag::morphAmount255 (morphPercent);
     ctx.globalAmount = (uint8_t) global255;
-    const auto targetSnapshot = presetMorphTargetData.load (std::memory_order_acquire);
-    if (morphOn && morphPercent > 0)
-    {
-        if (morphKitBPtr != nullptr)
-            ctx.kitB = schlag::embeddedPresetKitData ((int) std::lround ((double) morphKitBPtr->load()));
-        ctx.presetTarget = targetSnapshot != nullptr ? targetSnapshot->data() : nullptr;
-    }
+    if (morphOn && morphKitBPtr != nullptr)
+        ctx.kitB = schlag::embeddedPresetKitData ((int) std::lround ((double) morphKitBPtr->load()));
     for (int i = 0; i < 6; ++i)
     {
         const int depthPercent = voiceMorphPtrs[(size_t) i] != nullptr
                                      ? std::clamp ((int) std::lround ((double) voiceMorphPtrs[(size_t) i]->load()), 0, 100)
-                                     : 100;
+                                     : 0;
         const int16_t raw127 = (int16_t) std::clamp ((depthPercent * 127 + 50) / 100, 0, 127);
         if (sentVoiceMorphRaw[(size_t) i] != raw127)
         {
@@ -318,11 +306,8 @@ void SchlagAudioProcessor::syncParameters()
         }
         const int effectiveRaw = std::clamp ((int) engine.voiceMorph ((uint8_t) i), 0, 127);
         ctx.voiceAmount[(size_t) i] =
-            (uint8_t) std::clamp ((global255 * effectiveRaw + 63) / 127, 0, 255);
-        ctx.targetPreset[(size_t) i] =
-            morphTargetPtrs[(size_t) i] != nullptr && morphTargetPtrs[(size_t) i]->load() > 0.5f
-                ? (uint8_t) 1
-                : (uint8_t) 0;
+            (uint8_t) std::clamp ((effectiveRaw * 255 + 63) / 127, 0, 255);
+        ctx.targetPreset[(size_t) i] = 0;
     }
 
     for (const auto& p : lxrParams)
@@ -1117,9 +1102,8 @@ void SchlagAudioProcessor::applyMorphKitA (int index)
         return;
     if (! presetManager.loadPreset (index, apvts))
         return;
-    // Loading a new Kit A starts a fresh morph: knob back to 0.
-    if (auto* morphParam = apvts.getParameter ("morph"))
-        morphParam->setValueNotifyingHost (morphParam->convertTo0to1 (0.0f));
+    // Loading a new Kit A starts a fresh morph: Master and voice knobs back to 0.
+    schlag::resetMorphAmounts (apvts, false);
     // Flush the loaded kit immediately into the current undo transaction.
     apvts.copyState();
 }

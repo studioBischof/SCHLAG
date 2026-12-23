@@ -151,34 +151,40 @@ wins over the saved UI state.
 
 <a id="Header Knobs"></a>
 
-### TUNE, MORPH, SMP RATE, MASTER
+### TUNE, SMP RATE, FILTER, MASTER
 
 > **What:** The four knobs at the right of the top row control global master
 > values:
 >
 > - **TUNE** (`masterTune`, -24 .. +24 semitones, shown with sign): master
 >   transpose applied to played MIDI/keyboard notes.
-> - **MORPH** (`morph`, 0 .. 100): the current A/B morph amount.
 > - **SMP RATE** (`p114`, Master Sample Rate, 1 .. 127): global sample-rate
 >   reduction of the LXR engine.
+> - **FILTER** (`fxFilter`, 0 .. 127, default 64): master filter of the
+>   ENTROPIA FX chain. Left of centre is a low pass (towards 50 Hz), centre is
+>   open, right of centre is a high pass (up to 8 kHz).
 > - **MASTER** (`masterVolume`, 0 .. 100): output volume after the engine.
 >
 > **Effect:** TUNE shifts the pitch of notes played into the plugin (MIDI
 > notes and keyboard/MIDI Solo) without changing stored step notes or kit
 > tuning. SMP RATE reduces the
 > internal sample rate of all six voices for lo-fi grit; value 1 is the extreme
-> left setting and remains audible, and 0 is clamped to 1. MASTER scales the
+> left setting and remains audible, and 0 is clamped to 1. FILTER sweeps the
+> whole kit through the ENTROPIA master filter (LP left, HP right); its
+> resonance is set on the FX page. MASTER scales the
 > summed output with a short smoothed gain.
 >
 > **Use:** TUNE transposes a whole kit to fit a track; SMP RATE turns clean
-> drums into crunchy 8/12-bit-style material; MORPH blends between two kits;
-> MASTER balances the plugin inside a project.
+> drums into crunchy 8/12-bit-style material; FILTER is a quick DJ-style
+> master sweep; MASTER balances the plugin inside a project. Morph is on the
+> MORPH page.
 >
 > **Details:** Values appear in place of the captions while dragging; double-
 > clicking a knob resets it to its parameter default. TUNE is applied when a
 > note is triggered (`note + tune`, clamped to 0..127). The header output
 > meter sits to the right of MASTER and shows the master output peak after
-> volume with a short release.
+> volume with a short release. The same filter and its resonance also sit in
+> the FX page's MASTER INSERTS frame (`fxFilter`, `fxFilterReso`).
 
 <a id="Solo Keys"></a>
 
@@ -973,7 +979,7 @@ zero-delay-feedback model. The FILTER card contains **Filter Type**,
 
 Every voice has its own LFO; the LFO can modulate one freely chosen target
 parameter on any voice. Each voice's LFO card shows `Wave`, `Freq` (shown as
-`Rate` while Sync is on), `Amt`, `Sync`, `Retrig`, `Phase` and `Dest`.
+`Beats` while Sync is on), `Amt`, `Sync`, `Retrig`, `Phase` and `Dest`.
 
 <a id="LFO Wave"></a>
 
@@ -999,18 +1005,18 @@ parameter on any voice. Each voice's LFO card shows `Wave`, `Freq` (shown as
 
 <a id="LFO Freq and Sync"></a>
 
-### Freq / Rate and Sync
+### Freq / Beats and Sync
 
 > **What:** With **Sync** Off, **Freq** sets the free-running LFO rate. With
-> **Sync** On, the same knob cell becomes **Rate** (caption `Rate`) and selects
+> **Sync** On, the same knob cell becomes **Beats** (caption `Beats`) and selects
 > the clock-sync division. **Sync** itself is an `Off | On` switch; the
 > underlying engine parameter is a 12-choice value: 0 = Off, 1..11 = the sync
-> divisions. The Rate choices are `4/1`, `2/1`, `1/1`, `1/2`, `1/3`, `1/4`,
+> divisions. The Beats choices are `4/1`, `2/1`, `1/1`, `1/2`, `1/3`, `1/4`,
 > `1/6`, `1/8`, `1/12`, `1/16`, `1/32`.
 >
 > **Effect:** With Sync Off, **Freq** controls the LFO rate manually and the
 > knob is labelled `Freq`. With Sync On, the LFO cycles at the host/sequencer
-> tempo selected on the **Rate** knob; the free-running Freq value is not used
+> tempo selected on the **Beats** knob; the free-running Freq value is not used
 > while synced (the firmware ignores the manual Freq parameter in sync mode,
 > per the LXR manual). Switching Sync On starts at `1/4` (unless a division
 > was already selected before); switching Sync back off shows **Freq** again
@@ -1023,12 +1029,13 @@ parameter on any voice. Each voice's LFO card shows `Wave`, `Freq` (shown as
 >
 > **Details:** The **Sync** control is a dedicated Off/On switch (`Off` /
 > `On`). In Sync Off the knob cell shows **Freq**; in Sync On the Freq knob is
-> hidden and a separate **Rate** knob is shown in the same cell with the
-> division labels. The engine parameters are p179..p184 (one per voice). The
-> LFO clock is driven by the host/sequencer position (the clock follows the
-> host PPQ, including CLAP block splits). The old hardware "Voice" destination
-> helper is hidden (see `Dest`), and the Dest dropdown directly selects the
-> target voice/parameter.
+> hidden and a separate **Beats** knob is shown in the same cell with the
+> division labels. The same toggle + Beats knob pattern is used for the FX
+> page Delay and Ring Mod LFO sync. The engine parameters are p179..p184 (one
+> per voice). The LFO clock is driven by the host/sequencer position (the
+> clock follows the host PPQ, including CLAP block splits). The old hardware
+> "Voice" destination helper is hidden (see `Dest`), and the Dest dropdown
+> directly selects the target voice/parameter.
 
 <a id="LFO Amt, Retrig and Phase"></a>
 
@@ -1240,9 +1247,9 @@ SCHLAG has two FX engines, selected by **FX On** (`fxOn`, mirrored by the
 header power toggle):
 
 - **ON (default) - ENTROPIA MOD FX:** a master chain with per-voice sends to
-  Delay, Ring Mod and Reverb, followed by master Drive and Compressor. This is
-  the FX page shown in the editor and the mode that all FX page controls
-  drive.
+  Delay, Ring Mod and Reverb, followed by the master Filter, Drive and
+  Compressor. This is the FX page shown in the editor and the mode that all
+  FX page controls drive.
 - **OFF - CLASSIC:** the original LXR single-FX bus (the firmware's own FX
   path, one effect at a time on the LXR). In CLASSIC mode the ENTROPIA
   parameters are not applied; use this mode to compare with the original LXR
@@ -1250,8 +1257,8 @@ header power toggle):
   classic FX parameter editors; switching the FX toggle OFF selects this mode.
 
 The page layout is a 3-column card grid: top row `SENDS`, `DELAY`, `REVERB`;
-bottom row `RING MOD` and `MASTER INSERTS` (containing `DRIVE` and
-`COMPRESSOR`). A value readout appears above a send cell while dragging;
+bottom row `RING MOD` and `MASTER INSERTS` (containing `FILTER` above `DRIVE`
+and `COMPRESSOR`). A value readout appears above a send cell while dragging;
 general knobs show values in their captions while dragging and reset to their
 defaults on double-click. Send cells reset to 0 on double-click.
 
@@ -1288,8 +1295,12 @@ defaults on double-click. Send cells reset to 0 on double-click.
 >
 > - **Type**: `DELAY` (normal delay) or `PING-PONG` (alternating left/right
 >   repeats).
-> - **Time**: delay time.
-> - **Range**: delay time range/short-to-long scaling.
+> - **Sync**: `OFF | ON` switch for tempo sync. When On, the Time knob cell
+>   becomes **Beats**, selecting a fraction of a 4/4 bar: `1/32`, `1/16`,
+>   `1/12`, `1/8`, `1/6`, `3/16`, `1/4`, `1/3`, `3/8`, `1/2`.
+> - **Time**: delay time (free mode; hidden while Sync is On).
+> - **Range**: delay time range/short-to-long scaling (free mode only; dimmed
+>   while Sync is On).
 > - **Tone**: filter/tone colour in the delay path.
 > - **Feedback**: number of repeats/feedback amount.
 > - **Return**: wet return level of the delay bus.
@@ -1298,19 +1309,24 @@ defaults on double-click. Send cells reset to 0 on double-click.
 > delays/flanger-like modulation on the hardware); Feedback keeps repeats
 > regenerating; Tone darkens or brightens the repeats; Return sets how loud
 > the wet bus is mixed back. Type switches between straight stereo delay and
-> ping-pong. The delay is an algorithm from the LXR firmware's Delay
-> (`Delay.c`) used as an ENTROPIA send return.
+> ping-pong. With Sync On the delay length is locked to the host/sequencer
+> tempo (the Beats value is a bar fraction, e.g. `1/4` = one beat = 500 ms at
+> 120 BPM) and Range is ignored. The delay is an algorithm from the LXR
+> firmware's Delay (`Delay.c`) used as an ENTROPIA send return.
 >
-> **Use:** Time short for slapback/ambience or long for echoes; high
-> Feedback for dub-style trails; Tone darker for natural echoes; Return to
-> balance against dry voices. Range low plus modulation can yield flanger/
-> comb-like effects (an LXR manual tip).
+> **Use:** Time short for slapback/ambience or long for echoes; Sync with
+> `1/4` or `1/8` for tempo-locked drums; high Feedback for dub-style trails;
+> Tone darker for natural echoes; Return to balance against dry voices. Range
+> low plus modulation can yield flanger/comb-like effects (an LXR manual tip).
 >
 > **Details:** There is no Mix knob on Delay: the sends determine how much
 > signal enters and Return sets the bus level. Changing Type restarts the
 > delay from silence (the FX RAM is cleared). Defaults follow the ENTROPIA
-> reference (Time 62, Range 44, Tone 72, Feedback 50, Return 84; Type DELAY).
-> The delay is a shared bus: all voices with send > 0 are summed into it.
+> reference (Time 62, Range 44, Tone 72, Feedback 50, Return 84; Type DELAY,
+> Sync OFF). The delay is a shared bus: all voices with send > 0 are summed
+> into it. Tempo sync uses the same host/sequencer tempo as the voice LFO;
+> divisions longer than the delay buffer are clamped (about 0.74 s normal,
+> 0.37 s ping-pong).
 
 <a id="Reverb"></a>
 
@@ -1353,10 +1369,11 @@ defaults on double-click. Send cells reset to 0 on double-click.
 > - **Return**: wet level of the ring-mod bus.
 > - **LFO Wave**: `SINE`, `TRI`, `SAW`, `SQUARE`, `RANDOM`.
 > - **LFO Rate**: free-running LFO rate (0.05..20 Hz across the 0..127
->   parameter range).
+>   parameter range; hidden while Sync is On).
 > - **LFO Depth**: modulation depth of the carrier frequency, up to three
 >   octaves either way.
-> - **Sync**: `FREE` or a tempo-synchronised cycle length: `4 BARS`,
+> - **Sync**: `OFF | ON` switch. When On, the LFO Rate knob cell becomes
+>   **Beats** and selects a tempo-synchronised cycle length: `4 BARS`,
 >   `2 BARS`, `1 BAR`, `1/2 .`, `1/2`, `1/4 .`, `1/2 T`, `1/4`, `1/8 .`,
 >   `1/4 T`, `1/8`, `1/8 T`, `1/16`, `1/16 T`, `1/32`.
 >
@@ -1367,7 +1384,7 @@ defaults on double-click. Send cells reset to 0 on double-click.
 > carrier up and down in octaves with the LFO Wave, creating sweeping
 > metallic/bell-like effects. LFO Rate sets the free speed; with Sync active
 > the LFO follows the host tempo and locks its phase to the host position
-> (so its cycle length is one of the listed note lengths). Return sets the
+> (so its cycle length is one of the Beats note lengths). Return sets the
 > wet bus level.
 >
 > **Use:** Bass/percussion robot voices, bell-like snare/cymbal sidebands,
@@ -1377,7 +1394,7 @@ defaults on double-click. Send cells reset to 0 on double-click.
 >
 > **Details:** Defaults follow the ENTROPIA reference: Wave RECT, Freq on the
 > 0.3 setting (about 264 Hz), Return 127, LFO Rate 0.4 (about 0.33 Hz), LFO
-> Depth 0, LFO Wave SINE, Sync FREE. Frequencies are clamped to 8 kHz
+> Depth 0, LFO Wave SINE, Sync OFF. Frequencies are clamped to 8 kHz
 > maximum in the engine. The ring modulator has no feedback tail: when its
 > input is silent it outputs nothing. Like the other ENTROPIA FX it is a
 > send return with no separate Mix knob. Sync uses the host/sequencer beat
@@ -1449,18 +1466,33 @@ defaults on double-click. Send cells reset to 0 on double-click.
 
 <a id="Master Filter"></a>
 
-### Master Filter (not exposed)
+### Master Filter (Master Insert)
 
-> **What:** The ENTROPIA engine code contains a master stereo state-variable
-> filter (low pass left of centre, high pass right, with resonance), but the
-> SCHLAG FX page deliberately does not expose it yet.
+> **What:** The ENTROPIA engine's master stereo state-variable filter. It sits
+> at the top of the `MASTER INSERTS` frame (above `DRIVE` and `COMPRESSOR`)
+> and is also available as the header's **FILTER** knob. Controls:
 >
-> **Use:** Use the per-voice FILTER cards and the master Drive/Compressor for
-> tone shaping.
+> - **Filter** (`fxFilter`, 0..127, default 64): low pass left of centre,
+>   open/off at centre 64, high pass right of centre.
+> - **Reso** (`fxFilterReso`, 0..127, default 0): resonance around the filter
+>   cutoff.
 >
-> **Details:** The engine's filter parameters are left at their neutral
-> default (0.5 = open/off), so no hidden filtering occurs. A future UI option
-> may expose it; it is not a current SCHLAG parameter.
+> **Effect:** The filter processes the summed kit after the Delay/Ring/Reverb
+> returns and before Drive and Compressor (chain order: Filter → Drive →
+> Compressor). Left of centre rolls off highs (from 20 kHz down towards 50 Hz
+> LP); right of centre thins lows (from 20 Hz up towards 8 kHz HP). At the
+> default centre the filter is effectively open, so existing presets sound
+> unchanged.
+>
+> **Use:** DJ-style master low-pass/high-pass sweeps, tightening a busy kit
+> with a gentle low pass, or adding resonance for a screaming master filter.
+> The header knob is the fast performance control; the FX card shows/sets the
+> detailed Filter and Reso values.
+>
+> **Details:** Engine IDs `LXR_FX_FILTER` and `LXR_FX_FILTER_RESO`
+> (`lxr_entropia.c`); parameters are stored in the preset/state. The filter
+> only runs in ENTROPIA MOD FX (`fxOn` ON); in CLASSIC mode the original LXR
+> FX bus is used instead.
 
 <a id="Sequencer"></a>
 

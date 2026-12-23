@@ -846,16 +846,13 @@ inline void randomizeVoices (juce::AudioProcessorValueTreeState& apvts, uint32_t
 {
     using namespace randomkit;
 
-    // Respect the Morph page's "Morph only selected Voices" switches: roll
-    // only the selected voices; all six OFF means all voices (same rule as
-    // effectiveMorphVoiceMask).
+    // Respect the RANDOM card's Selected Voices switches: roll only the
+    // selected voices. All six OFF means no voice is randomized.
     uint8_t voiceMask = 0;
     for (int i = 0; i < 6; ++i)
         if (const auto* v = apvts.getRawParameterValue ("morphVoice" + juce::String (i + 1)))
             if (v->load() > 0.5f)
                 voiceMask |= (uint8_t) (1u << i);
-    if (voiceMask == 0)
-        voiceMask = 0x3f;
 
     Rng rng (seed);
     const float wildness = 0.25f + rng.unit() * 0.45f; // 0.25 .. 0.70
@@ -884,8 +881,12 @@ inline void randomizeVoices (juce::AudioProcessorValueTreeState& apvts, uint32_t
         }
     }
 
-    // The random sound is the new base (kit A) for morph.
+    // The random sound is the new base (kit A) for morph: clear Master and
+    // per-voice amounts too.
     if (auto* morph = apvts.getParameter ("morph"))
         morph->setValueNotifyingHost (morph->convertTo0to1 (0.0f));
+    for (int i = 1; i <= 6; ++i)
+        if (auto* v = apvts.getParameter ("voiceMorph" + juce::String (i)))
+            v->setValueNotifyingHost (v->convertTo0to1 (0.0f));
 }
 } // namespace schlag
