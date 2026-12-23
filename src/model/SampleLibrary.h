@@ -1,9 +1,9 @@
 #pragma once
 
-// User-sample library (Catalyst Edition user samples): the 9 embedded
-// Catalyst WAVs plus WAV files imported into Documents/SCHLAG/samples.
-// Engine osc waveform bytes 0..5 are the stock waveforms; 6..6+N-1 index
-// these samples (OSC_SAMPLE_START = 6).
+// User-sample library: the 9 embedded Catalyst WAVs plus the 16 embedded
+// TR-Patches WAVs (Björn Fogelberg's TR-707/808/909 patch set) and WAV files
+// imported into Documents/SCHLAG/samples. Engine osc waveform bytes 0..5 are
+// the stock waveforms; 6..6+N-1 index these samples (OSC_SAMPLE_START = 6).
 
 #include <juce_core/juce_core.h>
 
@@ -25,6 +25,7 @@ struct SampleEntry
     uint32_t sampleRate = 44100u; // source WAV sample rate (original-speed playback)
     bool looped = false;
     bool userImported = false; // true = from Documents/SCHLAG/samples
+    juce::String folder;      // menu bank/folder display name ("Catalyst", "TR-Patches", "Imported Samples")
 };
 
 class SampleLibrary
@@ -32,6 +33,19 @@ class SampleLibrary
 public:
     static constexpr int kStockWaves = 6;
     static constexpr int kMaxSamples = 248;
+
+    // Sample bank / folder display names used by the wave menu.
+    static constexpr const char* kFolderCatalystSamples = "Catalyst";
+    static constexpr const char* kFolderTrPatches = "TR-Patches";
+    static constexpr const char* kFolderImportedSamples = "Imported Samples";
+
+    // One submenu group: folder name plus the flat sample indices it contains
+    // (indices stay 0..N-1 in library order; folders only group the menu).
+    struct SampleFolder
+    {
+        juce::String name;
+        std::vector<int> indices;
+    };
 
     static SampleLibrary& instance();
 
@@ -62,7 +76,7 @@ public:
     juce::String sampleDisplayName (int sampleIndex) const;
 
     // Applies the same display rule to a raw sample stem (shared by the
-    // embedded Catalyst samples and the user sample folder).
+    // embedded Catalyst/TR-Patches samples and the user sample folder).
     static juce::String displayLabelForName (const juce::String& rawStem);
 
     // Canonical filename for a sample index (preset references use this name).
@@ -75,7 +89,31 @@ public:
     // by name, free slots as "sN").
     juce::StringArray waveChoiceNames() const;
 
+    // Non-empty sample folders in deterministic first-appearance order
+    // (Catalyst, TR-Patches, Imported Samples), with flat indices.
+    std::vector<SampleFolder> sampleFolders() const;
+    // Folder display name of one flat sample index (empty when out of range).
+    juce::String folderForIndex (int sampleIndex) const;
+
+    // Slot overflow bookkeeping for the most recent rescan(): number of WAV
+    // files in the user sample folder that could not be loaded because all
+    // kMaxSamples slots were already taken.
+    int overflowCount() const { return overflowCounter.load (std::memory_order_acquire); }
+    int occupiedSlots() const;
+    int freeSlots() const;
+    // Human-readable warning body (248 limit, occupied/free slots, skipped
+    // files, folder path); empty when nothing was skipped.
+    juce::String overflowWarningText() const;
+    static juce::String overflowWarningText (int occupied, int maxSlots, int skipped,
+                                             const juce::String& folderPath);
+
     static juce::File userSamplesDir();
+
+    // Test hook: redirect the user sample folder scan to another directory
+    // (empty file restores Documents/SCHLAG/samples). The caller must rescan
+    // afterwards and restore/clear the override when done.
+    void setUserSamplesDirOverride (const juce::File& dir);
+    juce::File activeUserSamplesDir() const;
 
     // Copies every .wav found under sourceFolder (recursively) into the user
     // sample folder and rescans. Files whose relative path or parent folder
@@ -92,8 +130,12 @@ private:
     void ensureScanned() const;
 
     mutable std::mutex entriesMutex;
+    mutable std::mutex dirOverrideMutex;
     std::shared_ptr<const std::vector<SampleEntry>> entriesPtr;
     std::atomic<int> generationCounter { 0 };
+    std::atomic<int> overflowCounter { 0 };
     std::atomic<bool> scanned { false };
+    juce::File userDirOverride;
+    bool hasUserDirOverride = false;
 };
 } // namespace schlag

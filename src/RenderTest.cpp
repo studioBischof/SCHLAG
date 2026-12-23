@@ -496,6 +496,59 @@ int runGraphsTest()
         }
     }
 
+    // ---- Coarse knob: value range stays -60..+67 (MIDI note 0..127 around
+    // note 60) but zero sits exactly at the centre of the rotary travel.
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        editor.setVoice (0);
+        auto* knob = findComponentIf<polyui::MacroSixKnob> (
+            editor, [] (polyui::MacroSixKnob* k)
+            {
+                return k->getParameterId() == "p8";
+            });
+        auto* slider = knob != nullptr
+                           ? findComponentIf<polytheme::MacroSixSlider> (
+                                 *knob, [] (polytheme::MacroSixSlider*) { return true; })
+                           : nullptr;
+        auto* driveKnob = findComponentIf<polyui::MacroSixKnob> (
+            editor, [] (polyui::MacroSixKnob* k)
+            {
+                return k->getParameterId() == "p128";
+            });
+        auto* driveSlider = driveKnob != nullptr
+                                ? findComponentIf<polytheme::MacroSixSlider> (
+                                      *driveKnob,
+                                      [] (polytheme::MacroSixSlider*) { return true; })
+                                : nullptr;
+        auto* p128Param = proc->getAPVTS().getParameter ("p128");
+        const float p128Default = p128Param != nullptr
+                                      ? p128Param->convertFrom0to1 (p128Param->getDefaultValue())
+                                      : -1.0f;
+        const bool rangeOk = slider != nullptr
+                             && std::abs (slider->getMinimum() - (-60.0)) < 0.01
+                             && std::abs (slider->getMaximum() - 67.0) < 0.01;
+        const bool centreOk = slider != nullptr
+                              && std::abs (slider->valueToProportionOfLength (0.0) - 0.5) < 0.001
+                              && std::abs (slider->valueToProportionOfLength (-60.0) - 0.0) < 0.001
+                              && std::abs (slider->valueToProportionOfLength (67.0) - 1.0) < 0.001
+                              && std::abs (slider->valueToProportionOfLength (-30.0) - 0.25) < 0.001
+                              && std::abs (slider->valueToProportionOfLength (33.5) - 0.75) < 0.001
+                              && std::abs (slider->proportionOfLengthToValue (0.5) - 0.0) < 0.01
+                              && std::abs (slider->proportionOfLengthToValue (0.0) - (-60.0)) < 0.01
+                              && std::abs (slider->proportionOfLengthToValue (1.0) - 67.0) < 0.01;
+        check (rangeOk, "Coarse keeps the -60..+67 value range");
+        check (centreOk, "Coarse knob draws/drags zero at the centre of its travel");
+        check (slider != nullptr && slider->isDoubleClickReturnEnabled()
+                   && std::abs (slider->getDoubleClickReturnValue()) < 0.001,
+               "Coarse double-click default is 0");
+        check (driveSlider != nullptr && driveSlider->isDoubleClickReturnEnabled()
+                   && std::abs (driveSlider->getDoubleClickReturnValue()) < 0.001
+                   && std::abs (p128Default) < 0.001,
+               "Filter Drive default and double-click return value are 0");
+    }
+
     std::cout << "graphs: " << (failures == 0 ? "OK" : "FAILED") << "\n";
     return failures == 0 ? 0 : 2;
 }
@@ -1498,6 +1551,90 @@ int runSeqEditTest()
             check (updatedIndex >= 0
                    && updatedList[(size_t) updatedIndex].description == "Updated via Save",
                    "Save dialog updates the description in place");
+        }
+
+        // Save on an embedded factory preset opens the in-place dialog
+        // (no Save As folder/name fields) and stores an override under
+        // .factory_overrides; the preset stays in its factory folder and no
+        // user preset entry is created.
+        auto* combo = findComponentIf<polyui::PresetComboBox> (
+            component, [] (polyui::PresetComboBox*) { return true; });
+        const int tekknoIndex = tempController.manager.findPresetIndexByName ("TEKKNO");
+        polyui::BrowserPopup* browser = nullptr;
+        if (combo != nullptr && combo->onShowPopup != nullptr)
+        {
+            combo->onShowPopup();
+            browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+        }
+        if (browser != nullptr && browser->onEntryChosen != nullptr && tekknoIndex >= 0)
+        {
+            browser->onEntryChosen (tekknoIndex);
+            browser->setVisible (false);
+        }
+        check (tekknoIndex >= 0 && combo != nullptr
+               && combo->getSelectedId() == tekknoIndex + 1,
+               "factory preset TEKKNO selected in the header dropdown");
+        int userCountBeforeFactorySave = 0;
+        const int factoryListSizeBefore =
+            (int) tempController.manager.getPresets().size();
+        for (const auto& info : tempController.manager.getPresets())
+            if (info.kind == schlag::PresetInfo::Kind::UserPreset)
+                ++userCountBeforeFactorySave;
+        if (auto* p = dialogProcessor->getAPVTS().getParameter ("p50"))
+            p->setValueNotifyingHost (p->convertTo0to1 (61.0f));
+        if (saveBtn != nullptr && saveBtn->onClick != nullptr)
+        {
+            saveBtn->onClick();
+            dialog = findComponentIf<polyui::PresetNameDialog> (
+                component, [] (polyui::PresetNameDialog*) { return true; });
+            check (dialog != nullptr && dialog->isVisible()
+                   && dialog->onAccept != nullptr,
+                   "Save on factory preset opens the PresetNameDialog");
+            if (dialog != nullptr && dialog->onAccept != nullptr)
+            {
+                const auto dialogState = dialog->getState();
+                check (dialogState.folderKey.isEmpty()
+                       && dialogState.nameText.isEmpty(),
+                       "Save on factory preset opens in-place mode (no Save As name/folder)");
+                dialog->onAccept ("", "", "Factory UI override");
+            }
+        }
+        {
+            const auto& factoryListAfter = tempController.manager.getPresets();
+            int userCountAfter = 0;
+            int factoryAfterIndex = -1;
+            for (int i = 0; i < (int) factoryListAfter.size(); ++i)
+            {
+                if (factoryListAfter[(size_t) i].kind
+                    == schlag::PresetInfo::Kind::UserPreset)
+                    ++userCountAfter;
+                if (factoryListAfter[(size_t) i].kind != schlag::PresetInfo::Kind::UserPreset
+                    && factoryListAfter[(size_t) i].name == "TEKKNO")
+                    factoryAfterIndex = i;
+            }
+            check (userCountAfter == userCountBeforeFactorySave
+                       && (int) factoryListAfter.size() == factoryListSizeBefore,
+                   "factory Save creates no user preset entry");
+            check (factoryAfterIndex >= 0
+                       && factoryListAfter[(size_t) factoryAfterIndex].hasOverride
+                       && factoryListAfter[(size_t) factoryAfterIndex].description
+                              == "Factory UI override"
+                       && factoryListAfter[(size_t) factoryAfterIndex].folder == "ELABS",
+                   "factory Save keeps the preset in ELABS with override and description");
+            const auto overrideFile = tempFolder.getChildFile (".factory_overrides")
+                                          .getChildFile ("kit-0.xml");
+            check (overrideFile.existsAsFile(),
+                   "factory Save wrote .factory_overrides/kit-0.xml");
+            if (factoryAfterIndex >= 0
+                && tempController.manager.loadPreset (factoryAfterIndex,
+                                                      dialogProcessor->getAPVTS()))
+            {
+                const auto* p50 =
+                    dialogProcessor->getAPVTS().getRawParameterValue ("p50");
+                check (p50 != nullptr && std::abs (p50->load() - 61.0f) < 0.5f,
+                       "factory override stores the current APVTS sound");
+            }
         }
         tempFolder.deleteRecursively();
     }
@@ -2535,22 +2672,27 @@ int runPresetsTest()
         else if (info.kind == schlag::PresetInfo::Kind::LibraryKit) ++libraryCount;
         else if (info.kind == schlag::PresetInfo::Kind::UserPreset) ++userCount;
     }
-    int lxr02Factory = 0, lxr01Factory = 0;
+    int lxr02Factory = 0, lxr01Factory = 0, trPatchesFactory = 0;
     for (const auto& info : list)
     {
         if (info.kind != schlag::PresetInfo::Kind::LibraryKit)
             continue;
         if (info.bank == "LXR02") ++lxr02Factory;
         if (info.bank == "LXR01") ++lxr01Factory;
+        if (info.bank == "TR-Patches") ++trPatchesFactory;
     }
     std::cout << "presets: total=" << list.size() << " init=" << initCount
               << " elabs=" << factoryCount << " library=" << libraryCount
               << " (LXR02=" << lxr02Factory << ", LXR01=" << lxr01Factory
+              << ", TR-Patches=" << trPatchesFactory
               << ") user=" << userCount << "\n";
-    check (schlagpreset::kKitCount == 125, "embedded kit count is 125 (no user banks)");
-    check (initCount == 1 && factoryCount == 11 && libraryCount == 114
+    check (schlagpreset::kKitCount == 134
+               && schlagpreset::kTrPatchesKitCount == 9,
+           "embedded kit count is 134 (125 factory/library + 9 TR-Patches)");
+    check (initCount == 1 && factoryCount == 11 && libraryCount == 123
            && userCount == 0, "preset counts on an empty user folder");
-    check (lxr02Factory == 85 && lxr01Factory == 29, "factory bank names LXR02/LXR01");
+    check (lxr02Factory == 85 && lxr01Factory == 29 && trPatchesFactory == 9,
+           "factory bank names LXR02/LXR01/TR-Patches");
     bool userBanksNotEmbedded = true;
     for (int i = 0; i < schlagpreset::kKitCount; ++i)
     {
@@ -2579,23 +2721,72 @@ int runPresetsTest()
         return processor->getAPVTS().getRawParameterValue (id)->load();
     };
 
-    // Imported library/factory kits must not reference LXR user samples: wave
-    // values above 5 are not playable in SCHLAG and fall back to Sine (0).
+    // Embedded ELABS/library kits must not reference LXR user samples: wave
+    // values above 5 are not playable there and fall back to Sine (0). The
+    // TR-Patches bank is the exception: its waves use the 16 embedded
+    // TR-Patches samples (library indices 9..24 -> wave values 15..30).
     {
         static constexpr int waveIndices[] = { 1, 2, 3, 4, 6, 7, 20, 21, 22, 23, 24, 25, 26 };
         bool clean = true;
-        for (int k = 0; k < schlagpreset::kKitCount; ++k)
+        for (int k = 0; k < schlagpreset::kTrPatchesKitStart; ++k)
             for (int idx : waveIndices)
                 if (schlagpreset::kKitData[(size_t) k * (size_t) schlagpreset::kKitSize
                                            + (size_t) idx] > 5)
                     clean = false;
-        check (clean, "embedded kits contain no user-sample oscillator waveforms");
+        check (clean, "ELABS/library embedded kits contain no user-sample oscillator waveforms");
+
+        const int trStart = schlagpreset::kTrPatchesKitStart;
+        const int trEnd = trStart + schlagpreset::kTrPatchesKitCount;
+        bool trUsesSamples = true;
+        bool trWavesInRange = true;
+        for (int k = trStart; k < trEnd; ++k)
+        {
+            bool usesSample = false;
+            for (int idx : waveIndices)
+            {
+                const int wave = (int) schlagpreset::kKitData[
+                    (size_t) k * (size_t) schlagpreset::kKitSize + (size_t) idx];
+                if (wave > 5)
+                {
+                    if (wave < schlag::SampleLibrary::kStockWaves
+                        || wave > schlag::SampleLibrary::kStockWaves + 24)
+                        trWavesInRange = false;
+                    usesSample = true;
+                }
+            }
+            if (! usesSample)
+                trUsesSamples = false;
+        }
+        check (trUsesSamples && trWavesInRange,
+               "TR-Patches kits use the embedded TR-Patches sample wave range");
+
         const int acid = manager.findPresetIndexByName ("Acid");
         check (acid >= 0 && manager.loadPreset (acid, processor->getAPVTS()),
                "load library kit Acid");
         check (std::abs (readP ("p2")) < 0.5f && std::abs (readP ("p4")) < 0.5f
                && std::abs (readP ("p21")) < 0.5f,
                "Acid user-sample waves fall back to Sine");
+
+        // TR-Patches factory bank: raw patch wave values 6..21 were remapped
+        // by +9 to samples 9..24 (wave values 15..30). The 707 patch uses
+        // 01-TR-707 Kick (wave 15) on Drum 1 and 16-TR-707 Hat Open (wave 30)
+        // on the Hi-Hat.
+        const int tr707 = manager.findPresetIndexByName ("707_BF");
+        check (tr707 >= 0 && manager.loadPreset (tr707, processor->getAPVTS()),
+               "load TR-Patches factory preset 707_BF");
+        check (std::abs (readP ("p1") - 15.0f) < 0.5f
+                   && std::abs (readP ("p7") - 30.0f) < 0.5f,
+               "TR-Patches sample waves point at embedded TR samples");
+        const int tr909 = manager.findPresetIndexByName ("909_BF");
+        check (tr909 >= 0 && manager.loadPreset (tr909, processor->getAPVTS()),
+               "load TR-Patches factory preset 909_BF");
+        check (std::abs (readP ("p4") - 18.0f) < 0.5f
+                   && std::abs (readP ("p6") - 19.0f) < 0.5f,
+               "TR-Patches 909_BF maps TR-909 Snare/Clap samples");
+        check (manager.findPresetIndexByName ("808_BF") >= 0
+                   && manager.findPresetIndexByName ("808_4_BF") >= 0
+                   && manager.findPresetIndexByName ("Tech_BF") >= 0,
+               "TR-Patches factory bank contains the 808/9x/707/Tech patches");
     }
 
     // Init Kit, then an ELABS kit, then a library kit: parameter values change.
@@ -2668,6 +2859,192 @@ int runPresetsTest()
         check (manager.getPresets()[(size_t) updated].folderKey == "Drums/Live",
                "Save keeps the preset folder");
     }
+    // Factory preset overrides: Save on an embedded preset stores an XML under
+    // .factory_overrides (hidden, not a user preset); the preset stays in its
+    // factory folder/name, a fresh manager loads the override, loadPresetVoice
+    // uses the override values, and resetFactoryPreset restores the embedded
+    // kit. User Save/Save As stays unchanged.
+    {
+        const auto overrideFolder =
+            juce::File::getSpecialLocation (juce::File::tempDirectory)
+                .getChildFile ("schlag_factory_override_test");
+        overrideFolder.deleteRecursively();
+        auto overrideProc = std::make_unique<SchlagAudioProcessor>();
+        auto readOverrideP = [&overrideProc] (const juce::String& id)
+        {
+            return overrideProc->getAPVTS().getRawParameterValue (id)->load();
+        };
+        schlag::PresetManager overrideManager (overrideFolder);
+        const int initialCount = (int) overrideManager.getPresets().size();
+        int initialUserCount = 0;
+        bool initialAnyOverride = false;
+        for (const auto& info : overrideManager.getPresets())
+        {
+            if (info.kind == schlag::PresetInfo::Kind::UserPreset)
+                ++initialUserCount;
+            if (info.hasOverride)
+                initialAnyOverride = true;
+        }
+        check (initialUserCount == 0 && ! initialAnyOverride,
+               "factory override test starts without overrides/user presets");
+
+        const int tekknoIdx = overrideManager.findPresetIndexByName ("TEKKNO");
+        check (tekknoIdx >= 0
+                   && overrideManager.loadPreset (tekknoIdx, overrideProc->getAPVTS()),
+               "factory override: load TEKKNO");
+        const float factoryP50 = readOverrideP ("p50");
+        if (auto* p50 = overrideProc->getAPVTS().getParameter ("p50"))
+            p50->setValueNotifyingHost (p50->convertTo0to1 (77.0f));
+        const float tweakedP50 = readOverrideP ("p50");
+        const int savedOverride = overrideManager.saveFactoryPresetOverride (
+            tekknoIdx, overrideProc->getAPVTS(), "Factory tweak");
+        const auto tekknoOverrideFile = overrideFolder
+                                            .getChildFile (".factory_overrides")
+                                            .getChildFile ("kit-0.xml");
+        check (savedOverride >= 0 && tekknoOverrideFile.existsAsFile(),
+               "factory override writes .factory_overrides/kit-0.xml");
+        {
+            const auto& after = overrideManager.getPresets();
+            int userCount = 0;
+            for (const auto& info : after)
+                if (info.kind == schlag::PresetInfo::Kind::UserPreset)
+                    ++userCount;
+            check ((int) after.size() == initialCount && userCount == 0,
+                   "factory override creates no user preset entry");
+            check (savedOverride >= 0 && savedOverride < (int) after.size()
+                       && after[(size_t) savedOverride].kind
+                              == schlag::PresetInfo::Kind::FactoryKit
+                       && after[(size_t) savedOverride].kitIndex == 0
+                       && after[(size_t) savedOverride].name == "TEKKNO"
+                       && after[(size_t) savedOverride].folder == "ELABS"
+                       && after[(size_t) savedOverride].hasOverride
+                       && after[(size_t) savedOverride].description == "Factory tweak",
+                   "factory override keeps ELABS/TEKKNO and sets hasOverride/description");
+        }
+        {
+            auto xml = juce::XmlDocument::parse (tekknoOverrideFile);
+            check (xml != nullptr && xml->hasTagName ("SCHLAGPRESET")
+                       && xml->getStringAttribute ("name") == "TEKKNO"
+                       && xml->getStringAttribute ("description") == "Factory tweak"
+                       && xml->getChildByName ("PARAMETERS") != nullptr,
+                   "factory override XML carries factory name, description and parameters");
+        }
+        {
+            schlag::PresetManager freshManager (overrideFolder);
+            const int freshTekkno = freshManager.findPresetIndexByName ("TEKKNO");
+            int freshUserCount = 0;
+            bool overrideListedAsUser = false;
+            for (const auto& info : freshManager.getPresets())
+                if (info.kind == schlag::PresetInfo::Kind::UserPreset)
+                {
+                    ++freshUserCount;
+                    if (info.file.getFullPathName().containsIgnoreCase (
+                            ".factory_overrides"))
+                        overrideListedAsUser = true;
+                }
+            check (freshUserCount == 0 && ! overrideListedAsUser,
+                   "override XML is not listed as a user preset");
+            check (freshTekkno >= 0
+                       && freshManager.getPresets()[(size_t) freshTekkno].hasOverride
+                       && freshManager.getPresets()[(size_t) freshTekkno].description
+                              == "Factory tweak",
+                   "fresh manager reports factory override");
+            check (freshTekkno >= 0
+                       && freshManager.loadPreset (freshTekkno,
+                                                   overrideProc->getAPVTS())
+                       && std::abs (readOverrideP ("p50") - tweakedP50) < 0.5f,
+                   "fresh manager loads the override value (not the factory value)");
+            if (freshTekkno >= 0)
+            {
+                check (freshManager.loadPreset (0, overrideProc->getAPVTS()),
+                       "reload init before override single-voice test");
+                check (freshManager.loadPresetVoice (freshTekkno, 0,
+                                                     overrideProc->getAPVTS())
+                           && std::abs (readOverrideP ("p50") - tweakedP50) < 0.5f,
+                       "loadPresetVoice uses the factory override values");
+            }
+            if (freshTekkno >= 0)
+            {
+                check (freshManager.resetFactoryPreset (freshTekkno),
+                       "resetFactoryPreset returns true for a factory preset");
+                check (! tekknoOverrideFile.existsAsFile(),
+                       "resetFactoryPreset deletes the override XML");
+                const int resetTekkno = freshManager.findPresetIndexByName ("TEKKNO");
+                check (resetTekkno >= 0
+                           && ! freshManager.getPresets()[(size_t) resetTekkno].hasOverride,
+                       "hasOverride clears after Reset to Factory");
+                check (resetTekkno >= 0
+                           && freshManager.loadPreset (resetTekkno,
+                                                       overrideProc->getAPVTS())
+                           && std::abs (readOverrideP ("p50") - factoryP50) < 0.5f,
+                       "Reset to Factory restores the embedded value");
+            }
+
+            // TR-Patches kit override round-trips parameter + sample wave.
+            const int tr707 = freshManager.findPresetIndexByName ("707_BF");
+            check (tr707 >= 0
+                       && freshManager.loadPreset (tr707, overrideProc->getAPVTS()),
+                   "factory override: load TR-Patches 707_BF");
+            const float trWave1 = readOverrideP ("p1");
+            const float trFactoryP50 = readOverrideP ("p50");
+            const int trKitIndex =
+                tr707 >= 0 ? freshManager.getPresets()[(size_t) tr707].kitIndex : -1;
+            if (auto* p50 = overrideProc->getAPVTS().getParameter ("p50"))
+                p50->setValueNotifyingHost (p50->convertTo0to1 (66.0f));
+            const int trSaved = tr707 >= 0
+                                    ? freshManager.saveFactoryPresetOverride (
+                                          tr707, overrideProc->getAPVTS(), "TR tweak")
+                                    : -1;
+            const auto trOverrideFile =
+                overrideFolder.getChildFile (".factory_overrides")
+                    .getChildFile ("kit-" + juce::String (trKitIndex) + ".xml");
+            check (trSaved >= 0 && trKitIndex >= 0 && trOverrideFile.existsAsFile(),
+                   "TR-Patches override uses kit-<kitIndex>.xml");
+            {
+                schlag::PresetManager trFresh (overrideFolder);
+                const int trReload = trFresh.findPresetIndexByName ("707_BF");
+                check (trReload >= 0
+                           && trFresh.loadPreset (trReload, overrideProc->getAPVTS())
+                           && std::abs (readOverrideP ("p50") - 66.0f) < 0.5f
+                           && std::abs (readOverrideP ("p1") - trWave1) < 0.5f,
+                       "TR-Patches override round-trips p50 and sample wave");
+                check (trReload >= 0 && trFresh.resetFactoryPreset (trReload)
+                           && ! trOverrideFile.existsAsFile()
+                           && trFresh.loadPreset (
+                               trFresh.findPresetIndexByName ("707_BF"),
+                               overrideProc->getAPVTS())
+                           && std::abs (readOverrideP ("p50") - trFactoryP50) < 0.5f,
+                       "TR-Patches Reset to Factory restores the embedded kit");
+            }
+
+            // Init Kit override uses init-kit.xml.
+            if (auto* p50 = overrideProc->getAPVTS().getParameter ("p50"))
+                p50->setValueNotifyingHost (p50->convertTo0to1 (33.0f));
+            const int initSaved = freshManager.saveFactoryPresetOverride (
+                0, overrideProc->getAPVTS(), "Init tweak");
+            const auto initOverrideFile = overrideFolder
+                                              .getChildFile (".factory_overrides")
+                                              .getChildFile ("init-kit.xml");
+            check (initSaved == 0 && initOverrideFile.existsAsFile(),
+                   "Init Kit override writes .factory_overrides/init-kit.xml");
+            check (freshManager.resetFactoryPreset (0)
+                       && ! initOverrideFile.existsAsFile(),
+                   "Init Kit Reset to Factory removes init-kit.xml");
+
+            // User presets reject the factory override APIs and keep the
+            // normal user Save path.
+            const int userIdx = freshManager.saveUserPreset (
+                "User Unchanged", overrideProc->getAPVTS(), "User desc");
+            check (userIdx >= 0
+                       && freshManager.saveFactoryPresetOverride (
+                              userIdx, overrideProc->getAPVTS())
+                              == -1
+                       && ! freshManager.resetFactoryPreset (userIdx),
+                   "factory override APIs reject user presets");
+        }
+        overrideFolder.deleteRecursively();
+    }
+
     // Regression: a user preset saved while Kit A != Init is restored without
     // the morphKitA listener loading an embedded kit over its parameters.
     {
@@ -2959,7 +3336,9 @@ int runPresetsTest()
         std::memcpy (allBytes.data(), "Orgty   ", 8);
         allBytes[8] = 5;
         allBytes[73 + 50] = 91;
-        allBytes[73 + 2] = 20; // Drum 2 Osc Wave points at user sample 15
+        // Drum 2 Osc Wave points at an unavailable user sample (wave 66 =
+        // sample 61, beyond the 25 embedded Catalyst + TR-Patches samples).
+        allBytes[73 + 2] = 66;
         const size_t allStepAt = 1097 + ((size_t) 6 * 8 + 5) * 128 * 7;
         allBytes[allStepAt] = (uint8_t) (0x80 | 100);
         allBytes[allStepAt + 1] = 127;
@@ -4102,8 +4481,8 @@ int runMorphTest()
         return raw != nullptr ? raw->load() : std::numeric_limits<float>::quiet_NaN();
     };
 
-    // a) morphKitA/B are 126-entry choices (Init Kit + 125 embedded factory
-    // kits) matching PresetManager::getPresets().
+    // a) morphKitA/B are (1 + kKitCount)-entry choices (Init Kit + embedded
+    // factory kits) matching PresetManager::getPresets().
     {
         auto processor = std::make_unique<SchlagAudioProcessor>();
         auto& st = processor->getAPVTS();
@@ -4129,7 +4508,7 @@ int runMorphTest()
                                        ? kitA->choices[0].toStdString() : std::string ("-"))
                   << " defaults=" << (kitA != nullptr ? kitA->getIndex() : -1) << "/"
                   << (kitB != nullptr ? kitB->getIndex() : -1) << "\n";
-        check (match, "morphKitA/B choices = Init Kit + 125 embedded kits (same order as PresetManager)");
+        check (match, "morphKitA/B choices = Init Kit + embedded factory kits (same order as PresetManager)");
         check (kitA != nullptr && kitB != nullptr && kitA->getIndex() == 0 && kitB->getIndex() == 1,
                "morphKit defaults A=0 (Init Kit), B=1");
 
@@ -5941,10 +6320,11 @@ static int runCatalystTest()
     };
 
     auto& library = schlag::SampleLibrary::instance();
-    check (library.count() >= 9, "SampleLibrary has the 9 embedded Catalyst samples");
+    check (library.count() >= 25,
+           "SampleLibrary has the 9 Catalyst + 16 TR-Patches embedded samples");
     {
         const auto snapshot = library.current();
-        for (int i = 0; i < 9 && snapshot != nullptr
+        for (int i = 0; i < 25 && snapshot != nullptr
                         && i < (int) snapshot->size(); ++i)
             check (! (*snapshot)[(size_t) i].pcm.empty(),
                    "embedded sample decodes to PCM");
@@ -5956,8 +6336,16 @@ static int runCatalystTest()
                    && names[schlag::SampleLibrary::kStockWaves + 1] == "unohit"
                    && names[schlag::SampleLibrary::kStockWaves + 8] == "sproing",
                "sample dropdown labels omit slot prefix and leading order number");
+        check (names[schlag::SampleLibrary::kStockWaves + 9] == "TR-707 Kick"
+                   && names[schlag::SampleLibrary::kStockWaves + 24] == "TR-707 Hat Open",
+               "TR-Patches samples follow the Catalyst samples in the wave list");
+        check (library.findIndexByName ("01-TR-707 Kick.wav") == 9
+                   && library.findIndexByName ("TR-707 Hat Open") == 24,
+               "TR-Patches sample references resolve by filename and display name");
         check (library.sampleDisplayName (0) == "cut",
                "sampleDisplayName returns just the sample name");
+        check (library.sampleDisplayName (9) == "TR-707 Kick",
+               "TR-Patches sampleDisplayName strips the order number");
         check (schlag::SampleLibrary::displayLabelForName ("12-kick") == "kick"
                    && schlag::SampleLibrary::displayLabelForName ("kick") == "kick"
                    && schlag::SampleLibrary::displayLabelForName ("00-") == "00-",
@@ -5965,6 +6353,119 @@ static int runCatalystTest()
         check (snapshot != nullptr && ! snapshot->empty()
                    && (*snapshot)[0].sampleRate == 44100u,
                "embedded sample keeps its source sample rate");
+
+        // Folder/bank grouping: Catalyst (0..8), TR-Patches (9..24),
+        // then user samples in Imported Samples; flat indices stay unchanged.
+        check (library.folderForIndex (0) == "Catalyst"
+                   && library.folderForIndex (8) == "Catalyst"
+                   && library.folderForIndex (9) == "TR-Patches"
+                   && library.folderForIndex (24) == "TR-Patches",
+               "embedded samples map to Catalyst / TR-Patches folders");
+        const auto folders = library.sampleFolders();
+        bool catalystFolderOk = folders.size() >= 2
+                                && folders[0].name == "Catalyst"
+                                && folders[0].indices.size() == 9;
+        bool trFolderOk = folders.size() >= 2
+                          && folders[1].name == "TR-Patches"
+                          && folders[1].indices.size() == 16;
+        for (int i = 0; i < 9 && catalystFolderOk; ++i)
+            catalystFolderOk = folders[0].indices[(size_t) i] == i;
+        for (int i = 0; i < 16 && trFolderOk; ++i)
+            trFolderOk = folders[1].indices[(size_t) i] == 9 + i;
+        check (catalystFolderOk && trFolderOk,
+               "sampleFolders groups the 25 embedded samples by folder in flat order");
+        check (folders.size() < 3 || folders[2].name == "Imported Samples",
+               "user samples are grouped under Imported Samples");
+        bool noDuplicateIndices = true;
+        std::vector<int> seen;
+        for (const auto& folder : folders)
+            for (int index : folder.indices)
+                seen.push_back (index);
+        std::sort (seen.begin(), seen.end());
+        for (int i = 0; i < (int) seen.size(); ++i)
+            if (seen[(size_t) i] != i)
+                noDuplicateIndices = false;
+        check (noDuplicateIndices,
+               "sample folder grouping lists every flat sample index exactly once");
+    }
+
+    // Slot overflow bookkeeping (248-slot limit) using a temporary override
+    // folder so the real Documents/SCHLAG/samples folder is never modified.
+    {
+        const auto overDir = juce::File::getSpecialLocation (
+                                 juce::File::tempDirectory)
+                                 .getChildFile ("schlag_sample_overflow_test");
+        overDir.deleteRecursively();
+        overDir.createDirectory();
+        auto writeTinyWav = [] (const juce::File& file)
+        {
+            uint8_t h[46] = {};
+            auto put16 = [&h] (int at, uint16_t v)
+            {
+                h[at] = (uint8_t) (v & 0xffu);
+                h[at + 1] = (uint8_t) ((v >> 8) & 0xffu);
+            };
+            auto put32 = [&h] (int at, uint32_t v)
+            {
+                h[at] = (uint8_t) (v & 0xffu);
+                h[at + 1] = (uint8_t) ((v >> 8) & 0xffu);
+                h[at + 2] = (uint8_t) ((v >> 16) & 0xffu);
+                h[at + 3] = (uint8_t) ((v >> 24) & 0xffu);
+            };
+            std::memcpy (h, "RIFF", 4);
+            put32 (4, 38);
+            std::memcpy (h + 8, "WAVE", 4);
+            std::memcpy (h + 12, "fmt ", 4);
+            put32 (16, 16);
+            put16 (20, 1);
+            put16 (22, 1);
+            put32 (24, 44100);
+            put32 (28, 88200);
+            put16 (32, 2);
+            put16 (34, 16);
+            std::memcpy (h + 36, "data", 4);
+            put32 (40, 2);
+            put16 (44, 0);
+            juce::FileOutputStream out (file);
+            if (out.openedOk())
+                out.write (h, sizeof (h));
+        };
+        const int totalUserWavs = 230;
+        for (int i = 0; i < totalUserWavs; ++i)
+        {
+            const auto name = juce::String (i).paddedLeft ('0', 3) + "-user.wav";
+            writeTinyWav (overDir.getChildFile (name));
+        }
+
+        library.setUserSamplesDirOverride (overDir);
+        library.rescan();
+        const int expectedSkipped = totalUserWavs
+                                    - (schlag::SampleLibrary::kMaxSamples - 25);
+        check (library.count() == schlag::SampleLibrary::kMaxSamples,
+               "sample library stops at the 248-slot limit");
+        check (library.freeSlots() == 0 && library.occupiedSlots() == 248,
+               "occupied/free slot getters report a full library");
+        check (library.overflowCount() == expectedSkipped,
+               "rescan counts WAV files skipped because no sample slot is left");
+        const auto warning = library.overflowWarningText();
+        check (warning.contains ("248")
+                   && warning.contains ("25")
+                   && warning.contains (juce::String (expectedSkipped))
+                   && warning.contains (overDir.getFullPathName())
+                   && warning.contains ("SCAN SAMPLE FOLDER"),
+               "overflow warning text names the 248 limit, occupied/free slots, skipped files and folder path");
+        const auto folders = library.sampleFolders();
+        check (folders.size() == 3 && folders[2].name == "Imported Samples"
+                   && (int) folders[2].indices.size() == 223,
+               "overflowing user samples fill the Imported Samples folder up to 223 slots");
+        check (library.folderForIndex (25) == "Imported Samples",
+               "first user sample keeps flat index 25 in Imported Samples");
+
+        library.setUserSamplesDirOverride (juce::File());
+        library.rescan();
+        overDir.deleteRecursively();
+        check (library.overflowCount() == 0,
+               "restored user sample folder clears the overflow counter");
     }
 
     // Sample oscillator pitch: coarse/fine centre plays the sample at its
@@ -6036,7 +6537,7 @@ static int runCatalystTest()
         auto processor = std::make_unique<SchlagAudioProcessor>();
         processor->setPlayConfigDetails (0, 2, 48000.0, 512);
         processor->prepareToPlay (48000.0, 512);
-        check (processor->getEngine().sampleCount() >= 9,
+        check (processor->getEngine().sampleCount() >= 25,
                "engine sample pool received the library");
         if (auto* p = processor->getAPVTS().getParameter ("p1"))
             p->setValueNotifyingHost (p->convertTo0to1 (6.0f));

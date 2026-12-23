@@ -15,20 +15,41 @@ struct EmbeddedSample
     const char* engineName;
     const char* data;
     int size;
+    const char* folder;
 };
 
-// Order matters: waveform byte 6 + index references these samples, matching
-// the Catalyst demo SD card's sample numbering for this shipped set.
+// Order matters: waveform byte 6 + index references these samples. The 9
+// Catalyst samples come first (indices 0..8, matching the Catalyst demo SD
+// card), then 16 TR-Patches samples (indices 9..24, Björn Fogelberg's
+// TR-707/808/909 patch set). The converted TR-Patches factory presets use
+// wave values 15..30 (6 + 9..24) for those samples. The folder field only
+// groups the wave popup menu; flat indices stay stable.
 const EmbeddedSample kEmbeddedSamples[] = {
-    { "00-cut", "s00", SchlagSamples::_00cut_wav, SchlagSamples::_00cut_wavSize },
-    { "01-unohit", "s01", SchlagSamples::_01unohit_wav, SchlagSamples::_01unohit_wavSize },
-    { "02-dee", "s02", SchlagSamples::_02dee_wav, SchlagSamples::_02dee_wavSize },
-    { "03-lah", "s03", SchlagSamples::_03lah_wav, SchlagSamples::_03lah_wavSize },
-    { "04-re", "s04", SchlagSamples::_04re_wav, SchlagSamples::_04re_wavSize },
-    { "06-ta", "s06", SchlagSamples::_06ta_wav, SchlagSamples::_06ta_wavSize },
-    { "08-stik", "s08", SchlagSamples::_08stik_wav, SchlagSamples::_08stik_wavSize },
-    { "09-klang", "s09", SchlagSamples::_09klang_wav, SchlagSamples::_09klang_wavSize },
-    { "10-sproing", "s10", SchlagSamples::_10sproing_wav, SchlagSamples::_10sproing_wavSize }
+    { "00-cut", "s00", SchlagSamples::_00cut_wav, SchlagSamples::_00cut_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "01-unohit", "s01", SchlagSamples::_01unohit_wav, SchlagSamples::_01unohit_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "02-dee", "s02", SchlagSamples::_02dee_wav, SchlagSamples::_02dee_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "03-lah", "s03", SchlagSamples::_03lah_wav, SchlagSamples::_03lah_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "04-re", "s04", SchlagSamples::_04re_wav, SchlagSamples::_04re_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "06-ta", "s06", SchlagSamples::_06ta_wav, SchlagSamples::_06ta_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "08-stik", "s08", SchlagSamples::_08stik_wav, SchlagSamples::_08stik_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "09-klang", "s09", SchlagSamples::_09klang_wav, SchlagSamples::_09klang_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "10-sproing", "s10", SchlagSamples::_10sproing_wav, SchlagSamples::_10sproing_wavSize, SampleLibrary::kFolderCatalystSamples },
+    { "01-TR-707 Kick", "t01", SchlagSamples::_01TR707_Kick_wav, SchlagSamples::_01TR707_Kick_wavSize, SampleLibrary::kFolderTrPatches },
+    { "02-TR-707 Snare", "t02", SchlagSamples::_02TR707_Snare_wav, SchlagSamples::_02TR707_Snare_wavSize, SampleLibrary::kFolderTrPatches },
+    { "03-TR-808 Snare", "t03", SchlagSamples::_03TR808_Snare_wav, SchlagSamples::_03TR808_Snare_wavSize, SampleLibrary::kFolderTrPatches },
+    { "04-TR-909 Snare", "t04", SchlagSamples::_04TR909_Snare_wav, SchlagSamples::_04TR909_Snare_wavSize, SampleLibrary::kFolderTrPatches },
+    { "05-TR-909 Clap", "t05", SchlagSamples::_05TR909_Clap_wav, SchlagSamples::_05TR909_Clap_wavSize, SampleLibrary::kFolderTrPatches },
+    { "06-DR-110 Hat Closed", "t06", SchlagSamples::_06DR110_Hat_Closed_wav, SchlagSamples::_06DR110_Hat_Closed_wavSize, SampleLibrary::kFolderTrPatches },
+    { "07-TR-808 Hat Open", "t07", SchlagSamples::_07TR808_Hat_Open_wav, SchlagSamples::_07TR808_Hat_Open_wavSize, SampleLibrary::kFolderTrPatches },
+    { "08-TR-808 Ride", "t08", SchlagSamples::_08TR808_Ride_wav, SchlagSamples::_08TR808_Ride_wavSize, SampleLibrary::kFolderTrPatches },
+    { "09-TR-909 Hat Open", "t09", SchlagSamples::_09TR909_Hat_Open_wav, SchlagSamples::_09TR909_Hat_Open_wavSize, SampleLibrary::kFolderTrPatches },
+    { "10-TR-909 Crash", "t10", SchlagSamples::_10TR909_Crash_wav, SchlagSamples::_10TR909_Crash_wavSize, SampleLibrary::kFolderTrPatches },
+    { "11-TR-909 Ride", "t11", SchlagSamples::_11TR909_Ride_wav, SchlagSamples::_11TR909_Ride_wavSize, SampleLibrary::kFolderTrPatches },
+    { "12-Superkick", "t12", SchlagSamples::_12Superkick_wav, SchlagSamples::_12Superkick_wavSize, SampleLibrary::kFolderTrPatches },
+    { "13-TR-808 Rimshot", "t13", SchlagSamples::_13TR808_Rimshot_wav, SchlagSamples::_13TR808_Rimshot_wavSize, SampleLibrary::kFolderTrPatches },
+    { "14-TR-808 Cowbell", "t14", SchlagSamples::_14TR808_Cowbell_wav, SchlagSamples::_14TR808_Cowbell_wavSize, SampleLibrary::kFolderTrPatches },
+    { "15-TR-707 Rimshot", "t15", SchlagSamples::_15TR707_Rimshot_wav, SchlagSamples::_15TR707_Rimshot_wavSize, SampleLibrary::kFolderTrPatches },
+    { "16-TR-707 Hat Open", "t16", SchlagSamples::_16TR707_Hat_Open_wav, SchlagSamples::_16TR707_Hat_Open_wavSize, SampleLibrary::kFolderTrPatches }
 };
 
 bool readLe16 (const uint8_t* p, size_t size, size_t at, uint16_t& v)
@@ -137,6 +158,23 @@ juce::File SampleLibrary::userSamplesDir()
         .getChildFile ("samples");
 }
 
+void SampleLibrary::setUserSamplesDirOverride (const juce::File& dir)
+{
+    std::lock_guard<std::mutex> lock (dirOverrideMutex);
+    userDirOverride = dir;
+    hasUserDirOverride = dir.getFullPathName().isNotEmpty();
+}
+
+juce::File SampleLibrary::activeUserSamplesDir() const
+{
+    {
+        std::lock_guard<std::mutex> lock (dirOverrideMutex);
+        if (hasUserDirOverride)
+            return userDirOverride;
+    }
+    return userSamplesDir();
+}
+
 std::vector<int16_t> SampleLibrary::decodeWavFile (const juce::File& file,
                                                    uint32_t* outSampleRate)
 {
@@ -196,12 +234,14 @@ void SampleLibrary::rescan()
         entry.pcm = decodeWavData (reinterpret_cast<const uint8_t*> (embedded.data),
                                    (size_t) embedded.size, &rate);
         entry.sampleRate = rate > 0u ? rate : 44100u;
+        entry.folder = embedded.folder != nullptr ? juce::String (embedded.folder)
+                                                   : juce::String (kFolderCatalystSamples);
         if (entry.pcm.empty())
             continue;
         built->push_back (std::move (entry));
     }
 
-    const auto dir = userSamplesDir();
+    const auto dir = activeUserSamplesDir();
     // SCHLAG always provides its user sample folder (Documents/SCHLAG/samples).
     dir.createDirectory();
     std::vector<juce::File> files;
@@ -213,16 +253,22 @@ void SampleLibrary::rescan()
     {
         return a.getFullPathName().compareIgnoreCase (b.getFullPathName()) < 0;
     });
-    for (const auto& file : files)
+    int skippedForCapacity = 0;
+    for (int fileIndex = 0; fileIndex < (int) files.size(); ++fileIndex)
     {
         if ((int) built->size() >= kMaxSamples)
+        {
+            skippedForCapacity = (int) files.size() - fileIndex;
             break;
+        }
+        const auto& file = files[(size_t) fileIndex];
         SampleEntry entry;
         entry.displayName = file.getFileNameWithoutExtension();
         entry.label = displayLabelForName (entry.displayName);
         entry.fileName = file.getFileName();
         entry.engineName = (entry.displayName + "???").substring (0, 3);
         entry.userImported = true;
+        entry.folder = kFolderImportedSamples;
         const auto relative = file.getRelativePathFrom (dir).replaceCharacter ('\\', '/');
         entry.looped = relative.containsIgnoreCase ("loop");
         uint32_t rate = 44100u;
@@ -236,6 +282,7 @@ void SampleLibrary::rescan()
         std::lock_guard<std::mutex> lock (entriesMutex);
         entriesPtr = std::move (built);
     }
+    overflowCounter.store (skippedForCapacity, std::memory_order_release);
     scanned.store (true, std::memory_order_release);
     generationCounter.fetch_add (1, std::memory_order_acq_rel);
 }
@@ -309,6 +356,79 @@ juce::StringArray SampleLibrary::waveChoiceNames() const
             names.add ("s" + juce::String (i));
     }
     return names;
+}
+
+std::vector<SampleLibrary::SampleFolder> SampleLibrary::sampleFolders() const
+{
+    std::vector<SampleFolder> folders;
+    const auto snapshot = current();
+    if (snapshot == nullptr)
+        return folders;
+    for (int i = 0; i < (int) snapshot->size(); ++i)
+    {
+        const auto& entry = (*snapshot)[(size_t) i];
+        juce::String name = entry.folder;
+        if (name.isEmpty())
+            name = entry.userImported ? juce::String (kFolderImportedSamples)
+                                      : juce::String (kFolderCatalystSamples);
+        auto it = std::find_if (folders.begin(), folders.end(),
+                                [&name] (const SampleFolder& f) { return f.name == name; });
+        if (it == folders.end())
+        {
+            folders.push_back (SampleFolder { name, {} });
+            it = folders.end() - 1;
+        }
+        it->indices.push_back (i);
+    }
+    return folders;
+}
+
+juce::String SampleLibrary::folderForIndex (int sampleIndex) const
+{
+    const auto snapshot = current();
+    if (snapshot == nullptr || sampleIndex < 0
+        || sampleIndex >= (int) snapshot->size())
+        return {};
+    const auto& entry = (*snapshot)[(size_t) sampleIndex];
+    if (entry.folder.isNotEmpty())
+        return entry.folder;
+    return entry.userImported ? juce::String (kFolderImportedSamples)
+                              : juce::String (kFolderCatalystSamples);
+}
+
+int SampleLibrary::occupiedSlots() const
+{
+    return juce::jmin (kMaxSamples, count());
+}
+
+int SampleLibrary::freeSlots() const
+{
+    return juce::jmax (0, kMaxSamples - count());
+}
+
+juce::String SampleLibrary::overflowWarningText (int occupied, int maxSlots, int skipped,
+                                                 const juce::String& folderPath)
+{
+    const int freeCount = juce::jmax (0, maxSlots - occupied);
+    juce::String text;
+    text << "SCHLAG can load at most " << maxSlots << " samples in total "
+         << "(25 embedded plus " << (maxSlots - 25) << " user sample slots).\n\n"
+         << "Occupied slots: " << occupied << " / " << maxSlots << "\n"
+         << "Free slots: " << freeCount << "\n"
+         << "WAV files skipped because no slot was left: " << skipped << "\n\n"
+         << "Folder: " << folderPath << "\n\n"
+         << "Remove or rename unused WAV files in that folder, then press "
+         << "SCAN SAMPLE FOLDER.";
+    return text;
+}
+
+juce::String SampleLibrary::overflowWarningText() const
+{
+    const int skipped = overflowCount();
+    if (skipped <= 0)
+        return {};
+    return overflowWarningText (occupiedSlots(), kMaxSamples, skipped,
+                                activeUserSamplesDir().getFullPathName());
 }
 
 int SampleLibrary::importFolder (const juce::File& sourceFolder)

@@ -5,11 +5,15 @@ Inputs:
   presets/lxr_kits.bin + ../LXR-02/src/kit_table.rs   (11 ELABS factory kits)
   presets/library/kits.bin + kits.tsv                 (factory library kits, see import_lxr_library.py;
                                                        user-bank folders USER/HRTL DLC/UNTZKITS are never embedded)
+  presets/TR-Patches/*.SND                            (9 TR-Patches factory kits by Björn Fogelberg;
+                                                       LXR-01 custom firmware 0.37, sample waves remapped to the
+                                                       embedded TR-Patches WAVs)
   engine/firmware/Core/Src/Preset/initKit.c           (Init Kit: 8 byte name + 247 values)
   presets/library/projects.tsv + project_kits.tsv     (project / pattern metadata)
 
 The pattern bytes themselves live in presets/library/patterns.bin and are
-embedded at build time via juce_add_binary_data (SchlagPatterns).
+embedded at build time via juce_add_binary_data (SchlagPatterns). The sample
+bytes live in presets/samples/{catalyst,TR-Patches} (SchlagSamples).
 """
 from __future__ import annotations
 
@@ -24,14 +28,26 @@ SLOTS = 64
 
 # LXR oscillator/FM wave parameters. Values 0..5 are the stock waveforms
 # (Sine, Tri, Saw, Rec, Noise, PWM); values >= 6 reference user samples in the
-# LXR-02 sample ROM. SCHLAG has no user-sample playback, so imported kits get
-# the same Sine fallback that PresetManager::makeImportedPresetXmlFromLxrKit
-# applies to .SND/.XML imports.
+# sample ROM (OSC_SAMPLE_START = 6). Older factory/library kits get the Sine
+# fallback that PresetManager::makeImportedPresetXmlFromLxrKit applies to
+# .SND/.XML imports. The TR-Patches bank is different: its patches deliberately
+# use the 16 embedded TR-Patches samples, so their wave values are remapped.
 LX_SAMPLE_WAVES = (1, 2, 3, 4, 6, 7, 20, 21, 22, 23, 24, 25, 26)
 
 # These library banks live only in the user's preset folder
 # (Documents/SCHLAG/presets) and must never be embedded into the plugin.
 USER_LIBRARY_BANKS = {"USER", "HRTL DLC", "UNTZKITS"}
+
+# TR-Patches factory bank: LXR-01 custom firmware 0.37 .SND patches (8 byte
+# name + 243 parameter bytes). The 16 samples are embedded after the 9
+# Catalyst samples in SampleLibrary.cpp: sample index 9..24, wave choice
+# 6 + index = 15..30. The patch files reference sample numbers 1..16 as LXR
+# wave values 6..21; remap them by the Catalyst sample count (9).
+TR_PATCHES_BANK = "TR-Patches"
+TR_PATCHES_DIR = ROOT / "presets" / "TR-Patches"
+TR_PATCHES_SAMPLE_COUNT = 16
+TR_CATALYST_SAMPLE_COUNT = 9
+TR_SAMPLE_WAVE_BASE = 6
 
 
 def sanitize_sample_waves(kit: bytes) -> bytes:
@@ -40,6 +56,40 @@ def sanitize_sample_waves(kit: bytes) -> bytes:
         if idx < len(data) and data[idx] > 5:
             data[idx] = 0
     return bytes(data)
+
+
+def read_tr_patches() -> tuple[list[tuple[str, str]], list[bytes]]:
+    meta: list[tuple[str, str]] = []
+    kits: list[bytes] = []
+    for path in sorted(TR_PATCHES_DIR.glob("*.SND")):
+        raw = path.read_bytes()
+        if len(raw) < 8 + 221:
+            raise SystemExit(f"TR-Patches kit too short: {path}")
+        name = raw[:8].decode("ascii", errors="replace").split("\0")[0].strip()
+        if not name:
+            name = path.stem
+        data = bytearray(KIT_SIZE)
+        # Shared LXR-01/LXR-02 sound parameters 0..220. The remaining LXR-01
+        # fields (221..242: envelope positions, kit version, morph) are not
+        # LXR-02 FX parameters p221..p242, so they stay zero.
+        data[:221] = raw[8 : 8 + 221]
+        for idx in LX_SAMPLE_WAVES:
+            wave = data[idx]
+            if wave < TR_SAMPLE_WAVE_BASE:
+                continue
+            sample_nr = wave - TR_SAMPLE_WAVE_BASE
+            if 0 <= sample_nr < TR_PATCHES_SAMPLE_COUNT:
+                data[idx] = wave + TR_CATALYST_SAMPLE_COUNT
+            else:
+                print(f"fallback to Sine for out-of-range sample wave in "
+                      f"{TR_PATCHES_BANK}/{name}: p{idx}={wave}")
+                data[idx] = 0
+        meta.append((TR_PATCHES_BANK, name))
+        kits.append(bytes(data))
+    if len(kits) != 9:
+        raise SystemExit(f"expected 9 TR-Patches .SND files in {TR_PATCHES_DIR}, "
+                         f"found {len(kits)}")
+    return meta, kits
 
 
 def read_init_kit() -> list[int]:
@@ -126,6 +176,16 @@ def gen_preset_data() -> None:
             )
             print(f"fallback to Sine for user-sample waveform in {bank}/{name}: {refs}")
         clean_kits.append(clean)
+
+    # TR-Patches (Björn Fogelberg): appended after the existing factory kits so
+    # Init/ELABS/LXR02/LXR01 kit indices and morph choices stay stable. Their
+    # sample waves are already remapped to the embedded TR-Patches samples.
+    tr_start = len(banks)
+    tr_meta, tr_kits = read_tr_patches()
+    banks += [b for b, _ in tr_meta]
+    kit_names += [n for _, n in tr_meta]
+    clean_kits += tr_kits
+
     kit_data = b"".join(clean_kits)
     init_kit = sanitize_sample_waves(bytes(read_init_kit()))
 
@@ -133,11 +193,14 @@ def gen_preset_data() -> None:
     out.append("#pragma once")
     out.append("// Generated by tools/gen_preset_data.py. Do not edit by hand.")
     out.append("// Embedded factory banks only: 11 ELABS kits from ../LXR-02/kits/lxr_kits.bin,")
-    out.append("// then LXR02 (FACTORY) and LXR01 (SDCARDIMAGE) from presets/library.")
+    out.append("// then LXR02 (FACTORY) and LXR01 (SDCARDIMAGE) from presets/library,")
+    out.append("// then the 9 TR-Patches kits from presets/TR-Patches (Björn Fogelberg,")
+    out.append("// LXR-01 custom firmware 0.37; sample waves point at the embedded")
+    out.append("// TR-Patches WAVs after the Catalyst samples).")
     out.append("// User-library banks (USER, HRTL DLC, UNTZKITS) are NOT embedded;")
     out.append("// they are loaded only from the user preset folder.")
-    out.append("// User-sample oscillator waveforms (LXR wave values > 5) are not available")
-    out.append("// in SCHLAG and fall back to stock Sine (0), like the preset importer.")
+    out.append("// User-sample oscillator waveforms (LXR wave values > 5) in the ELABS/")
+    out.append("// library kits fall back to stock Sine (0), like the preset importer.")
     out.append("")
     out.append("#include <cstdint>")
     out.append("")
@@ -145,6 +208,8 @@ def gen_preset_data() -> None:
     out.append("{")
     out.append(f"inline constexpr int kKitSize = {KIT_SIZE};")
     out.append(f"inline constexpr int kElabsKitCount = {len(elabs)};")
+    out.append(f"inline constexpr int kTrPatchesKitStart = {tr_start};")
+    out.append(f"inline constexpr int kTrPatchesKitCount = {len(tr_kits)};")
     out.append(f"inline constexpr int kKitCount = {len(banks)};")
     out.append("")
     out.append("inline constexpr const char* kKitBank[kKitCount] = {")
@@ -163,7 +228,8 @@ def gen_preset_data() -> None:
     out.append("")
     target = ROOT / "src" / "PresetData.h"
     target.write_text("\n".join(out), encoding="utf-8")
-    print(f"wrote {target}: {len(banks)} kits ({len(elabs)} ELABS + {len(lib_kits)} library)")
+    print(f"wrote {target}: {len(banks)} kits ({len(elabs)} ELABS + {len(lib_kits)} library"
+          f" + {len(tr_kits)} TR-Patches)")
 
 
 def gen_pattern_library_data() -> None:

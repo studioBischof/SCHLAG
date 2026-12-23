@@ -11,7 +11,7 @@ if (MSVC)
     add_compile_definitions(_USE_MATH_DEFINES)
 endif()
 
-# KLANG is pinned as a git submodule (external/KLANG, currently v1.6.9) and
+# KLANG is pinned as a git submodule (external/KLANG, currently v1.6.10) and
 # provides the shared UI kit (klang_ui), vendored JUCE, clap-juce-extensions
 # and the deploy helper. Bump deliberately:
 #   git -C external/KLANG fetch --tags
@@ -49,10 +49,11 @@ juce_add_binary_data(SchlagPatterns
     SOURCES presets/library/patterns.bin presets/elabs_patterns.bin
 )
 
-# Catalyst Edition user samples shipped with SCHLAG (SD_CARD/SAMPLES from the
-# Catalyst reference project, 9 short one-shot WAVs, played by the engine's
-# user-sample oscillator waves 6..14). User-imported samples live in
-# Documents/SCHLAG/samples and are appended after these.
+# Factory user samples shipped with SCHLAG (oscillator waves 6..: the 9 short
+# Catalyst one-shot WAVs from the Catalyst reference project followed by the
+# 16 TR-Patches one-shots from Björn Fogelberg's TR-707/808/909 patch set).
+# User-imported samples live in Documents/SCHLAG/samples and are appended
+# after these.
 juce_add_binary_data(SchlagSamples
     NAMESPACE SchlagSamples
     HEADER_NAME SchlagSamplesData.h
@@ -66,6 +67,22 @@ juce_add_binary_data(SchlagSamples
         presets/samples/catalyst/08-stik.wav
         presets/samples/catalyst/09-klang.wav
         presets/samples/catalyst/10-sproing.wav
+        "presets/samples/TR-Patches/01-TR-707 Kick.wav"
+        "presets/samples/TR-Patches/02-TR-707 Snare.wav"
+        "presets/samples/TR-Patches/03-TR-808 Snare.wav"
+        "presets/samples/TR-Patches/04-TR-909 Snare.wav"
+        "presets/samples/TR-Patches/05-TR-909 Clap.wav"
+        "presets/samples/TR-Patches/06-DR-110 Hat Closed.wav"
+        "presets/samples/TR-Patches/07-TR-808 Hat Open.wav"
+        "presets/samples/TR-Patches/08-TR-808 Ride.wav"
+        "presets/samples/TR-Patches/09-TR-909 Hat Open.wav"
+        "presets/samples/TR-Patches/10-TR-909 Crash.wav"
+        "presets/samples/TR-Patches/11-TR-909 Ride.wav"
+        "presets/samples/TR-Patches/12-Superkick.wav"
+        "presets/samples/TR-Patches/13-TR-808 Rimshot.wav"
+        "presets/samples/TR-Patches/14-TR-808 Cowbell.wav"
+        "presets/samples/TR-Patches/15-TR-707 Rimshot.wav"
+        "presets/samples/TR-Patches/16-TR-707 Hat Open.wav"
 )
 
 juce_add_gui_app(SCHLAGMockup

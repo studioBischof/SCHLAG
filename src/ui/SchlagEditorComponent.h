@@ -261,6 +261,7 @@ private:
     void beginImportFolder();
     void beginImportLxr01();
     void scanSampleFolder();
+    void showSampleOverflowWarning();
     void refreshOscWaveChoices();
     void showOscWaveMenu (const juce::String& paramId, polyui::MacroSixChoice* choice);
     void registerDropdownTooltipAnchors();
@@ -340,6 +341,7 @@ private:
     int currentTheme = 0;
     bool morphEditGuard = false;
     bool midiSoloActive = false;
+    bool sampleOverflowWarned = false;
 
     std::vector<std::unique_ptr<polyui::MacroSixPushButton>> allTabs;
     std::array<polyui::MacroSixPushButton*, 6> voiceTabs { nullptr };

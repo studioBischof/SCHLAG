@@ -77,9 +77,19 @@ MVP (Phase 1) implemented and verified:
 Since then: idle-noise fix (half-float ABI shim), metering hook + voice-mixer
 level meters (faders = kit voice volume p88..p93), voice-tab signal flashes,
 Hi-Hat CLOSED/OPEN toggle (title + rule line), preset library (Init Kit, 11
-ELABS kits + 114 factory library kits in LXR02/LXR01 embedded, **9 pattern
-sets**: 7 imported + ELABS + ENTROPIA, KLANG BrowserPopup menu; `USER`,
-`HRTL DLC` and `UNTZKITS` are user-folder-only presets and never embedded),
+ELABS kits + 114 factory library kits in LXR02/LXR01 + 9 TR-Patches kits
+embedded, **9 pattern sets**: 7 imported + ELABS + ENTROPIA, KLANG
+BrowserPopup menu; `USER`, `HRTL DLC` and `UNTZKITS` are user-folder-only
+presets and never embedded; 9 embedded Catalyst samples + 16 embedded
+TR-Patches samples, grouped in the wave menu under `Catalyst` /
+`TR-Patches` / `Imported Samples`; 248-sample slot limit with a non-blocking
+`Sample Slots Full` warning when user WAVs do not fit; factory presets can be
+overwritten in place via **Save** (stored under
+`Documents/SCHLAG/presets/.factory_overrides/`) and restored with
+**Reset to Factory**), full keyboard operation for dropdowns and the preset
+browser (arrows, Home/End, Return/Space, Escape; focus returns to the dropdown;
+shared KLANG UI kit) with the current list entry marked by a red bar and bold
+text in the normal text colour (no red text),
 Save/Save As via the KLANG `PresetNameDialog` with **description and folder
 selection** (user presets grouped in folders under `Documents/SCHLAG/presets`,
 no separate My Presets wrapper; description shown in browser side-card and
@@ -198,11 +208,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
 - `engine/` - LXR-02 engine copy (GPL-3.0, see `engine/firmware/LICENSE`,
   `NOTICE.md`), patches applied as in `../LXR-02`
 - `tests/PatternModelTest.cpp` — unit tests for the sequencer model
-- `presets/` - embedded factory kit/pattern data: `lxr_kits.bin` (11 ELABS kits),
-  `library/` (factory library snapshot for LXR02 + LXR01: 114 kits + 7 pattern
-  sets; USER, HRTL DLC and UNTZKITS are user-folder presets only and excluded;
-  9 sets total with ELABS + ENTROPIA; `patterns.bin` + `elabs_patterns.bin`
-  embedded via `SchlagPatterns`), generated
+- `presets/` - embedded factory kit/pattern/sample data: `lxr_kits.bin`
+  (11 ELABS kits), `library/` (factory library snapshot for LXR02 + LXR01:
+  114 kits + 7 pattern sets; USER, HRTL DLC and UNTZKITS are user-folder
+  presets only and excluded; 9 sets total with ELABS + ENTROPIA;
+  `patterns.bin` + `elabs_patterns.bin` embedded via `SchlagPatterns`),
+  `TR-Patches/` (9 TR-707/808/909 `.SND` patches by Björn Fogelberg; user
+  terms in `Instructions.txt`), `samples/catalyst/` (9 WAVs) and
+  `samples/TR-Patches/` (16 WAVs, embedded via `SchlagSamples`), generated
   `src/PresetData.h` and `src/PatternLibraryData.h`
 - `tools/gen_mockup_data.py` (generates `src/SchlagData.h`),
   `tools/import_lxr_library.py` + `tools/gen_preset_data.py`,

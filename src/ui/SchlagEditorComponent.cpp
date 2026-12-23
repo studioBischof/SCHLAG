@@ -266,6 +266,37 @@ const String& paramIdForIndex(int index)
     return ids[(size_t) jlimit (0, (int) ids.size() - 1, index)];
 }
 
+// COARSE is the 0..127 LXR kit note field offset by MIDI note 60, so its
+// actual value range is -60..+67 (MIDI note 0..127 around C4). Keep that
+// asymmetry in the value/parameter range, but draw and drag zero at the
+// physical centre: half the knob travel covers -60..0, the other half 0..+67.
+NormalisableRange<double> makeZeroCentredRange (double minValue, double maxValue)
+{
+    jassert (minValue < 0.0 && maxValue > 0.0);
+    const double negativeSpan = -minValue;
+    const double positiveSpan = maxValue;
+    return NormalisableRange<double>(
+        minValue, maxValue,
+        [negativeSpan, positiveSpan] (double, double, double proportion)
+        {
+            const double p = jlimit (0.0, 1.0, proportion);
+            if (p <= 0.5)
+                return -negativeSpan + p * 2.0 * negativeSpan;
+            return (p - 0.5) * 2.0 * positiveSpan;
+        },
+        [negativeSpan, positiveSpan] (double, double, double value)
+        {
+            const double v = jlimit (-negativeSpan, positiveSpan, value);
+            if (v <= 0.0)
+                return 0.5 * (v + negativeSpan) / negativeSpan;
+            return 0.5 + 0.5 * v / positiveSpan;
+        },
+        [minValue, maxValue] (double, double, double value)
+        {
+            return jlimit (minValue, maxValue, std::round (value));
+        });
+}
+
 // First juce::Slider in a component subtree (MacroSixKnob hosts a MacroSixSlider).
 Slider* findSliderIn(Component& root)
 {
@@ -513,15 +544,15 @@ polyui::BrowserFolderNode buildPresetBrowserTree (schlag::PresetManager& pm,
                 addPresetEntry(elabs, i);
     }
 
-    // Factory banks ELABS, LXR01 and LXR02 are embedded at the root. Every
-    // other bank/folder (including USER, HRTL DLC, UNTZKITS) is user-folder
-    // content and added by the user-preset loop below.
+    // Factory banks ELABS, LXR01, LXR02 and TR-Patches are embedded at the
+    // root. Every other bank/folder (including USER, HRTL DLC, UNTZKITS) is
+    // user-folder content and added by the user-preset loop below.
     for (int i = 0; i < (int) list.size(); ++i)
     {
         if (list[(size_t) i].folder != "User Presets")
             continue;
         const auto& bank = list[(size_t) i].bank;
-        if (bank == "LXR01" || bank == "LXR02")
+        if (bank == "LXR01" || bank == "LXR02" || bank == "TR-Patches")
         {
             auto& bankNode = tree.getOrCreateFolder (bank, "Factory/" + bank);
             addPresetEntry(bankNode, i);
@@ -1425,6 +1456,15 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     registerDropdownTooltipAnchors();
     updateCurrentPresetDescription();
 
+    // One-time warning when the startup/auto scan already skipped user WAVs
+    // because all sample slots are full (not repeated on later rescans/timer).
+    if (! sampleOverflowWarned
+        && schlag::SampleLibrary::instance().overflowCount() > 0)
+    {
+        sampleOverflowWarned = true;
+        showSampleOverflowWarning();
+    }
+
     if (controller != nullptr)
     {
         headerMeterLevel = 0.0f;
@@ -1976,7 +2016,8 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
         kLoadPattern = 20,
         kRename = 30,
         kShowFile = 31,
-        kDelete = 32
+        kDelete = 32,
+        kResetFactory = 33
     };
     static const char* const voiceMenuNames[6] = {
         "Load Drum 1", "Load Drum 2", "Load Drum 3",
@@ -1988,9 +2029,12 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
     menu.addItem(kLoadAll, "Load all");
     for (int v = 0; v < 6; ++v)
         menu.addItem(kLoadVoiceFirst + v, voiceMenuNames[v]);
+    const bool embeddedPreset = info.kind != schlag::PresetInfo::Kind::UserPreset;
     menu.addItem(kLoadPattern, "Load Pattern", ! locations.empty());
     menu.addSeparator();
     menu.addItem(kRename, "Rename", hasUserFile);
+    menu.addItem(kResetFactory, "Reset to Factory",
+                 embeddedPreset && info.hasOverride);
     menu.addItem(kShowFile, "Show File in OS", hasUserFile);
     menu.addItem(kDelete, "Delete Preset", hasUserFile);
     if (presetBrowser != nullptr)
@@ -2053,6 +2097,57 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
                 else
                 {
                     model->requestPattern(location.slot, true);
+                }
+            }
+            else if (result == kResetFactory)
+            {
+                if (info.kind == schlag::PresetInfo::Kind::UserPreset)
+                    return;
+                auto sameIdentity = [] (const schlag::PresetInfo& a,
+                                        const schlag::PresetInfo& b)
+                {
+                    if (a.kind == schlag::PresetInfo::Kind::UserPreset
+                        || b.kind == schlag::PresetInfo::Kind::UserPreset)
+                        return a.kind == schlag::PresetInfo::Kind::UserPreset
+                               && b.kind == schlag::PresetInfo::Kind::UserPreset
+                               && a.file == b.file;
+                    return a.kind == b.kind && a.kitIndex == b.kitIndex
+                           && a.name == b.name;
+                };
+                if (! pm->resetFactoryPreset (entryId))
+                    return;
+                const auto& newList = pm->getPresets();
+                int resetIndex = -1;
+                for (int i = 0; i < (int) newList.size(); ++i)
+                    if (sameIdentity (newList[(size_t) i], info))
+                    {
+                        resetIndex = i;
+                        break;
+                    }
+                if (resetIndex < 0)
+                {
+                    safeThis->refreshPresetList();
+                    return;
+                }
+                const bool currentIsReset =
+                    hadCurrent && sameIdentity (currentInfo, info);
+                if (currentIsReset)
+                {
+                    safeThis->loadPresetAt (resetIndex);
+                    safeThis->refreshPresetList();
+                }
+                else
+                {
+                    if (hadCurrent)
+                    {
+                        for (int i = 0; i < (int) newList.size(); ++i)
+                            if (sameIdentity (newList[(size_t) i], currentInfo))
+                            {
+                                safeThis->currentPresetIndex = i;
+                                break;
+                            }
+                    }
+                    safeThis->refreshPresetList();
                 }
             }
             else if (result == kRename)
@@ -2255,9 +2350,26 @@ void SchlagEditorComponent::scanSampleFolder()
     schlag::samplerefs::remapSampleParameters (apvts, before);
     refreshOscWaveChoices();
     showPendingMissingSamples();
+    if (library.overflowCount() > 0)
+    {
+        sampleOverflowWarned = true;
+        showSampleOverflowWarning();
+    }
     refreshMorphPreview();
     updateVisualCurves();
     repaint();
+}
+
+void SchlagEditorComponent::showSampleOverflowWarning()
+{
+    const auto text = schlag::SampleLibrary::instance().overflowWarningText();
+    if (text.isEmpty())
+        return;
+    // Non-blocking so headless rendering/tests never stall in a modal loop.
+    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                            "Sample Slots Full",
+                                            text,
+                                            "OK");
 }
 
 void SchlagEditorComponent::showPendingMissingSamples()
@@ -2323,43 +2435,36 @@ void SchlagEditorComponent::showOscWaveMenu (const juce::String& paramId,
     for (int i = 0; i < schlag::kOscWaveStockCount; ++i)
         menu.addItem (i + 1, stockWaves[i], true, current == i);
 
-    // Only samples that actually exist are listed: the 9 embedded Catalyst
-    // samples and the WAVs in Documents/SCHLAG/samples (auto-created/scanned at
-    // startup; SCAN SAMPLE FOLDER rescans manually). Unused slots stay hidden.
-    juce::PopupMenu catalystSamples;
-    juce::PopupMenu importedSamples;
-    int catalystCount = 0;
-    int importedCount = 0;
-    if (const auto snapshot = schlag::SampleLibrary::instance().current())
+    // Only samples that actually exist are listed, grouped deterministically
+    // into their library folders (Catalyst, TR-Patches, Imported
+    // Samples): the 9 embedded Catalyst samples, the 16 embedded TR-Patches
+    // samples and the WAVs in Documents/SCHLAG/samples (auto-created/scanned
+    // at startup; SCAN SAMPLE FOLDER rescans manually). Unused slots stay
+    // hidden; item IDs/choice values stay kOscWaveStockCount + flat index.
+    const auto folders = schlag::SampleLibrary::instance().sampleFolders();
+    auto snapshot = schlag::SampleLibrary::instance().current();
+    if (! folders.empty())
+        menu.addSeparator();
+    for (const auto& folder : folders)
     {
-        for (int i = 0; i < (int) snapshot->size(); ++i)
+        if (folder.indices.empty())
+            continue;
+        juce::PopupMenu subMenu;
+        for (int i : folder.indices)
         {
+            if (snapshot == nullptr || i < 0 || i >= (int) snapshot->size())
+                continue;
             const auto& sample = (*snapshot)[(size_t) i];
             const int value = schlag::kOscWaveStockCount + i;
             const auto label = sample.label.isNotEmpty()
                                    ? sample.label
                                    : schlag::SampleLibrary::displayLabelForName (
                                          sample.displayName);
-            if (sample.userImported)
-            {
-                importedSamples.addItem (value + 1, label, true,
-                                         current == value);
-                ++importedCount;
-            }
-            else
-            {
-                catalystSamples.addItem (value + 1, label, true,
-                                         current == value);
-                ++catalystCount;
-            }
+            subMenu.addItem (value + 1, label, true, current == value);
         }
+        if (subMenu.getNumItems() > 0)
+            menu.addSubMenu (folder.name, subMenu);
     }
-    if (catalystCount > 0 || importedCount > 0)
-        menu.addSeparator();
-    if (catalystCount > 0)
-        menu.addSubMenu ("Catalyst Samples", catalystSamples);
-    if (importedCount > 0)
-        menu.addSubMenu ("Imported Samples", importedSamples);
 
     juce::Component::SafePointer<SchlagEditorComponent> safeThis (this);
     menu.showMenuAsync (
@@ -2518,7 +2623,14 @@ void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
     const bool hasUserFile = hasSelected
                              && selected.kind == schlag::PresetInfo::Kind::UserPreset
                              && selected.file.existsAsFile();
-    const bool saveAsMode = saveAs || ! hasUserFile;
+    const bool embeddedPreset = hasSelected
+                                && selected.kind != schlag::PresetInfo::Kind::UserPreset;
+    // Save on an embedded factory preset stores an override under
+    // .factory_overrides (the preset stays in its factory folder/name);
+    // Save As still creates a new user preset copy.
+    const bool factoryOverrideMode = ! saveAs && embeddedPreset;
+    const bool saveAsMode = ! factoryOverrideMode && (saveAs || ! hasUserFile);
+    const int selectedIndex = currentPresetIndex;
 
     std::vector<polyui::PresetFolderOption> folders;
     folders.push_back ({ {}, "Presets" });
@@ -2548,7 +2660,7 @@ void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
             initialName = "Preset";
     }
     juce::String initialDescription = currentPresetDescription;
-    if (hasUserFile && selected.description.isNotEmpty())
+    if (hasSelected && selected.description.isNotEmpty())
         initialDescription = selected.description;
 
     if (presetDialog == nullptr)
@@ -2575,6 +2687,18 @@ void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
         presetDialog->configure ("Save Preset as:", {}, initialName, "Save",
                                  &folders, initialFolder, true, initialDescription);
     }
+    else if (factoryOverrideMode)
+    {
+        juce::String factoryFolder = "Factory";
+        if (selected.kind == schlag::PresetInfo::Kind::FactoryKit)
+            factoryFolder = "ELABS";
+        else if (selected.kind == schlag::PresetInfo::Kind::LibraryKit)
+            factoryFolder = selected.bank.isNotEmpty() ? selected.bank
+                                                       : juce::String ("User Presets");
+        const auto display = factoryFolder + " / " + selected.name;
+        presetDialog->configure ("Save Preset:", {}, {}, "Save",
+                                 nullptr, {}, true, initialDescription, display);
+    }
     else
     {
         auto display = selected.file.getRelativePathFrom (pm->getUserFolder())
@@ -2592,9 +2716,10 @@ void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
         if (presetDialog != nullptr)
             presetDialog->setVisible (false);
     };
-    presetDialog->onAccept = [this, saveAsMode, selected] (const juce::String& rawName,
-                                                           const juce::String& folderKey,
-                                                           const juce::String& description)
+    presetDialog->onAccept = [this, saveAsMode, factoryOverrideMode, selected,
+                              selectedIndex] (const juce::String& rawName,
+                                              const juce::String& folderKey,
+                                              const juce::String& description)
     {
         if (presetDialog != nullptr)
             presetDialog->setVisible (false);
@@ -2602,7 +2727,12 @@ void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
         if (manager == nullptr)
             return;
         int index = -1;
-        if (! saveAsMode)
+        if (factoryOverrideMode)
+        {
+            index = manager->saveFactoryPresetOverride (selectedIndex, apvts,
+                                                        description);
+        }
+        else if (! saveAsMode)
         {
             if (selected.file.existsAsFile())
                 index = manager->saveUserPresetToFile (selected.file, selected.name,
@@ -3726,8 +3856,8 @@ std::unique_ptr<Component> SchlagEditorComponent::makeKnob(const String& id,
         apvts, id, caption, MacroSixKnobStyle::Rotary);
     // SliderAttachment resets double-clicks to the parameter default, but the
     // KLANG knob constructor overrides that with 0 for bipolar ranges. Restore
-    // the real preset/parameter default so e.g. Coarse returns to its preset
-    // value rather than 0.
+    // the real preset/parameter default here; the coarse knobs override their
+    // double-click target to 0 below.
     if (auto* slider = findSliderIn(*knob))
         if (auto* param = apvts.getParameter(id))
         {
@@ -3881,6 +4011,12 @@ void SchlagEditorComponent::rebuildVoiceControls()
                         {
                             return String((int) std::lround(value));
                         };
+                        slider->setDoubleClickReturnValue(true, 0.0);
+                        const double minValue = slider->getMinimum();
+                        const double maxValue = slider->getMaximum();
+                        if (minValue < 0.0 && maxValue > 0.0)
+                            slider->setNormalisableRange (
+                                makeZeroCentredRange (minValue, maxValue));
                     }
                     else
                     {
@@ -3898,6 +4034,10 @@ void SchlagEditorComponent::rebuildVoiceControls()
                 }
                 macroKnob->setCentreValueVisible(true);
             }
+            // Filter Drive (p128..p133) double-click default is 0.
+            if (def->index >= 128 && def->index <= 133)
+                if (auto* slider = findSliderIn(*macroKnob))
+                    slider->setDoubleClickReturnValue(true, 0.0);
         }
         return knob;
     };

@@ -74,7 +74,7 @@ private:
     polyui::MacroSixPushButton startC4Button { "C4" };
     polyui::MacroSixPushButton whiteBlackButton { "White + Black" };
     polyui::MacroSixPushButton whiteOnlyButton { "White Notes Only" };
-    juce::Label themeLabel, folderLabel, importPresetsLabel;
+    juce::Label themeLabel, folderLabel, importPresetsLabel, sampleImportLabel;
     juce::Label midiStartLabel, midiLayoutLabel, midiNote, midiLayoutNote;
     juce::Label midiOutLabel;
     std::unique_ptr<polyui::MacroSixToggle> midiOutToggle;

@@ -56,6 +56,11 @@ inverted on click. Empty sections are hidden and the columns reflow; on the
 Hi-Hat page the shared OSC and AEG share one two-column **HI-HAT** card, with
 FILTER / MIX / VOICE MIXER in the third column.
 
+Dropdowns and the two-column preset browser can be operated with the mouse or
+the keyboard. In every popup list the current/selected entry is marked by a
+red bar on the left and a bold label in the normal text colour; the label is
+never tinted red, matching the KLANG synthesizer's list styling.
+
 ### What and Effect
 
 Three themes are available: **Mid-Dark** (default, a mid-dark slate between
@@ -113,15 +118,15 @@ wins over the saved UI state.
 > instrument (voice parameters, faders, FX, master settings). `<` and `>`
 > continue from the last entry of a folder into the first entry of the next
 > folder (and backwards into the previous folder); Init Kit at the root is
-> included. The folder tree starts with the three installed factory banks
-> `ELABS`, `LXR01` and `LXR02`, followed by a divider line, then every user
+> included. The folder tree starts with the four installed factory banks
+> `ELABS`, `LXR01`, `LXR02` and `TR-Patches`, followed by a divider line, then every user
 > folder under `Documents/SCHLAG/presets`, then presets without a folder (Init
 > Kit last). `USER`, `HRTL DLC` and `UNTZKITS` are not embedded: they appear
 > only when those folders/files exist in `Documents/SCHLAG/presets`. Subfolder
 > columns may be taller than the root list (up to the available panel height).
 >
 > **Use:** Audition kits quickly across the whole library and your own presets,
-> or open the browser to reach the three factory banks and the user preset
+> or open the browser to reach the factory banks and the user preset
 > folders (Pattern Sets are only listed in the sequencer's LOAD browser, not in
 > this preset dropdown).
 >
@@ -131,39 +136,49 @@ wins over the saved UI state.
 > Pattern under [Presets and Kits](#Presets%20and%20Kits)); with KIT FOLLOW
 > OFF only the kit is loaded.
 >
-> **Keyboard:** With keyboard focus on the closed preset dropdown, Up/Left and
-> Down/Right step through the preset browser order (same order as the header
-> `<`/`>` buttons, wrapping at the ends) and Return/Space opens the preset
-> browser. While the browser is open, Up/Down move the highlight, Left/Right
-> change folder columns, Home/End jump to the first/last entry, Return loads the
-> highlighted entry and Escape closes it. Closing returns keyboard focus to the
-> dropdown. All other dropdowns (wave/sample lists, FM Mode, filter type,
-> modulation destinations, lock targets, pattern, model lists ...) can be
-> operated with the keyboard the same way: Up/Left previous, Down/Right next
-> (wrapping through enabled entries; empty sample slots are skipped), Home/End
-> first/last entry, Return/Space opens the list. This behaviour lives in the
-> shared KLANG UI kit (`PresetComboBox` / `ModelComboBox`, `BrowserPopup`), so
-> both KLANG and SCHLAG use it.
+> **Keyboard:** The closed dropdowns and the open preset browser are fully
+> keyboard-operable. With focus on the closed preset dropdown, Up/Left and
+> Down/Right step through the preset browser order (the same order as the
+> header `<`/`>` buttons, wrapping at the ends) and Return/Space opens the
+> preset browser. In the open browser, Up/Down move the highlight, Left/Right
+> change folder columns, Home/End jump to the first/last entry, Return loads
+> the highlighted entry and Escape closes it; closing returns keyboard focus
+> to the dropdown. All other dropdowns (wave/sample lists, FM Mode, filter
+> type, modulation destinations, lock targets, pattern and model lists, ...)
+> step with Up/Left (previous) and Down/Right (next) while closed, wrapping
+> through enabled entries and skipping empty sample slots, with Home/End
+> jumping to the first/last entry and Return/Space opening the list. Popup
+> rows mark the current entry with a red bar on the left and bold text in the
+> normal text colour (no red text). This behaviour lives in the shared KLANG
+> UI kit (`PresetComboBox` / `ModelComboBox`, `BrowserPopup`), so both KLANG
+> and SCHLAG use it.
 
 <a id="Save and Save As"></a>
 
 ### Save / Save As
 
-> **What:** `Save` stores the current sound to the selected user preset in
-> place; `Save As` opens the Save Preset dialog for folder, name and
-> description.
+> **What:** `Save` stores the current sound to the selected preset in place;
+> `Save As` opens the Save Preset dialog for folder, name and description.
 >
 > **Effect:** Save and Save As both open the KLANG-style `PresetNameDialog`.
-> Save on an embedded factory kit (or when no user preset is selected) behaves
-> as Save As.
+> On a user preset, Save edits its XML file in place. On an embedded factory
+> preset (Init Kit, ELABS, LXR01, LXR02, TR-Patches), Save opens the in-place
+> dialog with the fixed identity (`<Factory-Ordner> / <PresetName>`, e.g.
+> `ELABS / TEKKNO`) and stores the current sound as an override under
+> `Documents/SCHLAG/presets/.factory_overrides/`; the preset stays in its
+> factory folder/name and no new user preset entry is created. Save As always
+> creates a new user preset copy in `Documents/SCHLAG/presets`.
 >
 > **Use:** Store tweaked sounds under `Documents/SCHLAG/presets` and organise
-> them in subfolders.
+> them in subfolders, or tweak a factory kit without leaving its factory spot.
 >
 > **Details:** Names may be up to 96 characters and use letters, numbers,
 > spaces and `_ - + &`; names are validated inline. The dialog includes a
-> DESCRIPTION field prefilled with the current description. Folders and
-> subfolders can be chosen and created when saving. See
+> DESCRIPTION field prefilled with the current description (also stored in a
+> factory override). Folders and subfolders can be chosen and created when
+> saving. The saved override is loaded instead of the embedded kit; right-click
+> the preset and choose **Reset to Factory** to delete the override and restore
+> the embedded factory sound. See
 > [Presets and Kits](#Presets%20and%20Kits).
 
 <a id="Header Knobs"></a>
@@ -267,9 +282,11 @@ left, entries on the right, description side card, sorted folders and entries.
 
 ### Factory Kits and Pattern Sets
 
-> **What:** Only three factory banks are embedded at the root:
-> **`ELABS`** (11 embedded ELABS kits), **`LXR01`** (29 kits) and **`LXR02`**
-> (85 kits) — 125 kits plus Init Kit. `USER`, `HRTL DLC` and `UNTZKITS` are
+> **What:** Four factory banks are embedded at the root:
+> **`ELABS`** (11 embedded ELABS kits), **`LXR01`** (29 kits), **`LXR02`**
+> (85 kits) and **`TR-Patches`** (9 TR-707/808/909 patches by Björn Fogelberg,
+> with their 16 embedded TR-Patches samples) — 134 kits plus Init Kit.
+> `USER`, `HRTL DLC` and `UNTZKITS` are
 > **not embedded**; they exist only as normal user preset files in
 > `Documents/SCHLAG/presets/<folder>/` when present. Below the factory
 > folders a divider separates every user folder under
@@ -280,11 +297,18 @@ left, entries on the right, description side card, sorted folders and entries.
 > imported LXR project folders and saved user pattern sets add entries under
 > `User Patterns`).
 >
-> **Effect:** Factory presets are read-only embedded sounds; user-folder
+> **Effect:** Factory presets are embedded sounds by default; user-folder
 > entries (including `USER`, `HRTL DLC`, `UNTZKITS` when present, and every
 > import) are loaded from `Documents/SCHLAG/presets`, and each folder appears
 > directly at the top level of the preset browser. All imports land in that
-> user preset folder. Pattern sets replace all 64 pattern slots in the
+> user preset folder. Factory presets can be overwritten with the current sound
+> via **Save** while the preset stays in its factory folder/name; the override
+> XML is stored in the hidden folder
+> `Documents/SCHLAG/presets/.factory_overrides/`
+> (`init-kit.xml` for Init Kit, `kit-<kitIndex>.xml` for the embedded kit
+> banks) and is never listed as a user preset. Right-click a factory preset and
+> choose **Reset to Factory** to remove the override and restore the embedded
+> sound. Pattern sets replace all 64 pattern slots in the
 > `PatternModel` and mark them dirty for the engine. Pattern Sets are listed
 > in the sequencer's **LOAD** browser (`Pattern Sets` folder with `Factory`
 > and `User Patterns` subfolders), not in the normal preset dropdown; the
@@ -295,8 +319,10 @@ left, entries on the right, description side card, sorted folders and entries.
 > **Use:** Start from classic LXR/ELABS kits, use a full pattern set as a
 > starting point, or load a clean Init Kit and build a drum kit from scratch.
 >
-> **Details:** 125 embedded factory kits plus Init Kit give **126** presets
-> available to the Morph Kit A/B selectors (Init Kit + 125 embedded kits).
+> **Details:** 134 embedded factory kits plus Init Kit give **135** presets
+> available to the Morph Kit A/B selectors (Init Kit + 134 embedded kits).
+> The TR-Patches patches play their 16 embedded TR-Patches samples through the
+> oscillator/FM sample waveforms (after the Catalyst samples in the wave menu).
 > User-folder presets (`USER`, `HRTL DLC`, `UNTZKITS` and your own presets) are
 > loaded from disk and are not part of the embedded kit table.
 > Pattern-set names carry their non-empty pattern count in the name (for
@@ -336,7 +362,7 @@ left, entries on the right, description side card, sorted folders and entries.
 
 <a id="Preset Context Menu"></a>
 
-### Context Menu: Load all, Load Voice, Load Pattern, Rename, Show File, Delete
+### Context Menu: Load all, Load Voice, Load Pattern, Rename, Reset to Factory, Show File, Delete
 
 > **What:** Right-clicking an entry in the preset browser opens a context
 > menu with:
@@ -348,20 +374,26 @@ left, entries on the right, description side card, sorted folders and entries.
 > - **Load Pattern** - load the pattern set and first pattern slot that belong
 >   to this preset (disabled when no matching pattern exists).
 > - **Rename** - rename a user preset (file name and `name` attribute).
+> - **Reset to Factory** - for embedded factory presets with an override: delete
+>   the override XML from `.factory_overrides` and restore the embedded factory
+>   sound. Disabled when the factory preset has no override.
 > - **Show File in OS** - reveal the user preset file in the operating
 >   system's file manager.
 > - **Delete Preset** - delete the user preset file from the preset folder.
 >
-> **Effect:** Actions that modify files are available only for user presets
+> **Effect:** Actions that modify user files are available only for user presets
 > (`Kind::UserPreset` with an existing file); embedded factory/library kits
-> have Rename, Show File and Delete disabled. Loading a voice or a pattern
+> have Rename, Show File and Delete disabled. **Reset to Factory** applies only
+> to embedded presets and creates no user file. Loading a voice or a pattern
 > leaves the rest of the current sound/pattern state alone.
 >
 > **Use:** Pull just a kick (Drum 1) from another kit, grab a pattern from a
 > known preset, or clean up and reorganise your user library.
 >
-> **Details:** **Load all** applies the preset and, when a pattern set is
-> associated, shows the pattern slot in the SEQ page. **Load Drum 1..3** can
+> **Details:** The action order is **Rename** -> **Reset to Factory** ->
+> **Show File in OS** -> **Delete Preset** after the load actions. **Load all**
+> applies the preset and, when a pattern set is associated, shows the pattern
+> slot in the SEQ page. **Load Drum 1..3** can
 > target any of the three drum voices regardless of the source voice, while
 > Snare, Cymbal and Hi-Hat are separate voice types. Deleting the currently
 > loaded user preset clears the selection to Init Kit. The menu also serves as
@@ -384,8 +416,10 @@ left, entries on the right, description side card, sorted folders and entries.
 > designer changed; descriptions make large libraries browsable.
 >
 > **Details:** The description belongs to the preset file; loading a factory
-> kit shows whatever description is embedded (or none). Editing and saving a
-> user preset updates the stored description in place.
+> kit shows its override description when present (else the embedded one or
+> none). Editing and saving a user preset or factory override updates the
+> stored description in place; **Reset to Factory** removes the override
+> description too.
 
 <a id="Preset to Pattern"></a>
 
@@ -468,16 +502,17 @@ left, entries on the right, description side card, sorted folders and entries.
 > equivalent and are ignored. The converted set is linked to the kit name of
 > its neighbouring `Pxxx.SND` file (`.PAT`) or its embedded `.ALL`/`.PRF` kit,
 > and the kits are imported as presets when they are not already available.
-> Oscillator wave parameters that reference user samples (wave values above 5,
-> for example `Drum 1 Osc Wave = 66` in `P003.ALL`/`Ogit3`) are reset to the
-> stock Sine fallback and the imported preset stores a warning in its
-> description, because SCHLAG currently has no user-sample oscillator
-> playback; the 9 WAVs in the Catalyst `SD_CARD/SAMPLES` folder are not
-> imported. The same fallback is applied when the embedded library data is
-> generated (`tools/gen_preset_data.py`); the only embedded kit that referenced
-> user samples is the factory-bank kit `Acid` (`Drum 2 Osc Wave`,
-> `Snare Osc Wave`, `Drum 2 FM Wave`), which therefore uses Sine for those
-> three parameters. The extra Catalyst firmware features themselves (one-shot LFO
+> Oscillator wave parameters that reference user samples are kept when the
+> referenced sample slot exists in SCHLAG's current sample library; otherwise
+> they are reset to the stock Sine fallback and the imported preset stores a
+> warning in its description. The 9 Catalyst WAVs and the 16 TR-Patches WAVs
+> are embedded as factory samples (`presets/samples/catalyst/`,
+> `presets/samples/TR-Patches/`), and additional WAVs can live in
+> `Documents/SCHLAG/samples`. The same Sine fallback is applied to older
+> embedded library data by `tools/gen_preset_data.py`; the factory-bank kit
+> `Acid` (`Drum 2 Osc Wave`, `Snare Osc Wave`, `Drum 2 FM Wave`) therefore
+> uses Sine for those three parameters, while the generated `TR-Patches`
+> factory bank remaps its sample waves to the embedded TR-Patches samples. The extra Catalyst firmware features themselves (one-shot LFO
 > wave shapes, per-voice morph, looper, hardware MIDI CC/NRPN routing,
 > background loading and similar) are not ported by the import; only the kit
 > and pattern data are converted.
@@ -638,7 +673,7 @@ magnitude response of the selected filter type, cutoff, resonance and drive.
 > Coarse/Fine tune the pitched part while Noise Frq tunes the noise part.
 >
 > **Details:** Coarse and Fine are bipolar offset parameters; double-clicking
-> a knob returns it to the parameter default (not necessarily 0). Both are in
+> Coarse returns it to 0 (the centred neutral tuning). Coarse and Fine are in
 > the voice group and copied by Copy/Paste Voice. Because the drum engine is
 > designed for drum sounds, large tuning changes can push voices into extreme
 > high/low ranges. For user-sample oscillator waves (see
@@ -1013,11 +1048,12 @@ zero-delay-feedback model. The FILTER card contains **Filter Type**,
 > use Drive for extra grit without changing the filter type. Try a static
 > resonant peak plus velocity modulation on Cutoff for expressive hits.
 >
-> **Details:** Cutoff/Resonance/Drive are 0..127 raw values. The voice's
-> separate MIX Drive and the master Drive (FX page) are different stages and
-> can be combined. The filter graph is UI-only (based on the current
-> parameters); the drive value influences the plotted response. FILTER is the
-> first card in column 3 on every voice page, above MIX and VOICE MIXER.
+> **Details:** Cutoff/Resonance/Drive are 0..127 raw values; double-clicking
+> Drive returns it to 0 (the default). The voice's separate MIX Drive and the
+> master Drive (FX page) are different stages and can be combined. The filter
+> graph is UI-only (based on the current parameters); the drive value
+> influences the plotted response. FILTER is the first card in column 3 on
+> every voice page, above MIX and VOICE MIXER.
 
 <a id="LFO"></a>
 
@@ -1903,8 +1939,8 @@ above the voice knobs are gone.
 ### Kit A and Kit B selectors
 
 > **What:** Each card has a drop-down, `<` / `>` buttons and a `Select` knob
-> listing the **126** embedded factory kits (Init Kit + 125 kits from ELABS,
-> LXR01 and LXR02). The Kit A
+> listing the **135** embedded factory kits (Init Kit + 134 kits from ELABS,
+> LXR01, LXR02 and TR-Patches). The Kit A
 > selector also has a status overlay that can show `RANDOM` or
 > `Saved Morph Kit`.
 >
@@ -2003,8 +2039,9 @@ above the voice knobs are gone.
 The Settings page holds the global appearance and I/O configuration.
 `GENERAL` and `OUTPUT ROUTING` sit side by side in the top row, with the
 `MIDI` card below and the `CREDITS` card at the bottom. The `GENERAL` card
-contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
-`IMPORT FOLDER` / `IMPORT LXR-01`) directly beneath it. Settings values are stored in
+contains THEME, USER FOLDER (Rescan/Open), the `IMPORT PRESETS` block
+(`IMPORT PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01`) and the `SAMPLE IMPORT`
+block (`SCAN SAMPLE FOLDER`). Settings values are stored in
 `Documents/SCHLAG/ui/gui-state.json` as user-global preferences.
 
 <a id="Theme"></a>
@@ -2036,23 +2073,27 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 > rescan; open the folder to manage files directly.
 >
 > **Details:** See [Import Preset / Import Folder](#Import%20Preset%20and%20Folder).
-> IMPORT PRESET / IMPORT FOLDER / IMPORT LXR-01 sit in the same `GENERAL` card
-> directly under the RESCAN FOLDER / OPEN FOLDER row (labelled `IMPORT`).
-> Below them sits `SCAN SAMPLE FOLDER`.
+> `IMPORT PRESETS` sits in the same `GENERAL` card directly under the RESCAN
+> FOLDER / OPEN FOLDER row and holds `IMPORT PRESET` / `IMPORT FOLDER` /
+> `IMPORT LXR-01`. The `SAMPLE IMPORT` heading below it sits above the single
+> `SCAN SAMPLE FOLDER` button.
 
 <a id="Samples"></a>
 
 ### SCAN SAMPLE FOLDER (Samples)
 
-> **What:** Settings → GENERAL shows a single `SCAN SAMPLE FOLDER` button
-> (no sample import dialog). SCHLAG always creates and scans
-> `Documents/SCHLAG/samples` automatically at plugin start, recursively for
-> `.wav` files.
+> **What:** Settings -> GENERAL shows a `SCAN SAMPLE FOLDER` button under the
+> `SAMPLE IMPORT` heading (no sample import dialog). SCHLAG always creates and
+> scans `Documents/SCHLAG/samples` automatically at plugin start, recursively
+> for `.wav` files.
 >
 > **Effect:** The oscillator wave menus list the stock waveforms (`Sin`, `Tri`,
-> `Saw`, `Rec`, `Noi`, `PWM`), the 9 embedded Catalyst samples, and every WAV
-> found in `Documents/SCHLAG/samples`. `SCAN SAMPLE FOLDER` rescans that folder
-> while the plugin is running and refreshes the wave menus. Sample dropdowns
+> `Saw`, `Rec`, `Noi`, `PWM`) followed by three sample folders: `Catalyst`
+> (the 9 embedded Catalyst samples), `TR-Patches` (the 16 embedded
+> TR-Patches samples) and `Imported Samples` (every WAV found in
+> `Documents/SCHLAG/samples`). Empty folders are hidden. `SCAN SAMPLE FOLDER`
+> rescans that folder while the plugin is running and refreshes the wave menus.
+> Sample dropdowns
 > show just the sample name: no numeric slot prefix (`s0`) and no leading order
 > number plus hyphen. Wave choices keep their numeric slots internally
 > (6..253), but saved user presets and host
@@ -2069,7 +2110,11 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 >
 > **Details:** Embedded Catalyst samples keep their fixed filenames (`00-cut.wav`,
 > `01-unohit.wav`, ...) but appear in the dropdowns as `cut`, `unohit`, ...;
-> user WAVs are ordered after them, sorted by path. To keep a stable order in
+> the embedded TR-Patches samples follow as `01-TR-707 Kick.wav` ...
+> `16-TR-707 Hat Open.wav` and appear as `TR-707 Kick` ... `TR-707 Hat Open`;
+> they are grouped in their own `TR-Patches` folder in the wave menu, the
+> Catalyst samples under `Catalyst`. User WAVs are ordered after them,
+> sorted by path, and appear under `Imported Samples`. To keep a stable order in
 > `Documents/SCHLAG/samples`, name files with a leading running number and
 > hyphen (`00-kick.wav`, `01-snare.wav`, ...): the leading number and hyphen
 > are not shown in the dropdown (`kick`, `snare`, ...). Importing presets or
@@ -2079,6 +2124,16 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 > a 44.1 kHz file plays at its original speed with Coarse/Fine centred (0/0);
 > higher-rate files are resampled accordingly. Arrow keys step through the same
 > visible entries as the mouse menu and skip empty sample slots.
+>
+> **Sample limit (248 slots):** SCHLAG can load at most 248 samples in total
+> (25 embedded plus 223 user sample slots). If `Documents/SCHLAG/samples`
+> holds more WAV files than free slots, the extra files are skipped and the
+> flat wave list stops at 248 samples. A non-blocking warning
+> (`Sample Slots Full`) reports the 248 limit, occupied and free slots, the
+> number of skipped files and the folder path. It appears once when the editor
+> opens with an already overflowing folder, and again after every manual
+> `SCAN SAMPLE FOLDER`; it is not repeated on timer ticks. Remove or rename
+> unused WAVs in the folder and rescan to clear it.
 
 <a id="Output Routing"></a>
 
@@ -2165,9 +2220,11 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 > dependencies: SCHLAG v0.2.0, the clickable project link
 > `https://github.com/studioBischof/SCHLAG` ("Open SCHLAG on GitHub"),
 > "THANKS TO THE OPEN SOURCE FROM" with Erica Synths - LXR-02 firmware
-> (GPL-3.0), ELABS RLX / EntropiaLabs - original LXR-02 port, and CLATTER -
-> random kit archetype recipes (GPL-3.0, https://github.com/clickysteve/clatter),
-> plus a LICENSE column (AGPL-3.0, Engine GPL-3.0-only).
+> (GPL-3.0), Brendan Clarke - LXR Catalyst Edition firmware, ELABS RLX /
+> EntropiaLabs - original LXR-02 port, CLATTER - random kit archetype recipes
+> (GPL-3.0, https://github.com/clickysteve/clatter), and Björn Fogelberg -
+> TR-707/808/909 patches + samples, plus a LICENSE column (AGPL-3.0, Engine
+> GPL-3.0-only).
 >
 > **Effect:** Clicking the GitHub link opens the project page in the default
 > browser.
@@ -2366,6 +2423,11 @@ Thanks to the open-source people and projects that make SCHLAG possible:
   reference (pattern sets, library kits)
 - **CLATTER** (https://github.com/clickysteve/clatter, GPL-3.0) - random kit
   archetype recipes used by "I feel lucky"
+- **Björn Fogelberg** (www.fogelberg.com) - TR-707/808/909 patches for the LXR
+  custom firmware 0.37 and the associated 16 samples, shipped as the factory
+  bank and sample folder `TR-Patches`. The patches and samples are free to use
+  and share for non-commercial purposes and must remain free (see
+  `presets/TR-Patches/Instructions.txt`)
 - **JUCE** (AGPL-3.0 or commercial) and the **KLANG UI kit** (AGPL-3.0)
 - All LXR-02/LXR-01 manual authors and the community whose documentation
   makes the LXR synthesis and sequencer behaviour understandable.

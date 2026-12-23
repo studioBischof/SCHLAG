@@ -21,10 +21,11 @@ namespace schlag
 {
 namespace
 {
-// Display names of the three installed factory banks. The raw library
-// folders keep their names: FACTORY = LXR-02 factory SD image, SDCARDIMAGE =
-// old LXR-01 SD card kits. USER, HRTL DLC and UNTZKITS are user-folder
-// content only and are never embedded.
+// Display names of the embedded factory banks. The raw library folders keep
+// their names: FACTORY = LXR-02 factory SD image, SDCARDIMAGE = old LXR-01
+// SD card kits; TR-Patches is Björn Fogelberg's LXR-01 custom-firmware patch
+// set. USER, HRTL DLC and UNTZKITS are user-folder content only and are never
+// embedded.
 juce::String bankDisplayName (const juce::String& bank)
 {
     if (bank == "FACTORY")
@@ -80,6 +81,59 @@ juce::File folderForUserPreset (const juce::File& root, const juce::String& fold
     for (const auto& part : parts)
         directory = directory.getChildFile (part);
     return directory;
+}
+
+constexpr const char* kFactoryOverridesFolderName = ".factory_overrides";
+
+bool isEmbeddedPresetKind (PresetInfo::Kind kind)
+{
+    return kind == PresetInfo::Kind::InitKit
+           || kind == PresetInfo::Kind::FactoryKit
+           || kind == PresetInfo::Kind::LibraryKit;
+}
+
+// Deterministic override file stem based on the embedded identity (never the
+// preset display name, so names with '/' or ':' cannot fork the path).
+juce::String factoryOverrideStem (PresetInfo::Kind kind, int kitIndex)
+{
+    if (kind == PresetInfo::Kind::InitKit)
+        return "init-kit";
+    if ((kind == PresetInfo::Kind::FactoryKit || kind == PresetInfo::Kind::LibraryKit)
+        && kitIndex >= 0)
+        return "kit-" + juce::String (kitIndex);
+    return {};
+}
+
+// Files/folders below hidden path segments (".factory_overrides",
+// ".pattern_sets", dot-files) are internal and never listed as user presets.
+bool hasHiddenPathSegment (const juce::File& file, const juce::File& root)
+{
+    auto relative = file.getRelativePathFrom (root).replaceCharacter ('\\', '/');
+    juce::StringArray parts;
+    parts.addTokens (relative, "/", "");
+    for (const auto& part : parts)
+        if (part.startsWithChar ('.'))
+            return true;
+    return false;
+}
+
+std::unique_ptr<juce::XmlElement> makePresetXml (const juce::String& name,
+                                                 juce::AudioProcessorValueTreeState& apvts,
+                                                 const juce::String& description)
+{
+    auto root = std::make_unique<juce::XmlElement> ("SCHLAGPRESET");
+    root->setAttribute ("version", 1);
+    root->setAttribute ("name", name);
+    const auto cleanDescription = description.trim();
+    if (cleanDescription.isNotEmpty())
+        root->setAttribute ("description", cleanDescription);
+
+    // copyState() flushes pending parameter values into the tree first.
+    auto paramsTree = apvts.copyState();
+    samplerefs::updateSampleRefsProperty (paramsTree, true);
+    if (auto paramsXml = paramsTree.createXml())
+        root->addChildElement (paramsXml.release());
+    return root;
 }
 
 struct LxrKitFile
@@ -595,6 +649,29 @@ void PresetManager::ensureUserFolder() const
     getUserFolder().createDirectory();
 }
 
+juce::File PresetManager::factoryOverrideFolder() const
+{
+    return getUserFolder().getChildFile (kFactoryOverridesFolderName);
+}
+
+juce::File PresetManager::factoryOverrideFileFor (PresetInfo::Kind kind, int kitIndex) const
+{
+    const auto stem = factoryOverrideStem (kind, kitIndex);
+    if (stem.isEmpty())
+        return {};
+    return factoryOverrideFolder().getChildFile (stem + ".xml");
+}
+
+juce::File PresetManager::getFactoryOverrideFile (int presetIndex) const
+{
+    if (presetIndex < 0 || presetIndex >= (int) presets.size())
+        return {};
+    const auto& info = presets[(size_t) presetIndex];
+    if (! isEmbeddedPresetKind (info.kind))
+        return {};
+    return factoryOverrideFileFor (info.kind, info.kitIndex);
+}
+
 void PresetManager::revealUserFolder() const
 {
     ensureUserFolder();
@@ -682,6 +759,8 @@ void PresetManager::buildList()
         });
         for (const auto& file : files)
         {
+            if (hasHiddenPathSegment (file, folder))
+                continue;
             const auto path = file.getFullPathName();
             const auto mtime = file.getLastModificationTime().toMilliseconds();
             const auto size = file.getSize();
@@ -724,10 +803,33 @@ void PresetManager::buildList()
     userPresetCache = std::move (newCache);
 
     // Init Kit + the embedded factory kits in their stable order (matches
-    // morphPresetNames()/embeddedPresetKitData()). Only ELABS, LXR01 and LXR02
-    // are embedded; USER, HRTL DLC and UNTZKITS are user-folder presets only
-    // and are appended with the scanned user preset files below.
-    presets.push_back ({ PresetInfo::Kind::InitKit, -1, "Factory", {}, "Init Kit", {} });
+    // morphPresetNames()/embeddedPresetKitData()). Only ELABS, LXR01, LXR02
+    // and TR-Patches are embedded; USER, HRTL DLC and UNTZKITS are user-folder
+    // presets only and are appended with the scanned user preset files below.
+    auto applyOverrideInfo = [this] (PresetInfo& info)
+    {
+        const auto overrideFile = factoryOverrideFileFor (info.kind, info.kitIndex);
+        if (overrideFile == juce::File() || ! overrideFile.existsAsFile())
+            return;
+        info.hasOverride = true;
+        if (auto xml = juce::XmlDocument::parse (overrideFile))
+        {
+            if (xml->hasTagName ("SCHLAGPRESET"))
+            {
+                const auto description = xml->getStringAttribute ("description").trim();
+                if (description.isNotEmpty())
+                    info.description = description;
+            }
+        }
+    };
+
+    PresetInfo initInfo;
+    initInfo.kind = PresetInfo::Kind::InitKit;
+    initInfo.kitIndex = -1;
+    initInfo.folder = "Factory";
+    initInfo.name = "Init Kit";
+    applyOverrideInfo (initInfo);
+    presets.push_back (std::move (initInfo));
     for (int i = 0; i < schlagpreset::kKitCount; ++i)
     {
         const bool elabs = i < schlagpreset::kElabsKitCount;
@@ -738,6 +840,7 @@ void PresetManager::buildList()
         if (! elabs)
             info.bank = bankDisplayName (schlagpreset::kKitBank[i]);
         info.name = schlagpreset::kKitName[i];
+        applyOverrideInfo (info);
         presets.push_back (std::move (info));
     }
     for (auto& info : scanned)
@@ -793,6 +896,9 @@ bool PresetManager::applyKit (const unsigned char* kit, juce::AudioProcessorValu
             param->setValueNotifyingHost (param->convertTo0to1 ((float) stored));
     }
     // Embedded kits carry no own Catalyst morph endpoint and no sample names.
+    // TR-Patches sample waves are stored as fixed indices into the embedded
+    // sample set (Catalyst first, then TR-Patches), so no file references are
+    // needed here.
     apvts.state.removeProperty ("morphTarget", nullptr);
     apvts.state.removeProperty ("sampleRefs", nullptr);
     if (onMorphTargetChanged)
@@ -840,6 +946,16 @@ bool PresetManager::loadPreset (int index, juce::AudioProcessorValueTreeState& a
     } loadingGuard { presetsLoading };
 
     const auto& info = presets[(size_t) index];
+    if (isEmbeddedPresetKind (info.kind))
+    {
+        // A user override (same XML format as user presets, incl. sampleRefs
+        // and morphTarget) replaces the embedded kit data. If the override is
+        // missing or invalid, fall through to the embedded factory state.
+        const auto overrideFile = factoryOverrideFileFor (info.kind, info.kitIndex);
+        if (overrideFile != juce::File() && overrideFile.existsAsFile()
+            && loadUserFile (overrideFile, apvts))
+            return true;
+    }
     switch (info.kind)
     {
         case PresetInfo::Kind::InitKit:
@@ -864,19 +980,19 @@ bool PresetManager::loadPresetVoice (int index, int voice,
         return false;
     const auto& info = presets[(size_t) index];
 
-    if (info.kind == PresetInfo::Kind::UserPreset)
+    auto applyVoiceFromPresetFile = [&apvts, voice] (const juce::File& file)
     {
-        if (! info.file.existsAsFile())
-            return false;
-        auto xml = juce::XmlDocument::parse (info.file);
+        if (! file.existsAsFile())
+            return 0;
+        auto xml = juce::XmlDocument::parse (file);
         if (xml == nullptr || ! xml->hasTagName ("SCHLAGPRESET"))
-            return false;
+            return 0;
         auto* paramsXml = xml->getChildByName ("PARAMETERS");
         if (paramsXml == nullptr)
-            return false;
+            return 0;
         auto tree = juce::ValueTree::fromXml (*paramsXml);
         if (! tree.isValid())
-            return false;
+            return 0;
 
         int applied = 0;
         for (const auto& p : mockParams())
@@ -937,7 +1053,20 @@ bool PresetManager::loadPresetVoice (int index, int voice,
                 ++applied;
             }
         }
-        return applied > 0;
+        return applied;
+    };
+
+    if (info.kind == PresetInfo::Kind::UserPreset)
+        return applyVoiceFromPresetFile (info.file) > 0;
+
+    if (isEmbeddedPresetKind (info.kind))
+    {
+        // An overridden factory preset loads the chosen voice from its
+        // override XML; a missing/invalid override falls back to the kit data.
+        const auto overrideFile = factoryOverrideFileFor (info.kind, info.kitIndex);
+        if (overrideFile != juce::File() && overrideFile.existsAsFile()
+            && applyVoiceFromPresetFile (overrideFile) > 0)
+            return true;
     }
 
     const unsigned char* kit = nullptr;
@@ -1653,19 +1782,7 @@ int PresetManager::saveUserPresetToFile (const juce::File& file, const juce::Str
     ensureUserFolder();
     file.getParentDirectory().createDirectory();
 
-    auto root = std::make_unique<juce::XmlElement> ("SCHLAGPRESET");
-    root->setAttribute ("version", 1);
-    root->setAttribute ("name", trimmed);
-    const auto cleanDescription = description.trim();
-    if (cleanDescription.isNotEmpty())
-        root->setAttribute ("description", cleanDescription);
-
-    // copyState() flushes pending parameter values into the tree first.
-    auto paramsTree = apvts.copyState();
-    samplerefs::updateSampleRefsProperty (paramsTree, true);
-    if (auto paramsXml = paramsTree.createXml())
-        root->addChildElement (paramsXml.release());
-
+    const auto root = makePresetXml (trimmed, apvts, description);
     if (! file.replaceWithText (root->toString()))
         return -1;
 
@@ -1675,6 +1792,57 @@ int PresetManager::saveUserPresetToFile (const juce::File& file, const juce::Str
             && presets[(size_t) i].file == file)
             return i;
     return -1;
+}
+
+int PresetManager::saveFactoryPresetOverride (int presetIndex,
+                                              juce::AudioProcessorValueTreeState& apvts,
+                                              const juce::String& description)
+{
+    if (presetIndex < 0 || presetIndex >= (int) presets.size())
+        return -1;
+    const auto info = presets[(size_t) presetIndex]; // copy; rescan rebuilds
+    if (! isEmbeddedPresetKind (info.kind))
+        return -1;
+    if ((info.kind == PresetInfo::Kind::FactoryKit
+         || info.kind == PresetInfo::Kind::LibraryKit)
+        && (info.kitIndex < 0 || info.kitIndex >= schlagpreset::kKitCount))
+        return -1;
+    const auto presetName = info.name.trim();
+    const auto file = factoryOverrideFileFor (info.kind, info.kitIndex);
+    if (presetName.isEmpty() || file == juce::File())
+        return -1;
+    ensureUserFolder();
+    file.getParentDirectory().createDirectory();
+    if (! file.getParentDirectory().isDirectory())
+        return -1;
+
+    const auto root = makePresetXml (presetName, apvts, description);
+    if (! file.replaceWithText (root->toString()))
+        return -1;
+
+    rescan();
+    for (int i = 0; i < (int) presets.size(); ++i)
+    {
+        const auto& candidate = presets[(size_t) i];
+        if (candidate.kind == info.kind && candidate.kitIndex == info.kitIndex
+            && candidate.name == info.name)
+            return i;
+    }
+    return -1;
+}
+
+bool PresetManager::resetFactoryPreset (int presetIndex)
+{
+    if (presetIndex < 0 || presetIndex >= (int) presets.size())
+        return false;
+    const auto info = presets[(size_t) presetIndex];
+    if (! isEmbeddedPresetKind (info.kind))
+        return false;
+    const auto file = factoryOverrideFileFor (info.kind, info.kitIndex);
+    if (file != juce::File() && file.existsAsFile() && ! file.deleteFile())
+        return false;
+    rescan();
+    return true;
 }
 
 int PresetManager::saveMorphPreset (const juce::String& name,

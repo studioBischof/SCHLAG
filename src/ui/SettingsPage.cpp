@@ -44,7 +44,9 @@ CreditsText::CreditsText()
         "Erica Synths - LXR-02 firmware (GPL-3.0)",
         "Brendan Clarke - LXR Catalyst Edition firmware",
         "ELABS RLX / EntropiaLabs - original LXR-02 port",
-        "CLATTER - random kit archetype recipes (GPL-3.0)"
+        "CLATTER - random kit archetype recipes (GPL-3.0)",
+        juce::String (juce::CharPointer_UTF8 (
+            "Bj\xC3\xB6rn Fogelberg - TR-707/808/909 patches + samples"))
     };
     licenseLines = {
         "LICENSE",
@@ -73,7 +75,8 @@ CreditsText::CreditsText()
 
 void CreditsText::paint(Graphics& g)
 {
-    const auto paintColumn = [&g](const StringArray& text, int x, int width)
+    const auto paintColumn = [&g](const StringArray& text, int x, int width,
+                                  int lineStep)
     {
         int y = 0;
         for (int i = 0; i < text.size(); ++i)
@@ -89,12 +92,15 @@ void CreditsText::paint(Graphics& g)
                                          : color::text::mutedGray));
             g.drawText(line, x, y, width, 16,
                        Justification::centredLeft, false);
-            y += line.isEmpty() ? 8 : 17;
+            y += line.isEmpty() ? 8 : lineStep;
         }
     };
 
-    paintColumn(lines, 0, 332);
-    paintColumn(licenseLines, 348, 332);
+    // The left column has one more line (Björn's credit); 15 px line steps
+    // keep the heading clear of the clickable GitHub link while all six
+    // credits still fit inside the card.
+    paintColumn(lines, 0, 332, 15);
+    paintColumn(licenseLines, 348, 332, 17);
 }
 
 SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
@@ -167,6 +173,10 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     general->addAndMakeVisible(importPresetsLabel);
     importPresetsLabel.setBounds(12, 146, 240, 14);
 
+    setupSectionLabel(sampleImportLabel, "SAMPLE IMPORT");
+    general->addAndMakeVisible(sampleImportLabel);
+    sampleImportLabel.setBounds(12, 198, 240, 14);
+
     setupSmall(importPresetButton, "IMPORT PRESET");
     setupSmall(importFolderButton, "IMPORT FOLDER");
     setupSmall(importLxr01Button, "IMPORT LXR-01");
@@ -200,7 +210,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     setupSmall(scanSamplesButton, "SCAN SAMPLE FOLDER");
     scanSamplesButton.setTooltip("Rescan Documents/SCHLAG/samples for WAV files.");
     general->addAndMakeVisible(scanSamplesButton);
-    scanSamplesButton.setBounds(12, 196, 154, 26);
+    scanSamplesButton.setBounds(12, 216, 154, 26);
     scanSamplesButton.onClick = [this]
     {
         scanSamplesButton.flashFor(120);
@@ -214,7 +224,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     importNote.setJustificationType(Justification::centredLeft);
     importNote.setInterceptsMouseClicks(false, false);
     general->addAndMakeVisible(importNote);
-    importNote.setBounds(12, 246, 320, 14);
+    importNote.setBounds(12, 252, 320, 14);
 
     // Output routing card: each voice goes to Stereo or its own output
     // channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).

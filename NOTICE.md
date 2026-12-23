@@ -69,11 +69,17 @@ plugin.
 
 ## Presets and pattern data
 
-`presets/` (embedded as preset and pattern data) includes community content
-from the LXR-02 ecosystem:
+`presets/` (embedded as preset, pattern and sample data) includes community
+content from the LXR-02 ecosystem:
 
 - ELABS RLX / EntropiaLabs: the 11 ELABS kits, the imported ELABS RLX library
   (155 kits, 7 pattern sets) and the ELABS / ENTROPIA pattern sets.
+- Björn Fogelberg (www.fogelberg.com): the TR-707/808/909 patch set for the
+  LXR custom firmware 0.37 (`presets/TR-Patches/P001.SND`..`P009.SND`) and its
+  16 samples (`presets/samples/TR-Patches/`), embedded as the `TR-Patches`
+  factory bank and factory samples. The patches and samples are free to use
+  and share for non-commercial purposes and must remain free (see
+  `presets/TR-Patches/Instructions.txt`).
 
 This content is also credited in the plugin's Settings tab (`CREDITS`). The
 respective authors' terms apply to it.

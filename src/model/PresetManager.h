@@ -1,8 +1,9 @@
 #pragma once
 
 // Preset / kit browser model:
-//  - Init Kit and the 125 embedded factory kits (src/PresetData.h):
-//    11 ELABS kits + 85 LXR02 (raw FACTORY) + 29 LXR01 (raw SDCARDIMAGE).
+//  - Init Kit and the 134 embedded factory kits (src/PresetData.h):
+//    11 ELABS kits + 85 LXR02 (raw FACTORY) + 29 LXR01 (raw SDCARDIMAGE)
+//    + 9 TR-Patches (presets/TR-Patches, Björn Fogelberg).
 //    USER, HRTL DLC and UNTZKITS are NOT embedded; they are user-folder
 //    presets only (XML under Documents/SCHLAG/presets/<folder>/).
 //  - presets saved as XML in Documents/SCHLAG/presets
@@ -41,6 +42,7 @@ struct PresetInfo
     juce::File file; // UserPreset only
     juce::String folderKey; // UserPreset only: relative subfolder under the presets root ("" = root)
     juce::String description; // optional description shown in the preset browser / tooltip
+    bool hasOverride = false; // embedded preset only: user override XML exists under .factory_overrides
 };
 
 class PresetManager
@@ -114,6 +116,25 @@ public:
     int saveUserPresetToFile (const juce::File& file, const juce::String& name,
                               juce::AudioProcessorValueTreeState& apvts,
                               const juce::String& description = {});
+
+    // Overwrites an embedded factory/library preset with the current APVTS
+    // state. The override XML is stored under
+    // Documents/SCHLAG/presets/.factory_overrides/ (deterministic file name:
+    // init-kit.xml or kit-<kitIndex>.xml), so the preset stays in its factory
+    // folder/name and no user preset is created. Returns the preset index
+    // after rescanning (or -1 when presetIndex is not an embedded preset or
+    // writing fails).
+    int saveFactoryPresetOverride (int presetIndex,
+                                   juce::AudioProcessorValueTreeState& apvts,
+                                   const juce::String& description = {});
+
+    // Deletes the override XML of an embedded preset (if any) and rescans, so
+    // the preset loads its embedded factory state again. Returns true when
+    // presetIndex is a valid embedded preset.
+    bool resetFactoryPreset (int presetIndex);
+
+    // Path of the override XML for an embedded preset (empty for user presets).
+    juce::File getFactoryOverrideFile (int presetIndex) const;
 
     // Saves the current 64 pattern slots (and their kit-name mapping) as a
     // named user pattern set under Documents/SCHLAG/presets/.pattern_sets.
@@ -189,6 +210,8 @@ private:
     void loadUserProjects();
     bool applyKit (const unsigned char* kit, juce::AudioProcessorValueTreeState& apvts) const;
     bool loadUserFile (const juce::File& file, juce::AudioProcessorValueTreeState& apvts) const;
+    juce::File factoryOverrideFolder() const;
+    juce::File factoryOverrideFileFor (PresetInfo::Kind kind, int kitIndex) const;
 
     juce::File userFolderOverride;
     std::vector<PresetInfo> presets;

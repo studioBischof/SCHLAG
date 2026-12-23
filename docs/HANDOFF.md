@@ -1,6 +1,6 @@
 # SCHLAG – Design-, Bedien- und Funktions-Handoff
 
-Stand: 22.12.2026  
+Stand: 23.12.2026  
 Projekt: `C:\Users\bjoern\Documents\OpenCode\SCHLAG` (eigenständiges JUCE-Plugin, getrennt vom `LXR-02`-Repo)  
 Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentscheidungen für die nächste Session.
 
@@ -14,12 +14,42 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Umgesetzt ist ein **VST3/CLAP/Standalone-Plugin** mit realer LXR-02-C-Engine, APVTS, Sequencer,
   Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
   Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
+- **TR-Patches (23.12.2026):** Die Fabrik-Sample-Liste enthält zusätzlich die 16
+  Samples von Björn Fogelbergs TR-707/808/909-Patchset (`presets/samples/TR-Patches/`,
+  eingebettet nach den 9 Catalyst-WAVs → Sample-Indizes 9..24 bzw. Wellenwerte 15..30).
+  Die 9 `.SND`-Patches liegen unter `presets/TR-Patches/` und sind als vierte
+  Factory-Bank `TR-Patches` eingebettet (Sample-Wellen auf die eingebetteten Samples
+  umgerechnet; LXR-01-Felder 221..242 bleiben 0). Settings-Karte `CREDITS` nennt
+  Björn Fogelberg.
+- **Sample-Ordner & Slot-Limit (23.12.2026):** Das Wellen-Popup gruppiert Samples
+  deterministisch nach Bibliotheksordnern: `Catalyst` (Indizes 0..8),
+  `TR-Patches` (Indizes 9..24) und `Imported Samples` (User-WAVs aus
+  `Documents/SCHLAG/samples`, inkl. `loops/`); leere Ordner werden ausgeblendet,
+  Flachindex/Choice-Werte (6..253) bleiben stabil. Die Bibliothek zählt beim
+  `rescan()` WAV-Dateien, die wegen des 248-Slot-Limits (25 embedded + 223 User)
+  nicht geladen werden konnten (`overflowCount()`); bei Überlauf warnt der Editor
+  nicht-blockierend (`AlertWindow::showMessageBoxAsync`, Warn-Icon, Titel
+  `Sample Slots Full`) einmalig beim Öffnen mit vollem Ordner und erneut nach
+  `SCAN SAMPLE FOLDER` (Limit, belegte/freie Slots, übersprungene Dateien, Pfad).
+- **Factory-Presets überschreibbar (23.12.2026):** Alle eingebetteten Presets
+  (Init Kit, ELABS, LXR01, LXR02, TR-Patches) bleiben unter ihrem Factory-Ordner/
+  Namen, können aber per `Save` (In-Place-Dialog, kein Save-As) mit den aktuellen
+  Soundwerten überschrieben werden. Overrides liegen als XML unter
+  `Documents/SCHLAG/presets/.factory_overrides/` (`init-kit.xml`,
+  `kit-<kitIndex>.xml`), werden nicht als User-Presets gelistet und inkl.
+  `sampleRefs`/`morphTarget` über die bestehende Preset-Loader-Logik geladen
+  (auch `loadPresetVoice`); fehlende/ungültige Overrides fallen auf das
+  Embedded-Kit zurück. Rechtsklick im Preset-Browser: **Reset to Factory**
+  (nur bei vorhandenem Override aktiv) löscht die Override-XML und lädt bei
+  Bedarf das aktuelle Preset sofort neu. `Save As` erzeugt weiterhin eine neue
+  User-Preset-Kopie; User-Save bleibt In-Place.
 - **Dropdown-Politur (23.12.2026):** Sample-Dropdowns zeigen nur den Sample-Namen
   (kein `sN`-Slot-Präfix, keine führende `NN-`-Laufnummer; empfohlene Benennung im
   Sample-Ordner bleibt `00-cut.wav` usw.); FM Wave hat keine `<`/`>`-Schrittknöpfe
   mehr; abgeschnittene Dropdown-Werte zeigen beim Hover den vollen Text als Tooltip;
-  der aktive Listenplatz in Popups hat links einen roten Balken (`KlangLookAndFeel`
-  in `external/KLANG`). Pfeiltasten: `PresetComboBox`/`ModelComboBox` und
+  der aktive Listenplatz in Popups hat links einen roten Balken und fetten Text
+  in normaler Schriftfarbe (keine rote Schrift; `KlangLookAndFeel` in
+  `external/KLANG` / `KLANG`). Pfeiltasten: `PresetComboBox`/`ModelComboBox` und
   `BrowserPopup` im Shared-UI-Kit (KLANG `shared/ui/PolyWidgets.h`,
   `shared/ui/BrowserPopup.h`) schrittweise bedienbar (hoch/runter/links/rechts,
   Home/End, Return/Leertaste öffnet; Browser gibt Fokus an das Dropdown zurück);
@@ -91,7 +121,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - **Undo / Redo** (`<` / `>`) mit Micro-Captions darunter; auf der SEQ-Seite (Page 2) wirkt
   Header-Undo/Redo auf die Pattern-Historie (`PatternPage::undoEdit()/redoEdit()`), sonst APVTS
 - **Preset-Dropdown** als KLANG-`BrowserPopup`: Root-Reihenfolge Factory-Ordner (`ELABS`,
-  `LXR01`, `LXR02`) → Trennlinie → User-Ordner (alle Ordner aus
+  `LXR01`, `LXR02`, `TR-Patches`) → Trennlinie → User-Ordner (alle Ordner aus
   `Documents/SCHLAG/presets`; `USER`, `HRTL DLC` und `UNTZKITS` sind nicht eingebettet
   und erscheinen nur, wenn sie als Ordner im User-Preset-Ordner liegen) → Root-Presets ohne
   Ordner (`Init Kit` zuletzt). Kein
@@ -292,9 +322,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   internem Clock auch während die DAW läuft (BPM vom Host wird weiter genutzt); `fxClock`
   folgt nicht dem Host-Transport. ON (Default): Sequencer und FX folgen DAW-Start/Stop und
   PPQ wie zuvor; `internalPlaying` wird verdrängt solange der Host läuft.
-- **Preset-Browser / Factory- & User-Bänke:** Eingebettet sind nur die drei Factory-Bänke
-  `ELABS` (11 Kits), `LXR01` (29, ehemals `LXR01 Factory`) und `LXR02` (85, ehemals `LXR02
-  Factory`) = 125 Kits plus Init Kit. `USER` (6), `HRTL DLC` (16) und `UNTZKITS` (19) sind
+- **Preset-Browser / Factory- & User-Bänke:** Eingebettet sind die vier Factory-Bänke
+  `ELABS` (11 Kits), `LXR01` (29, ehemals `LXR01 Factory`), `LXR02` (85, ehemals `LXR02
+  Factory`) und `TR-Patches` (9, Björn Fogelberg; Sample-Wellen 15..30) = 134 Kits plus
+  Init Kit. `USER` (6), `HRTL DLC` (16) und `UNTZKITS` (19) sind
   **nicht** eingebettet (auch nicht in `presets/library/kits.*`) und werden nicht
   automatisch exportiert: Sie sind ausschließlich normale User-Presets aus
   `Documents/SCHLAG/presets/<ordner>/*.xml` und erscheinen nur, wenn sie dort liegen.
@@ -302,14 +333,14 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `Documents/SCHLAG/presets` direkt als Root-Ordner (kein „My Presets“-Wrapper) und
   danach die Root-Presets ohne Ordner (Init Kit bleibt letzter Root-Eintrag). Alle Importe
   landen im User-Preset-Ordner `Documents/SCHLAG/presets` und erscheinen dort. Die Slots
-  0..125 (`Init Kit` + `kKitData`) bleiben in `PresetManager::getPresets()` stabil;
+  0..134 (`Init Kit` + `kKitData`) bleiben in `PresetManager::getPresets()` stabil;
   `findPresetIndexForEmbeddedKit()` löst Morph-Kit-Indizes auf, `morphKitA`/`morphKitB`
-  haben 126 Choices.
+  haben 135 Choices.
 - **Hierarchische Unterlisten-Höhe:** Jede geöffnete Ordner-Spalte darf bis zur verfügbaren
   Panelhöhe (nicht nur bis zur Höhe der Root-Liste) wachsen; lange Unterordnerlisten werden
   entsprechend höher dargestellt/gescrollt.
 - **Prev/Next im Header:** `<`/`>` laufen über die komplette Browser-Reihenfolge
-  (Factory-Ordner `ELABS`/`LXR01`/`LXR02`, User-Ordner, Root-Einträge mit Init Kit) und
+  (Factory-Ordner `ELABS`/`LXR01`/`LXR02`/`TR-Patches`, User-Ordner, Root-Einträge mit Init Kit) und
   springen am Ordnerende in den nächsten/vorherigen Ordner; am Gesamtanfang/-ende wrappen
   sie.
 - **Header-Regel:** `SOLO KEYS` sitzt jetzt direkt hinter dem `HIHAT`-Tab und vor den
@@ -365,8 +396,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   (oder `<`/`>`) automatisch das zugehörige Set und zeigen den Slot
   (`PresetManager::getPatternLocationsForPreset` liefert ALLE nicht-leeren passenden Slots, kein
   Fallback auf leere; `getPatternLocationForPreset` = `locations.front()`);
-  `CHAPA/CONCRETO/FERRUGEM/MADRUGA` haben kein Pattern. Statistik: 125 eingebettete
-  Kit-Presets (11 ELABS + 114 Factory: LXR02 85 + LXR01 29) → 39× genau 1 Pattern,
+  `CHAPA/CONCRETO/FERRUGEM/MADRUGA` haben kein Pattern (die 9 TR-Patches-Kits haben
+  keine Pattern-Set-Zuordnung). Statistik der 125 ELABS/Factory-Kits: 39× genau 1 Pattern,
   11 Einträge (6 Kit-Namen: Badonka, Dubees, Faxmach, Loadin, Robowasp, VHS; teils doppelte
   Preset-Namen) → 2-3 Patterns, 75 → keins; Badonka: 3 Patterns (FACTORY 3 Slot 4,
   FACTORY 4 Slot 2, FACTORY 5 Slot 13), die anderen 5 je 2; LXR01 Factory (SDCARDIMAGE):
@@ -407,7 +438,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - `<` / `>`-Buttons sitzen direkt nebeneinander rechts neben dem Dropdown; Klick setzt den
   Morph-Regler auf 0 (wie auch ein Wechsel von Kit A über den Regler bzw. das Laden eines neuen
   Kit-A-Presets)
-- Kit-A/B-Auswahl enthält 126 eingebettete Kits (Init Kit + 125 Factory-Kits aus ELABS/LXR01/LXR02); eigener
+- Kit-A/B-Auswahl enthält 135 eingebettete Kits (Init Kit + 134 Factory-Kits aus ELABS/LXR01/LXR02/TR-Patches); eigener
   Browser nur im Header
 - Select-Regler unter dem Dropdown
 - **Kit-A-Overlay** (UI-only, klickdurchlässig, über dem Kit-A-Dropdown): zeigt `RANDOM` nach
@@ -454,10 +485,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - `GENERAL` (344×232):
   - `THEME` mit Segment-Toggle `DARK` / `MID-DARK` / `CREAM`
   - `USER FOLDER` mit `RESCAN FOLDER` und `OPEN FOLDER` nebeneinander
-  - `IMPORT` direkt darunter: `IMPORT PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01` (Auswahl
+  - `IMPORT PRESETS` direkt darunter: `IMPORT PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01` (Auswahl
     Preset-XML/.SND, Ordner inkl. `.PAT`-Projekte, LXR-01/Catalyst-SD-Ordner) und Hinweiszeile
     `Import: .xml/.snd, folders, LXR-01 - WAVs: SCHLAG/samples`
-  - darunter `SCAN SAMPLE FOLDER` (kein Sample-Import mehr): `Documents/SCHLAG/samples` wird
+  - `SAMPLE IMPORT` darunter mit `SCAN SAMPLE FOLDER` (kein Sample-Import mehr): `Documents/SCHLAG/samples` wird
     automatisch angelegt und beim Pluginstart auf WAV-Änderungen gescannt; der Button rescannt
     den Ordner manuell. Sample-Referenzen in Presets/State stehen zusätzlich als Dateiname
     (`sampleRefs`), fehlende Samples zeigen das Overlay `MISSING SAMPLE` (Ersatzsample wählen
@@ -487,8 +518,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
       öffnet GitHub im Standardbrowser, Tooltip `Open SCHLAG on GitHub`; Landing Page `docs/index.html`)
     - `THANKS TO THE OPEN SOURCE FROM`
     - `Erica Synths - LXR-02 firmware (GPL-3.0)`
+    - `Brendan Clarke - LXR Catalyst Edition firmware`
     - `ELABS RLX / EntropiaLabs - original LXR-02 port`
     - `CLATTER - random kit archetype recipes (GPL-3.0)`
+    - `Björn Fogelberg - TR-707/808/909 patches + samples`
     - `https://github.com/clickysteve/clatter`
   - rechte Spalte (`LICENSE`-Überschrift):
     - `AGPL-3.0 - free and open source`
@@ -540,15 +573,15 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
   Screenshots `docs/screenshot-{dark,middark,cream}.png`, `.nojekyll`, Links auf
   `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht (erster Push).
-- **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 125 eingebetteten
-  Factory-Kits (126 inkl. Init Kit), 9 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA) und
+- **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 134 eingebetteten
+  Factory-Kits (135 inkl. Init Kit), 9 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA) und
   importierten/gespeicherten User-Pattern-Sets (`Pattern Sets` → `Factory`/`User Patterns`);
   Suche/Favoriten/Tags/Import bleiben offen (ROADMAP D).
-- **LXR-User-Sample-Oszillatorwellen:** nicht verfügbar (Sample-Wiedergabe in `Oscillator.c` per
-  `#if 0` deaktiviert, kein Sample-ROM). Beim Import werden Wellen-Werte > 5 auf Sine (0)
-  gesetzt und in der Preset-Description vermerkt (`makeImportedPresetXmlFromLxrKit`); der
-  Generator `tools/gen_preset_data.py` wendet dieselbe Regel auf die eingebetteten Kits an
-  (`FACTORY/Acid`: p2/p4/p21 → 0). User-Pattern-Sets enthalten keine Wave-Locks > 5.
+- **User-Sample-Oszillatorwellen:** inzwischen als Catalyst-Edition umgesetzt (9 eingebettete
+  Catalyst-WAVs + 16 eingebettete TR-Patches-WAVs, Sample-Wiedergabe im Engine-Oszillator,
+  `Documents/SCHLAG/samples` für eigene WAVs; Details `docs/CATALYST-FEATURES.md` §4a und
+  TR-Patches-Bullet oben). Importierte/gespeicherte Kits und Presets tragen Sample-Referenzen
+  zusätzlich als Dateinamen (`sampleRefs`).
 
 ---
 
