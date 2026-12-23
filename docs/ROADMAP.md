@@ -67,7 +67,7 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   Kit – Pattern-Laden/-Wechsel im SEQ ändert das Kit nie; globaler Kit Follow im Processor
   entfernt; Editieren der NOTE-Lane setzt `noteLock` automatisch OFF; `noteLock` ON sendet alle
   Step-Notes als 60 und markiert alle Patterns dirty; Kit-Map im Host-State `<PATTERN_KITS>` mit
-  64 Indizes). SEQ-Zeile: Pattern-Dropdown, `<`/`>`, `COPY`/`PASTE`, `LOAD`/`SAVE`, `DUPLICATE x2`,
+  64 Indizes). SEQ-Zeile: Pattern-Dropdown, `<`/`>`, `LOAD`/`SAVE`, `COPY`/`PASTE`, `DUPLICATE x2`,
   `HALVE /2`, `PLAY`, `REC`; `SAVE` speichert User-Pattern-Set unter `.pattern_sets/<Name>/`.
   Shift-Tooltips in den Detail-Tabs (negativ = früher in vorherigen Step, positiv = später
   innerhalb des Steps, bis ±7/8 Step, 3 Ticks/Stufe bei 24 Ticks/Step, 96 PPQ).

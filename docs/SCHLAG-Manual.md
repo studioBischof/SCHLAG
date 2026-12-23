@@ -1478,7 +1478,7 @@ state; pattern edits are mirrored to the engine on the audio thread.
 > **What:** The first header row contains the **SEQ** title with its `OFF | ON`
 > switch, followed by the **KIT FOLLOW** and **NOTE LOCK** `OFF | ON` switches.
 > The second row contains the pattern dropdown (`PATTERN 01` .. `PATTERN 64`),
-> ` < ` / ` > ` buttons, `COPY` / `PASTE`, `LOAD` / `SAVE`, `DUPLICATE x2`,
+> ` < ` / ` > ` buttons, `LOAD` / `SAVE`, `COPY` / `PASTE`, `DUPLICATE x2`,
 > `HALVE /2`, `PLAY` and `REC`; `RESET` sits in the left column below the
 > detail tabs. Pattern grid, detail lanes and lock rows sit one row lower
 > below the header rows.
@@ -1649,7 +1649,7 @@ state; pattern edits are mirrored to the engine on the audio thread.
 ### COPY / PASTE (Patterns)
 
 > **What:** `COPY` and `PASTE` sit in the pattern row directly to the right of
-> the pattern dropdown.
+> `LOAD` / `SAVE` (which follow the `<` / `>` buttons).
 >
 > **Effect:** `COPY` stores the currently selected pattern slot (all tracks,
 > step data, timing, lengths and locks) in the pattern clipboard and enables

@@ -208,6 +208,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     setupButton(savePatternButton, "SAVE");
     setupButton(copyPatternButton, "COPY");
     setupButton(pastePatternButton, "PASTE");
+    // COPY / PASTE sit to the right of LOAD / SAVE.
     setupButton(duplicateButton, "DUPLICATE x2");
     setupButton(halveButton, "HALVE /2");
     setupButton(playButton, "PLAY");
@@ -219,10 +220,10 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     patternBox.setBounds(96, patternRowY, 114, 26);
     prevButton.setBounds(214, patternRowY, 24, 26);
     nextButton.setBounds(242, patternRowY, 24, 26);
-    copyPatternButton.setBounds(270, patternRowY, 44, 26);
-    pastePatternButton.setBounds(318, patternRowY, 46, 26);
-    loadPatternButton.setBounds(368, patternRowY, 42, 26);
-    savePatternButton.setBounds(414, patternRowY, 44, 26);
+    loadPatternButton.setBounds(270, patternRowY, 42, 26);
+    savePatternButton.setBounds(316, patternRowY, 44, 26);
+    copyPatternButton.setBounds(364, patternRowY, 44, 26);
+    pastePatternButton.setBounds(412, patternRowY, 46, 26);
     duplicateButton.setBounds(462, patternRowY, 64, 26);
     halveButton.setBounds(530, patternRowY, 58, 26);
     playButton.setBounds(592, patternRowY, 52, 26);

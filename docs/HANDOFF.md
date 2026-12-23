@@ -232,7 +232,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - **NOTE-Wert → Pitch:** `noteLock` Default OFF; Editieren der NOTE-Lane setzt `noteLock`
     automatisch auf OFF, damit die Step-Note hörbar den Pitch steuert (`lockNotes`/NOTE LOCK ON
     bleibt Option, um Kit-Pitch zu erzwingen)
-- Transport-/Edit-Buttons oben: Pattern-Dropdown, `<`/`>`, `COPY`/`PASTE`, `LOAD`/`SAVE`,
+- Transport-/Edit-Buttons oben: Pattern-Dropdown, `<`/`>`, `LOAD`/`SAVE`, `COPY`/`PASTE`,
   `DUPLICATE x2`, `HALVE /2`, `PLAY`/`REC` sind angebunden; die SEQ-Buttons UNDO/REDO sind
   **entfernt**; `COPY`/`PASTE` kopieren den gewählten Pattern-Slot in eine page-lokale Ablage
   (`PASTE` bis zum ersten `COPY` disabled, ein Pattern-Undo-Schritt), `LOAD` öffnet den
