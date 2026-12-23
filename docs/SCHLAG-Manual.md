@@ -130,6 +130,20 @@ wins over the saved UI state.
 > Pattern Set slot over the sequencer when KIT FOLLOW is ON (see Preset ->
 > Pattern under [Presets and Kits](#Presets%20and%20Kits)); with KIT FOLLOW
 > OFF only the kit is loaded.
+>
+> **Keyboard:** With keyboard focus on the closed preset dropdown, Up/Left and
+> Down/Right step through the preset browser order (same order as the header
+> `<`/`>` buttons, wrapping at the ends) and Return/Space opens the preset
+> browser. While the browser is open, Up/Down move the highlight, Left/Right
+> change folder columns, Home/End jump to the first/last entry, Return loads the
+> highlighted entry and Escape closes it. Closing returns keyboard focus to the
+> dropdown. All other dropdowns (wave/sample lists, FM Mode, filter type,
+> modulation destinations, lock targets, pattern, model lists ...) can be
+> operated with the keyboard the same way: Up/Left previous, Down/Right next
+> (wrapping through enabled entries; empty sample slots are skipped), Home/End
+> first/last entry, Return/Space opens the list. This behaviour lives in the
+> shared KLANG UI kit (`PresetComboBox` / `ModelComboBox`, `BrowserPopup`), so
+> both KLANG and SCHLAG use it.
 
 <a id="Save and Save As"></a>
 
@@ -578,6 +592,15 @@ magnitude response of the selected filter type, cutoff, resonance and drive.
 > part of the voice group. LXR user-sample waveforms (LXR values above 5) are
 > not available in SCHLAG; imported presets and the embedded `Acid` kit fall
 > back to Sine for such parameters.
+>
+> **User samples (Catalyst Edition):** When a sample from the Catalyst set or
+> `Documents/SCHLAG/samples` is selected, the sample plays at its original
+> speed and source sample rate when Coarse and Fine are at their centre
+> positions (Coarse 0, Fine 0 = base note 60). Turning Coarse down slows the
+> sample down, turning it up speeds it up (one semitone per Coarse step, two
+> times speed at +12 and half speed at -12); Fine detunes around that by
+> +/- 50 cents. The dropdown lists only real samples: the arrow keys and the
+> mouse menu both skip the unused sample slots.
 
 <a id="PWM"></a>
 
@@ -618,7 +641,10 @@ magnitude response of the selected filter type, cutoff, resonance and drive.
 > a knob returns it to the parameter default (not necessarily 0). Both are in
 > the voice group and copied by Copy/Paste Voice. Because the drum engine is
 > designed for drum sounds, large tuning changes can push voices into extreme
-> high/low ranges.
+> high/low ranges. For user-sample oscillator waves (see
+> [Osc Wave](#Osc%20Wave)) Coarse and Fine control the sample playback speed:
+> at the centre the sample plays at its original speed, lower values slow it
+> down and higher values speed it up (Coarse in semitone steps, Fine in cents).
 
 <a id="Noise Frq and Noise Mix"></a>
 
@@ -839,8 +865,8 @@ the Hi-Hat reduces the MOD card to one row.
 > envelope (it is hardwired in FM mode) for dynamic brightness.
 >
 > **Details:** The FM section is hidden on the Snare (voice 4 offers no FM).
-> FM Wave is a stepped selector (step buttons) with the same waveform names as
-> the main oscillator. FM Freq is bipolar/offset around the base note and FM
+> FM Wave opens the same waveform dropdown menu as the main oscillator (no
+> separate step buttons). FM Freq is bipolar/offset around the base note and FM
 > Amt is 0..127; both are part of the Drum voice group and are copied by
 > Copy/Paste Voice. In FM mode the modulation envelope from MOD also drives
 > the FM amount.
@@ -2026,8 +2052,10 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 > **Effect:** The oscillator wave menus list the stock waveforms (`Sin`, `Tri`,
 > `Saw`, `Rec`, `Noi`, `PWM`), the 9 embedded Catalyst samples, and every WAV
 > found in `Documents/SCHLAG/samples`. `SCAN SAMPLE FOLDER` rescans that folder
-> while the plugin is running and refreshes the wave menus. Wave choices keep
-> their numeric slots internally (6..253), but saved user presets and host
+> while the plugin is running and refreshes the wave menus. Sample dropdowns
+> show just the sample name: no numeric slot prefix (`s0`) and no leading order
+> number plus hyphen. Wave choices keep their numeric slots internally
+> (6..253), but saved user presets and host
 > state also store a `sampleRefs` metadata attribute with the matching
 > **filename** (for example `p1 = 00-cut.wav`). Loading resolves each filename
 > against the current sample folder/list order, so presets travel with their
@@ -2039,10 +2067,18 @@ contains THEME, USER FOLDER (Rescan/Open) and the IMPORT row (`IMPORT PRESET` /
 > assign another available sample to that wave parameter, or cancel (leave it
 > unassigned; it can be reassigned later from the oscillator wave menu).
 >
-> **Details:** Embedded Catalyst samples keep their fixed names (`00-cut.wav`,
-> `01-unohit.wav`, ...); user WAVs are ordered after them, sorted by path.
-> Importing presets/patterns never copies WAVs; the sample folder is the single
-> user sample location.
+> **Details:** Embedded Catalyst samples keep their fixed filenames (`00-cut.wav`,
+> `01-unohit.wav`, ...) but appear in the dropdowns as `cut`, `unohit`, ...;
+> user WAVs are ordered after them, sorted by path. To keep a stable order in
+> `Documents/SCHLAG/samples`, name files with a leading running number and
+> hyphen (`00-kick.wav`, `01-snare.wav`, ...): the leading number and hyphen
+> are not shown in the dropdown (`kick`, `snare`, ...). Importing presets or
+> patterns never copies WAVs; the sample folder is the single user sample
+> location. If a closed dropdown's value is too long for its box, hovering it
+> shows the full value as a tooltip. The WAV's own sample rate is honoured:
+> a 44.1 kHz file plays at its original speed with Coarse/Fine centred (0/0);
+> higher-rate files are resampled accordingly. Arrow keys step through the same
+> visible entries as the mouse menu and skip empty sample slots.
 
 <a id="Output Routing"></a>
 

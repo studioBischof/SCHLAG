@@ -263,6 +263,7 @@ private:
     void scanSampleFolder();
     void refreshOscWaveChoices();
     void showOscWaveMenu (const juce::String& paramId, polyui::MacroSixChoice* choice);
+    void registerDropdownTooltipAnchors();
     void showPendingMissingSamples();
     // Leaves Morph mode on the first manual voice-page edit: bakes the
     // currently heard morph into the base parameters and resets the morph
@@ -283,6 +284,7 @@ private:
     std::unique_ptr<polyui::PresetNameDialog> presetDialog;
     std::unique_ptr<juce::FileChooser> importFileChooser;
     std::unique_ptr<polyui::HoverExplanationTipController> hoverExplanationTips;
+    std::vector<juce::Component::SafePointer<juce::Component>> comboAnchors;
     std::unique_ptr<MissingSamplesOverlay> missingSamplesOverlay;
 
     struct SlotControl

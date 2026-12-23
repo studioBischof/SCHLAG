@@ -348,10 +348,11 @@ void LxrEngine::clearSamples()
         impl->lxr_samples_clear();
 }
 
-int LxrEngine::addSample (const char* name, const int16_t* frames, uint32_t frameCount, bool looped)
+int LxrEngine::addSample (const char* name, const int16_t* frames, uint32_t frameCount,
+                          bool looped, uint32_t sampleRate)
 {
     if (impl != nullptr && impl->lxr_samples_add != nullptr)
-        return impl->lxr_samples_add (name, frames, frameCount, looped ? 1 : 0);
+        return impl->lxr_samples_add (name, frames, frameCount, looped ? 1 : 0, sampleRate);
     return -1;
 }
 

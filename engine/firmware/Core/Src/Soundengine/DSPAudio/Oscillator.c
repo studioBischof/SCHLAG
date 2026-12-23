@@ -911,7 +911,27 @@ void osc_calcSampleFreq(OscInfo* osc)
 void osc_calcUserSampleFreq(OscInfo* osc)
 {
 	const float currentFreq = osc->freq*osc->pitchMod*osc->modNodeValue;
-	osc->phaseInc = freq2PhaseIncr32767(currentFreq);
+	float sampleRate = 44100.f;
+	if(osc->waveform >= OSC_SAMPLE_START)
+	{
+		const uint8_t sampleIndex = (uint8_t)(osc->waveform - OSC_SAMPLE_START);
+		SampleInfo info = sampleMemory_getSampleInfo(sampleIndex);
+		if(info.size != 0u && info.data != NULL && info.sampleRate != 0u)
+			sampleRate = (float)info.sampleRate;
+	}
+
+	/* Sample playback is relative to the original sample rate: at coarse/fine
+	   centre (MIDI note 60) the sample plays at its original speed (one source
+	   frame per engine sample); coarse/fine above or below speed it up/down. */
+	const float baseFreq = MidiNoteFrequencies[60];
+	if(baseFreq <= 0.f || currentFreq <= 0.f)
+	{
+		osc->phaseInc = 0u;
+		return;
+	}
+	const float framesPerSample = (currentFreq / baseFreq) * (sampleRate / REAL_FS);
+	const float inc = framesPerSample * 131072.f;
+	osc->phaseInc = inc >= 4294967295.f ? 0xffffffffu : (uint32_t)(inc + 0.5f);
 }
 //-----------------------------------------------------------
  void osc_setFreq(OscInfo* osc)

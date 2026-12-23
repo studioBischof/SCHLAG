@@ -62,7 +62,8 @@ public:
     // clearSamples() empties the pool; addSample() copies frames into it and
     // returns the sample index 0..247, or -1 on failure. init() does not clear.
     void clearSamples();
-    int addSample (const char* name, const int16_t* frames, uint32_t frameCount, bool looped);
+    int addSample (const char* name, const int16_t* frames, uint32_t frameCount,
+                   bool looped, uint32_t sampleRate = 44100u);
     int sampleCount() const;
 
     // Render one engine block (64 frames) of both stereo outputs, -1..1.

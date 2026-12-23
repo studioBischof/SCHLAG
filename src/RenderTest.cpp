@@ -5024,6 +5024,59 @@ int runMorphDisplayTest()
     };
 
     // 1) Drum 1 Decay (p50): morphed display, APVTS base untouched.
+    {
+        auto* fmWave = findChoice ("p20");
+        check (fmWave != nullptr
+                   && ! fmWave->previousStepButton().isVisible()
+                   && ! fmWave->nextStepButton().isVisible(),
+               "FM Wave has no < / > step buttons");
+        auto* oscWave = findChoice ("p1");
+        auto* combo = oscWave != nullptr
+                          ? dynamic_cast<juce::ComboBox*> (&oscWave->comboBox())
+                          : nullptr;
+        check (combo != nullptr
+                   && combo->getItemText (schlag::SampleLibrary::kStockWaves) == "cut",
+               "Osc Wave dropdown shows the sample name without slot/order prefix");
+        const int sampleCount = schlag::SampleLibrary::instance().count();
+        check (combo != nullptr && sampleCount > 0
+                   && combo->isItemEnabled (combo->getItemId (
+                          schlag::SampleLibrary::kStockWaves + sampleCount - 1))
+                   && ! combo->isItemEnabled (combo->getItemId (
+                          schlag::SampleLibrary::kStockWaves + sampleCount)),
+               "Osc Wave keyboard/wheel skips empty sample slots");
+        if (combo != nullptr && sampleCount > 0)
+        {
+            const int lastSampleIndex = schlag::SampleLibrary::kStockWaves + sampleCount - 1;
+            combo->setSelectedItemIndex (0, juce::dontSendNotification);
+            const bool upHandled = combo->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            check (upHandled && combo->getSelectedItemIndex() == lastSampleIndex,
+                   "Osc Wave arrow up wraps to the last real sample");
+            check ((int) std::lround (rawOf ("p1")) == lastSampleIndex,
+                   "Osc Wave keyboard change updates the parameter");
+            const bool downHandled = combo->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            check (downHandled && combo->getSelectedItemIndex() == 0
+                       && (int) std::lround (rawOf ("p1")) == 0,
+                   "Osc Wave arrow down wraps from the last sample to the first wave");
+        }
+    }
+    {
+        polyui::PresetComboBox standalone;
+        int changes = 0;
+        standalone.onChange = [&changes] { ++changes; };
+        standalone.addItem ("A", 1);
+        standalone.addItem ("B", 2);
+        standalone.addItem ("C", 3);
+        standalone.setSelectedId (1, juce::dontSendNotification);
+        const bool downOk = standalone.keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+        const int afterDown = standalone.getSelectedId();
+        const bool upOk = standalone.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+        const int afterUp = standalone.getSelectedId();
+        check (downOk && upOk && afterDown == 2 && afterUp == 1 && changes == 2,
+               "shared PresetComboBox arrow keys step and notify onChange");
+        const bool wrapOk = standalone.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+        check (wrapOk && standalone.getSelectedId() == 3 && changes == 3,
+               "shared PresetComboBox arrow keys wrap around");
+    }
     const uint8_t* kitB = schlag::embeddedPresetKitData (1);
     const int base50 = (int) std::lround ((double) rawOf ("p50"));
     const int expected50 = schlag::morphedEngineValue (base50, *findDef (50), kitB, 100, 0x01);
@@ -5268,6 +5321,39 @@ int runMorphDisplayTest()
                                   && rawOf ("morphVoice6") > 0.5f;
                 check (paintOffOk, "RANDOM drag from ON paints DR1..DR3 OFF");
             }
+        }
+    }
+
+    // ---- keyboard operation on the preset menu (shared combo + browser)
+    {
+        auto* presetCombo = findComponentIf<polyui::PresetComboBox> (
+            component, [] (polyui::PresetComboBox*) { return true; });
+        check (presetCombo != nullptr, "preset combo found for keyboard test");
+        if (presetCombo != nullptr && presetCombo->getNumItems() > 1)
+        {
+            const int beforeId = presetCombo->getSelectedId();
+            const bool downHandled = presetCombo->keyPressed (
+                juce::KeyPress (juce::KeyPress::downKey));
+            check (downHandled && presetCombo->getSelectedId() != beforeId,
+                   "preset dropdown arrow keys step to the next preset");
+            const int steppedId = presetCombo->getSelectedId();
+            const bool upHandled = presetCombo->keyPressed (
+                juce::KeyPress (juce::KeyPress::upKey));
+            check (upHandled && presetCombo->getSelectedId() == beforeId
+                       && steppedId != beforeId,
+                   "preset dropdown up arrow returns to the previous preset");
+        }
+        if (presetCombo != nullptr && presetCombo->onShowPopup != nullptr)
+        {
+            presetCombo->onShowPopup();
+            auto* browser = findComponentIf<polyui::BrowserPopup> (
+                component, [] (polyui::BrowserPopup*) { return true; });
+            check (browser != nullptr && browser->isVisible()
+                       && browser->keyPressed (juce::KeyPress (juce::KeyPress::downKey))
+                       && browser->keyPressed (juce::KeyPress (juce::KeyPress::upKey)),
+                   "open preset browser handles arrow keys");
+            if (browser != nullptr)
+                browser->close();
         }
     }
 
@@ -5862,6 +5948,87 @@ static int runCatalystTest()
                         && i < (int) snapshot->size(); ++i)
             check (! (*snapshot)[(size_t) i].pcm.empty(),
                    "embedded sample decodes to PCM");
+        const auto names = library.waveChoiceNames();
+        check (names.size() == schlag::SampleLibrary::kStockWaves
+                                   + schlag::SampleLibrary::kMaxSamples,
+               "wave choice list has stock waves plus sample slots");
+        check (names[schlag::SampleLibrary::kStockWaves] == "cut"
+                   && names[schlag::SampleLibrary::kStockWaves + 1] == "unohit"
+                   && names[schlag::SampleLibrary::kStockWaves + 8] == "sproing",
+               "sample dropdown labels omit slot prefix and leading order number");
+        check (library.sampleDisplayName (0) == "cut",
+               "sampleDisplayName returns just the sample name");
+        check (schlag::SampleLibrary::displayLabelForName ("12-kick") == "kick"
+                   && schlag::SampleLibrary::displayLabelForName ("kick") == "kick"
+                   && schlag::SampleLibrary::displayLabelForName ("00-") == "00-",
+               "display label strips only a leading number plus hyphen");
+        check (snapshot != nullptr && ! snapshot->empty()
+                   && (*snapshot)[0].sampleRate == 44100u,
+               "embedded sample keeps its source sample rate");
+    }
+
+    // Sample oscillator pitch: coarse/fine centre plays the sample at its
+    // original speed; +12 semitones doubles it, -12 halves it.
+    {
+        auto measureMs = [&library] (int coarseUi, int fineUi) -> double
+        {
+            auto proc = std::make_unique<SchlagAudioProcessor>();
+            proc->setPlayConfigDetails (0, 2, 48000.0, 256);
+            proc->prepareToPlay (48000.0, 256);
+            auto& st = proc->getAPVTS();
+            auto setI = [&st] (const char* id, float v)
+            {
+                if (auto* p = st.getParameter (id))
+                    p->setValueNotifyingHost (p->convertTo0to1 (v));
+            };
+            setI ("p1", 6.0f);            // sample 0 (cut)
+            setI ("p8", (float) coarseUi); // coarse (UI offset)
+            setI ("p9", (float) fineUi);   // fine (UI offset)
+            setI ("p37", 127.0f);          // open filter
+            setI ("p43", 0.0f);
+            setI ("p49", 0.0f);            // instant attack
+            setI ("p50", 127.0f);          // long amp decay (do not cut the sample)
+            setI ("p74", 0.0f);            // no pitch envelope
+            setI ("p82", 0.0f);            // no FM
+            setI ("p88", 127.0f);
+            setI ("p114", 127.0f);
+            setI ("p197", 0.0f);           // no transient/click layer
+            proc->triggerVoice (0, 110);
+
+            juce::AudioBuffer<float> buffer (2, 256);
+            juce::MidiBuffer midi;
+            std::vector<float> blockPeaks;
+            float peak = 0.0f;
+            for (int b = 0; b < 500; ++b)
+            {
+                buffer.clear();
+                proc->processBlock (buffer, midi);
+                float bp = 0.0f;
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < buffer.getNumSamples(); ++i)
+                        bp = juce::jmax (bp, std::abs (buffer.getSample (ch, i)));
+                peak = juce::jmax (peak, bp);
+                blockPeaks.push_back (bp);
+            }
+            const float threshold = juce::jmax (1.0e-5f, peak * 0.01f);
+            int last = 0;
+            for (int b = 0; b < (int) blockPeaks.size(); ++b)
+                if (blockPeaks[(size_t) b] > threshold)
+                    last = b;
+            proc->releaseResources();
+            return (double) (last + 1) * 256.0 / 48000.0 * 1000.0;
+        };
+        const double centerMs = measureMs (0, 0);
+        const double upMs = measureMs (12, 0);
+        const double downMs = measureMs (-12, 0);
+        std::cout << "catalyst: sample duration center=" << centerMs
+                  << " ms, +12=" << upMs << " ms, -12=" << downMs << " ms\n";
+        check (centerMs > 65.0 && centerMs < 105.0,
+               "sample at coarse/fine centre plays at original speed");
+        check (upMs > centerMs * 0.38 && upMs < centerMs * 0.65,
+               "coarse +12 semitones doubles sample speed");
+        check (downMs > centerMs * 1.7 && downMs < centerMs * 2.3,
+               "coarse -12 semitones halves sample speed");
     }
 
     // Engine playback of a user-sample oscillator wave (p1 = 6 = sample 0).

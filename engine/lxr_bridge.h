@@ -40,8 +40,11 @@ void lxr_note_on(uint8_t voice, uint8_t note, uint8_t velocity);
 // lxr_samples_clear() before (re)filling. Up to 248 samples / 2,000,000 int16 frames.
 void lxr_samples_clear(void);
 // Copy a sample into the pool. name is copied as up to 3 chars (NUL padded).
+// sampleRate is the source WAV sample rate (0 -> 44100) and defines the
+// original-speed playback at the coarse/fine centre.
 // Returns the sample index (0..247), or -1 when invalid, too large or the pool is full.
-int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount, int looped);
+int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount, int looped,
+                    uint32_t sampleRate);
 uint8_t lxr_samples_count(void);
 
 // ---- per-voice morph (Catalyst 230..235 -> firmware slots 221..226)

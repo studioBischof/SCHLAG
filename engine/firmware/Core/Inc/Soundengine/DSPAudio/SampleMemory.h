@@ -25,6 +25,7 @@ typedef struct SampleInfoStruct
 	char name[4];          /* NUL-terminated 3.3-style short name */
 	const int16_t* data;   /* pointer into the in-memory PCM pool; NULL if empty */
 	uint32_t size;         /* length in int16 frames */
+	uint32_t sampleRate;   /* source WAV sample rate (original-speed playback) */
 	uint8_t looped;        /* 1 = wrap at size, 0 = one-shot */
 } SampleInfo;
 

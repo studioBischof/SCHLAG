@@ -186,7 +186,17 @@ Geprüft: 6 importierte User-XML-Kits, 9 importierte Pattern-Sets (Quellen
   Position/17-Bit-Fraktion, Trigger-Reset; Speicherpool in `engine/lxr_bridge.c`;
   Facade `LxrEngine::clearSamples/addSample/sampleCount`). Import behält
   Sample-Wellen bei, wenn die Referenz vorhanden ist, sonst Sine-Fallback mit
-  Beschreibung.
+  Beschreibung. Dropdown-Anzeige: nur der Sample-Name (kein `sN`-Slot-Präfix
+  und keine führende Laufnummer samt Bindestrich). Empfohlene Benennung im
+  Sample-Ordner ist `NN-name.wav` (`00-cut.wav`, `01-unohit.wav`, ...); die
+  Laufnummer sortiert, wird aber nicht angezeigt. FM-Wave nutzt das normale
+  Dropdown ohne `<`/`>`-Schrittknöpfe; zu lange Dropdown-Werte zeigen beim
+  Hover den vollen Text als Tooltip; der aktive Listenplatz trägt links einen
+  roten Balken. Sample-Wiedergabe: Coarse/Fine-Mitte (0/0 = MIDI-Note 60)
+  spielt das Sample mit Originalgeschwindigkeit und Quell-Samplerate ab;
+  niedrigere Werte verlangsamen, höhere beschleunigen (12 Halbtöne = 2x bzw.
+  0.5x, Fine ±50 Cent). Pfeiltasten bedienen alle Dropdowns (auch Preset-
+  Dropdown/Browser) und überspringen leere Sample-Slots wie das Mausmenü.
 - **Morph-Ziele pro Preset:** Import liest den zweiten 512-Byte-Block
   (`parameters2[]`) aus `.ALL`/`.PRF` v4/5 und speichert ihn als
   `morphTarget`-Attribut (Base64, 220 Bytes) am `<PARAMETERS>`-Knoten; Round-Trip

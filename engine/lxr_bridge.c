@@ -212,7 +212,8 @@ void lxr_samples_clear(void)
 	memset(lxr_sample_info, 0, sizeof lxr_sample_info);
 }
 
-int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount, int looped)
+int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount, int looped,
+                    uint32_t sampleRate)
 {
 	if (frames == NULL || frameCount == 0u)
 		return -1;
@@ -230,6 +231,7 @@ int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount
 	memcpy(&lxr_sample_pool[lxr_sample_used_frames], frames, (size_t) frameCount * sizeof(int16_t));
 	info.data = &lxr_sample_pool[lxr_sample_used_frames];
 	info.size = frameCount;
+	info.sampleRate = sampleRate > 0u ? sampleRate : 44100u;
 	info.looped = looped ? 1u : 0u;
 
 	const int index = (int) lxr_sample_count;

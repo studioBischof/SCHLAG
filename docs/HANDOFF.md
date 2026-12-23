@@ -14,6 +14,18 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Umgesetzt ist ein **VST3/CLAP/Standalone-Plugin** mit realer LXR-02-C-Engine, APVTS, Sequencer,
   Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
   Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
+- **Dropdown-Politur (23.12.2026):** Sample-Dropdowns zeigen nur den Sample-Namen
+  (kein `sN`-Slot-Präfix, keine führende `NN-`-Laufnummer; empfohlene Benennung im
+  Sample-Ordner bleibt `00-cut.wav` usw.); FM Wave hat keine `<`/`>`-Schrittknöpfe
+  mehr; abgeschnittene Dropdown-Werte zeigen beim Hover den vollen Text als Tooltip;
+  der aktive Listenplatz in Popups hat links einen roten Balken (`KlangLookAndFeel`
+  in `external/KLANG`). Pfeiltasten: `PresetComboBox`/`ModelComboBox` und
+  `BrowserPopup` im Shared-UI-Kit (KLANG `shared/ui/PolyWidgets.h`,
+  `shared/ui/BrowserPopup.h`) schrittweise bedienbar (hoch/runter/links/rechts,
+  Home/End, Return/Leertaste öffnet; Browser gibt Fokus an das Dropdown zurück);
+  SCHLAG nutzt `PresetComboBox::onStepByKey` für die Browser-Reihenfolge.
+  Sample-Speed: `SampleInfo.sampleRate` + `osc_calcUserSampleFreq` (Mitte 0/0 =
+  Originalgeschwindigkeit, 12 Halbtöne = 2x/0.5x).
 - **Catalyst-Edition (23.12.2026):** User-Samples (9 eingebettete Catalyst-WAVs +
   automatisch angelegter/gescannter Ordner `Documents/SCHLAG/samples`, Settings-Button
   `SCAN SAMPLE FOLDER` statt Import, Engine-Sample-Wiedergabe, Wave-Listen

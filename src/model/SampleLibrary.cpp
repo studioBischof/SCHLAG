@@ -48,9 +48,12 @@ bool readLe32 (const uint8_t* p, size_t size, size_t at, uint32_t& v)
     return true;
 }
 
-std::vector<int16_t> decodeWavData (const uint8_t* data, size_t size)
+std::vector<int16_t> decodeWavData (const uint8_t* data, size_t size,
+                                    uint32_t* outSampleRate = nullptr)
 {
     std::vector<int16_t> out;
+    if (outSampleRate != nullptr)
+        *outSampleRate = 0u;
     if (data == nullptr || size < 12
         || std::memcmp (data, "RIFF", 4) != 0
         || std::memcmp (data + 8, "WAVE", 4) != 0)
@@ -84,10 +87,11 @@ std::vector<int16_t> decodeWavData (const uint8_t* data, size_t size)
         }
         pos = chunkData + chunkSize + (chunkSize & 1u);
     }
-    (void) sampleRate;
     if (format != 1 || channels == 0 || bits == 0 || pcm == nullptr
         || pcmBytes == 0)
         return out;
+    if (outSampleRate != nullptr && sampleRate > 0u)
+        *outSampleRate = sampleRate;
     const size_t bytesPerSample = (size_t) bits / 8u;
     if (bytesPerSample == 0 || bytesPerSample > 3)
         return out;
@@ -133,14 +137,34 @@ juce::File SampleLibrary::userSamplesDir()
         .getChildFile ("samples");
 }
 
-std::vector<int16_t> SampleLibrary::decodeWavFile (const juce::File& file)
+std::vector<int16_t> SampleLibrary::decodeWavFile (const juce::File& file,
+                                                   uint32_t* outSampleRate)
 {
+    if (outSampleRate != nullptr)
+        *outSampleRate = 0u;
     if (! file.existsAsFile() || file.getSize() < 12 || file.getSize() > 8 * 1024 * 1024)
         return {};
     juce::MemoryBlock block;
     if (! file.loadFileAsData (block))
         return {};
-    return decodeWavData (static_cast<const uint8_t*> (block.getData()), block.getSize());
+    return decodeWavData (static_cast<const uint8_t*> (block.getData()), block.getSize(),
+                          outSampleRate);
+}
+
+juce::String SampleLibrary::displayLabelForName (const juce::String& rawStem)
+{
+    const auto trimmed = rawStem.trim();
+    int digits = 0;
+    while (digits < trimmed.length()
+           && juce::CharacterFunctions::isDigit (trimmed[digits]))
+        ++digits;
+    if (digits > 0 && digits + 1 < trimmed.length() && trimmed[digits] == '-')
+    {
+        const auto withoutPrefix = trimmed.substring (digits + 1).trim();
+        if (withoutPrefix.isNotEmpty())
+            return withoutPrefix;
+    }
+    return trimmed;
 }
 
 std::shared_ptr<const std::vector<SampleEntry>> SampleLibrary::current() const
@@ -165,10 +189,13 @@ void SampleLibrary::rescan()
             continue;
         SampleEntry entry;
         entry.displayName = embedded.displayName;
+        entry.label = displayLabelForName (entry.displayName);
         entry.fileName = juce::String (embedded.displayName) + ".wav";
         entry.engineName = embedded.engineName;
+        uint32_t rate = 44100u;
         entry.pcm = decodeWavData (reinterpret_cast<const uint8_t*> (embedded.data),
-                                   (size_t) embedded.size);
+                                   (size_t) embedded.size, &rate);
+        entry.sampleRate = rate > 0u ? rate : 44100u;
         if (entry.pcm.empty())
             continue;
         built->push_back (std::move (entry));
@@ -192,12 +219,15 @@ void SampleLibrary::rescan()
             break;
         SampleEntry entry;
         entry.displayName = file.getFileNameWithoutExtension();
+        entry.label = displayLabelForName (entry.displayName);
         entry.fileName = file.getFileName();
         entry.engineName = (entry.displayName + "???").substring (0, 3);
         entry.userImported = true;
         const auto relative = file.getRelativePathFrom (dir).replaceCharacter ('\\', '/');
         entry.looped = relative.containsIgnoreCase ("loop");
-        entry.pcm = decodeWavFile (file);
+        uint32_t rate = 44100u;
+        entry.pcm = decodeWavFile (file, &rate);
+        entry.sampleRate = rate > 0u ? rate : 44100u;
         if (entry.pcm.empty())
             continue;
         built->push_back (std::move (entry));
@@ -216,8 +246,9 @@ juce::String SampleLibrary::sampleDisplayName (int sampleIndex) const
     if (snapshot == nullptr || sampleIndex < 0
         || sampleIndex >= (int) snapshot->size())
         return {};
-    return "s" + juce::String (sampleIndex) + " "
-           + (*snapshot)[(size_t) sampleIndex].displayName;
+    const auto& entry = (*snapshot)[(size_t) sampleIndex];
+    return entry.label.isNotEmpty() ? entry.label
+                                    : displayLabelForName (entry.displayName);
 }
 
 juce::String SampleLibrary::fileNameForIndex (int sampleIndex) const
@@ -251,6 +282,13 @@ int SampleLibrary::findIndexByName (const juce::String& fileName) const
             return i;
         if (entry.displayName.toLowerCase() == stemLower)
             return i;
+        if (entry.label.toLowerCase() == stemLower)
+            return i;
+        auto fileStem = entry.fileName;
+        if (fileStem.endsWithIgnoreCase (".wav"))
+            fileStem = fileStem.dropLastCharacters (4);
+        if (fileStem.toLowerCase() == stemLower)
+            return i;
     }
     return -1;
 }
@@ -262,8 +300,11 @@ juce::StringArray SampleLibrary::waveChoiceNames() const
     for (int i = 0; i < kMaxSamples; ++i)
     {
         if (snapshot != nullptr && i < (int) snapshot->size())
-            names.add ("s" + juce::String (i) + " "
-                       + (*snapshot)[(size_t) i].displayName);
+        {
+            const auto& entry = (*snapshot)[(size_t) i];
+            names.add (entry.label.isNotEmpty() ? entry.label
+                                                : displayLabelForName (entry.displayName));
+        }
         else
             names.add ("s" + juce::String (i));
     }

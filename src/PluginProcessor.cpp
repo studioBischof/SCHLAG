@@ -1084,7 +1084,8 @@ void SchlagAudioProcessor::uploadSamplesToEngine()
             if (sample.pcm.empty())
                 continue;
             engine.addSample (sample.engineName.toRawUTF8(), sample.pcm.data(),
-                              (uint32_t) sample.pcm.size(), sample.looped);
+                              (uint32_t) sample.pcm.size(), sample.looped,
+                              sample.sampleRate);
         }
     }
     sentSampleGeneration = library.generation();

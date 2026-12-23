@@ -17,10 +17,12 @@ namespace schlag
 {
 struct SampleEntry
 {
-    juce::String displayName; // "00-cut"
+    juce::String displayName; // canonical stem ("00-cut")
+    juce::String label;       // dropdown label without slot/order prefix ("cut")
     juce::String fileName;    // canonical filename for preset references ("00-cut.wav")
     juce::String engineName;  // <= 3 chars stored in the firmware SampleInfo
     std::vector<int16_t> pcm; // mono 16-bit frames
+    uint32_t sampleRate = 44100u; // source WAV sample rate (original-speed playback)
     bool looped = false;
     bool userImported = false; // true = from Documents/SCHLAG/samples
 };
@@ -54,8 +56,14 @@ public:
     // the samples to the engine when the generation differs).
     int generation() const { return generationCounter.load (std::memory_order_acquire); }
 
-    // "s0 00-cut" for a sample index 0..N-1.
+    // Dropdown leaf label for a sample index 0..N-1: just the sample name,
+    // without a slot prefix ("s0") and without a leading order number plus
+    // hyphen ("00-cut" -> "cut").
     juce::String sampleDisplayName (int sampleIndex) const;
+
+    // Applies the same display rule to a raw sample stem (shared by the
+    // embedded Catalyst samples and the user sample folder).
+    static juce::String displayLabelForName (const juce::String& rawStem);
 
     // Canonical filename for a sample index (preset references use this name).
     juce::String fileNameForIndex (int sampleIndex) const;
@@ -76,7 +84,8 @@ public:
     int importFolder (const juce::File& sourceFolder);
 
     // Decodes a PCM WAV file to mono int16 frames (empty on failure).
-    static std::vector<int16_t> decodeWavFile (const juce::File& file);
+    static std::vector<int16_t> decodeWavFile (const juce::File& file,
+                                               uint32_t* outSampleRate = nullptr);
 
 private:
     SampleLibrary() = default;

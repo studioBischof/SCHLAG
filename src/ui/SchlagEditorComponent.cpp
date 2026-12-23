@@ -279,6 +279,40 @@ Slider* findSliderIn(Component& root)
     return nullptr;
 }
 
+// ComboBox draws its current item in a private Label child. Its text is
+// truncated when the natural single-line width no longer fits the text area
+// (drawFittedText then wraps/scales/ellipsises it).
+Label* findComboBoxTextLabel (ComboBox& box)
+{
+    for (auto* child : box.getChildren())
+        if (auto* label = dynamic_cast<Label*> (child))
+            return label;
+    return nullptr;
+}
+
+bool isComboTextTruncated (ComboBox& box)
+{
+    const auto text = box.getText();
+    if (text.isEmpty())
+        return false;
+    auto* label = findComboBoxTextLabel (box);
+    if (label == nullptr)
+        return false;
+    const auto textArea = label->getBorderSize().subtractedFrom (label->getLocalBounds());
+    if (textArea.getWidth() <= 0)
+        return false;
+    const float naturalWidth = GlyphArrangement::getStringWidth (label->getFont(), text);
+    return naturalWidth > (float) textArea.getWidth() + 0.5f;
+}
+
+void collectComboBoxes (Component& root, std::vector<Component*>& out)
+{
+    if (auto* combo = dynamic_cast<ComboBox*> (&root))
+        out.push_back (combo);
+    for (auto* child : root.getChildren())
+        collectComboBoxes (*child, out);
+}
+
 // ---------------------------------------------------------------------------
 // Modulation destination menus: the engine table has 6 voices x ~38
 // destinations (+ Off / global Sample Rate). Grouping the flat 229-entry
@@ -1381,11 +1415,14 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
         &presetBox,
         [this]
         {
+            if (isComboTextTruncated (presetBox))
+                return presetBox.getText();
             return currentPresetDescription.isNotEmpty()
                        ? currentPresetDescription
                        : juce::String ("Load preset");
         },
         [this] { return juce::jmax (220, saveAsButton.getRight() - presetBox.getX()); });
+    registerDropdownTooltipAnchors();
     updateCurrentPresetDescription();
 
     if (controller != nullptr)
@@ -2251,6 +2288,13 @@ void SchlagEditorComponent::refreshOscWaveChoices()
                 continue;
             box->clear (juce::dontSendNotification);
             box->addItemList (names, 1);
+            // Empty sample slots stay in the choice list for the parameter
+            // value range, but keyboard arrows/wheel must skip them like the
+            // mouse waveform menu does.
+            const int sampleCount = schlag::SampleLibrary::instance().count();
+            const int firstFreeSlot = schlag::kOscWaveStockCount + sampleCount;
+            for (int item = firstFreeSlot; item < box->getNumItems(); ++item)
+                box->setItemEnabled (box->getItemId (item), false);
             const auto* raw = apvts.getRawParameterValue (
                 "p" + String (control.paramIndex));
             const int selected = raw != nullptr
@@ -2292,15 +2336,19 @@ void SchlagEditorComponent::showOscWaveMenu (const juce::String& paramId,
         {
             const auto& sample = (*snapshot)[(size_t) i];
             const int value = schlag::kOscWaveStockCount + i;
+            const auto label = sample.label.isNotEmpty()
+                                   ? sample.label
+                                   : schlag::SampleLibrary::displayLabelForName (
+                                         sample.displayName);
             if (sample.userImported)
             {
-                importedSamples.addItem (value + 1, sample.displayName, true,
+                importedSamples.addItem (value + 1, label, true,
                                          current == value);
                 ++importedCount;
             }
             else
             {
-                catalystSamples.addItem (value + 1, sample.displayName, true,
+                catalystSamples.addItem (value + 1, label, true,
                                          current == value);
                 ++catalystCount;
             }
@@ -3428,6 +3476,7 @@ void SchlagEditorComponent::buildHeader()
     presetBox.setColour(ComboBox::arrowColourId, polytheme::accent);
     if (presetManager() != nullptr)
     {
+        presetBox.onStepByKey = [this](int delta) { stepPreset(delta); };
         presetBox.onShowPopup = [this]
         {
             presetBrowserVoice = -1;
@@ -3799,8 +3848,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
                     };
                 }
             }
-            const bool stepped = (def->index >= 191 && def->index <= 196)
-                                 || (def->index >= 20 && def->index <= 22);
+            const bool stepped = (def->index >= 191 && def->index <= 196);
             if (stepped)
             {
                 const MockParamDef* defPtr = def;
@@ -4014,7 +4062,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
                 addSlot(kDrumFmModeParam[v], "FM Mode");
                 addSlot(kDrumFmAmtParam[v], "FM Amt");
                 addSlot(kDrumFmFreqParam[v], "FM Freq");
-                s.rowWeights = { { 1.55f, 1.0f }, { 1.0f, 1.0f } };
+                s.rowWeights = { { 1.0f, 1.0f }, { 1.0f, 1.0f } };
             }
             else if (v == 4)
             {
@@ -4243,7 +4291,51 @@ void SchlagEditorComponent::rebuildVoiceControls()
 
     updatePageVisibility();
     updateLfoSyncUi();
+    refreshOscWaveChoices();
     refreshMorphPreview();
+    registerDropdownTooltipAnchors();
+}
+
+void SchlagEditorComponent::registerDropdownTooltipAnchors()
+{
+    if (hoverExplanationTips == nullptr)
+        return;
+
+    comboAnchors.erase (
+        std::remove_if (comboAnchors.begin(), comboAnchors.end(),
+                        [] (const Component::SafePointer<Component>& anchor)
+                        {
+                            return anchor.getComponent() == nullptr;
+                        }),
+        comboAnchors.end());
+
+    std::vector<Component*> combos;
+    collectComboBoxes (*this, combos);
+    for (auto* combo : combos)
+    {
+        if (combo == &presetBox)
+            continue;
+        const bool alreadyRegistered = std::any_of (
+            comboAnchors.begin(), comboAnchors.end(),
+            [combo] (const Component::SafePointer<Component>& anchor)
+            {
+                return anchor.getComponent() == combo;
+            });
+        if (alreadyRegistered)
+            continue;
+
+        comboAnchors.push_back (combo);
+        Component::SafePointer<Component> safeCombo (combo);
+        hoverExplanationTips->addAnchor (
+            combo,
+            [safeCombo]
+            {
+                auto* box = dynamic_cast<ComboBox*> (safeCombo.getComponent());
+                if (box == nullptr || ! isComboTextTruncated (*box))
+                    return String();
+                return box->getText();
+            });
+    }
 }
 
 void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
