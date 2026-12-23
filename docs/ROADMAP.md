@@ -98,9 +98,9 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   dort liegen. Root-Reihenfolge im Browser: Factory-Ordner `ELABS`, `LXR01`, `LXR02`,
   `TR-Patches`, Trennlinie, alle User-Ordner aus `Documents/SCHLAG/presets`, dann Root-Presets ohne
   Ordner (Init Kit zuletzt); kein synthetischer "User Presets"/"My Presets"-Wrapper.
-  **9 Factory-Pattern-Sets**
-  (7 importierte PatV03 + ELABS + ENTROPIA; 78 nicht-leere Patterns in den importierten Sätzen,
-  ELABS 6, ENTROPIA 1) sowie importierte/gespeicherte User-Pattern-Sets in
+  **10 Factory-Pattern-Sets**
+  (7 importierte PatV03 + ELABS + ENTROPIA + INIT mit dem Init-Kit-Pattern; 78 nicht-leere Patterns in den importierten Sätzen,
+  ELABS 6, ENTROPIA 1, INIT 1) sowie importierte/gespeicherte User-Pattern-Sets in
   `presets/.pattern_sets/<Name>/` (nur im SEQ-`LOAD`-Browser unter `Pattern Sets` →
   `Factory`/`User Patterns`); Preset → Pattern: `PresetManager::getPatternLocationsForPreset` liefert
   ALLE nicht-leeren Pattern-Slots passender Kits (kein Fallback auf leere; `getPatternLocation
@@ -237,7 +237,7 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   `(2/3)` FACTORY 4 Slot 2 → `(3/3)` FACTORY 5 Slot 13 → Wrap `(1/3)`, Undo/Redo stellt Projekt +
   Patterns wieder her), Live-Patternwechsel während laufender Sequenz (TEKKNO → BOOM808
   aktiviert Slot 1 nach einem Audio-Block, Brownie aktiviert Projekt 0 Slot 0 sofort,
-  `requestPattern(5,true)` schaltet laufend sofort um); `--presets` erwartet 9 Projekte und
+  `requestPattern(5,true)` schaltet laufend sofort um); `--presets` erwartet 10 Projekte und
   prüft `saveUserPatternSet` (Roundtrip, Überschreiben, leere Ablehnung), LXR-01-Import/
   Idempotenz und User-Sample-Wave-Fallback (`Acid`: p2/p4/p21 = 0, keine Kit-Waves > 5).
   Stand 21.12.2026 sind diese bestehenden Modi grün (inkl. `--state` mit
@@ -316,7 +316,7 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
 - **Landing Page (22.12.2026):** `docs/index.html` neu (analog KLANG `docs/index.html`, gleiche
   Mid-Dark-Optik/Sections Header/Hero/Screenshot mit Theme-Switch/Features/Download & Install/Docs/
   Footer) mit SCHLAG-Inhalten (Version 0.2.0-alpha, Windows x64, VST3+CLAP+Standalone, 6 Voices/LXR-Firmware,
-  7×64 Sequencer, 135 eingebettete Kits (Init + 134 Factory), 9 Pattern-Sets, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
+  7×64 Sequencer, 135 eingebettete Kits (Init + 134 Factory), 10 Pattern-Sets, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
   Multi-Instanz); Screenshots `docs/screenshot-dark.png`, `docs/screenshot-middark.png`,
   `docs/screenshot-cream.png` (aus SCHLAGMockup Drum-1-Snapshot); `docs/.nojekyll`; Inline-Burst-SVG
   (28-Punkt-Polygon + Richtungs-Echo aus SchlagLogo) in Brand/H1/Favicon; Theme-Switch-JS Dark/Mid-Dark/Cream; Links
@@ -594,12 +594,12 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
    - `PatternModel` speichert `loadedProjectIndex` (Reset -1 bei State-Restore) und in
      `HistoryEntry`; `PatternPage::showPattern` setzt `patternIndex`, `requestPattern`, `cached`,
      Label.
-   - Tests `--seqedit`: 9 Projekte/ELABS 6/ENTROPIA 1; Browser-Callback mit Preset 1 (TEKKNO)
+   - Tests `--seqedit`: 10 Projekte/ELABS 6/ENTROPIA 1/INIT 1; Browser-Callback mit Preset 1 (TEKKNO)
      lädt ELABS Slot 0 (p50=42), Preset 2 (BOOM808) wechselt auf Slot 1 ohne ELABS-Pattern-0-Edit
      zu verlieren, Preset 7 (NTRPBT1) lädt ENTROPIA Slot 0; Badonka mappt auf 3 Patterns,
      Browser-Callback lädt Preset → FACTORY 3 Slot 4, Selector-Button `(1/3)` → Klick `(2/3)`
      FACTORY 4 Slot 2 → `(3/3)` FACTORY 5 Slot 13 → Wrap `(1/3)`; Undo/Redo stellt Projekt +
-     Patterns wieder her. `--presets` erwartet jetzt 9 Projekte; `SCHLAGTests` (5280 Checks) und
+     Patterns wieder her. `--presets` erwartet jetzt 10 Projekte; `SCHLAGTests` (5280 Checks) und
      alle bestehenden `SCHLAGRender`-Modi grün.
 9. **HANDOFF §10 — offen (C.7):** Song-Modus, PERF-Seite (Euclidean/Shuffle-UI),
    Copy/Clear-Seite, Maestro (Variationen/Fills/Moves), großer Pattern-/Projekt-Browser.
@@ -610,7 +610,7 @@ Detail-Felder-Roundtrip inkl. Param 128, Track-Länge inkl. Doppelklick auf Orig
 dynamische Spaltenbreite 32/64 (Step 10 ↔ nach Länge 33 Step 21), Pattern-Undo/Redo,
 Pattern-Set-Load Undo/Redo, Kit-Mapping/-Follow inkl. Kit-Follow-Sync Header-Presetname
 (Brownie), REC-Capture, p114=1 hörbar, Copy/Paste-Buttons + Tooltips, Detail-Lane-Malen auf
-inaktivem Step, Preset → Pattern inkl. 9 Projekte/ELABS/ENTROPIA, Badonka → 3 Patterns +
+inaktivem Step, Preset → Pattern inkl. 10 Projekte/ELABS/ENTROPIA/INIT, Badonka → 3 Patterns +
 `PRESET PATTERN`-Zyklus `(1/3)→(2/3)→(3/3)→(1/3)`, Undo/Redo, Live-Patternwechsel während
 laufender Sequenz: TEKKNO → BOOM808 aktiviert Slot 1 nach einem Audio-Block, Brownie aktiviert
 Projekt 0 Slot 0 sofort, `requestPattern(5,true)` schaltet laufend sofort um); `SCHLAGTests` um `testUndoRedo`
@@ -708,7 +708,7 @@ Wave-Fallback (Import + eingebettete Kits, `FACTORY/Acid`). Übrige Punkte sind
    (Euclidean/Shuffle-UI), Copy/Clear-Seite, Maestro (Variationen/Fills/Moves), großer
    Pattern-/Projekt-Browser; Snapshots/Renderings gezielt für die neuen Sequencer-UI-Bereiche
    nutzen. (C.1–C.6 plus Detail-Lane-Malen auf inaktiven Steps und automatische Preset-Patterns
-   (Preset → Pattern, 9 Pattern-Sets, Mehrfach-Pattern-Auswahl per `PRESET PATTERN`-Button) sowie
+   (Preset → Pattern, 10 Pattern-Sets inkl. INIT für Init Kit, Mehrfach-Pattern-Auswahl per `PRESET PATTERN`-Button) sowie
    die UI-/Seq-Fixes sind erledigt, s. §C.)
 2. **Paket B-Rest — MixerCurveOverlay (B.3), Levelmeter-Position (B.4)** (Entscheidung mit User).
 3. **Paket E.2 — Release-Paketierung** (0.2.0-alpha-Zip mit `LICENSE`/`NOTICE.md`/`README.md`

@@ -24,7 +24,7 @@ Automation-only Steps, `.PRF`-Metadaten (P2/P3). Details unten in §4a.
   `src/model/PresetManager.cpp`) importiert `.SND`-Kits sowie `.PAT`/`.ALL`/`.PRF`-
   Pattern-Sets aus einem LXR-01/Catalyst-SD-Ordner.
 - 6 Kits liegen als User-XML unter `Documents/SCHLAG/presets/LXR-01/` (`Autom`,
-  `AutomAll`, `Ogit3`, `Orgty`, `VolFill`, `Volum`), 9 Pattern-Sets unter
+  `AutomAll`, `Ogit3`, `Orgty`, `VolFill`, `Volum`), 10 Pattern-Sets unter
   `Documents/SCHLAG/presets/.pattern_sets/`.
 - User-Sample-Wellen (LXR-Wellenwerte > 5) setzt der Import beim Erzeugen des XML
   auf Sine (0) und schreibt eine Warnung in die Preset-`description`

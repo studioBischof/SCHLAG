@@ -134,7 +134,10 @@ wins over the saved UI state.
 > preset that belongs to one or more pattern sets also loads the matching
 > Pattern Set slot over the sequencer when KIT FOLLOW is ON (see Preset ->
 > Pattern under [Presets and Kits](#Presets%20and%20Kits)); with KIT FOLLOW
-> OFF only the kit is loaded.
+> OFF only the kit is loaded. Init Kit is associated with the built-in `INIT`
+> pattern set (slot 0, a copy of the first ELABS factory pattern); a fresh
+> instance already has this pattern in the sequencer, and selecting Init Kit
+> with KIT FOLLOW ON loads it.
 >
 > **Keyboard:** The closed dropdowns and the open preset browser are fully
 > keyboard-operable. With focus on the closed preset dropdown, Up/Left and
@@ -292,10 +295,10 @@ left, entries on the right, description side card, sorted folders and entries.
 > folders a divider separates every user folder under
 > `Documents/SCHLAG/presets` and then the presets that live in no folder
 > (including **Init Kit** at the end); there is no extra My Presets wrapper
-> folder. **Pattern Sets** are the 9 built-in sets (7 imported ELABS RLX
-> projects plus the built-in ELABS set with 6 kits and the ENTROPIA set;
-> imported LXR project folders and saved user pattern sets add entries under
-> `User Patterns`).
+> folder. **Pattern Sets** are the 10 built-in sets (7 imported ELABS RLX
+> projects plus the built-in ELABS set with 6 kits, the ENTROPIA set and the
+> INIT set with the Init Kit pattern; imported LXR project folders and saved
+> user pattern sets add entries under `User Patterns`).
 >
 > **Effect:** Factory presets are embedded sounds by default; user-folder
 > entries (including `USER`, `HRTL DLC`, `UNTZKITS` when present, and every
@@ -327,9 +330,10 @@ left, entries on the right, description side card, sorted folders and entries.
 > loaded from disk and are not part of the embedded kit table.
 > Pattern-set names carry their non-empty pattern count in the name (for
 > example `ELABS (6)`); no separate `N patterns` subtitle line is shown.
-> The 9 built-in sets are: 7 imported ELABS RLX projects, ELABS (`TEKKNO`,
-> `BOOM808`, `ELECTRO`, `LOFIDUST`, `INDUSTRL`, `MINIMAL`) and ENTROPIA
-> (`NTRPBT1`). Imported LXR
+> The 10 built-in sets are: 7 imported ELABS RLX projects, ELABS (`TEKKNO`,
+> `BOOM808`, `ELECTRO`, `LOFIDUST`, `INDUSTRL`, `MINIMAL`), ENTROPIA
+> (`NTRPBT1`) and INIT (`Init Kit`; one pattern in slot 0, reused from the
+> first factory pattern, already loaded in the sequencer on a fresh instance). Imported LXR
 > project folders and sets saved with the SEQ `SAVE` button are stored below
 > `Documents/SCHLAG/presets/.pattern_sets/` and appear in the `User Patterns`
 > subfolder of `Pattern Sets` in the sequencer's LOAD browser; their kit
@@ -426,7 +430,7 @@ left, entries on the right, description side card, sorted folders and entries.
 ### Preset -> Pattern Association
 
 > **What:** A kit preset can be associated with one or more patterns across
-> the 9 built-in pattern sets and imported user pattern sets when the kit name
+> the 10 built-in pattern sets and imported user pattern sets when the kit name
 > matches the pattern set's kit name (case-insensitive).
 >
 > **Effect:** With KIT FOLLOW ON, selecting such a preset in the main preset
@@ -440,7 +444,9 @@ left, entries on the right, description side card, sorted folders and entries.
 > patterns written for the same kit.
 >
 > **Details:** Loading the preset loads the sound in the main preset dropdown
-> and shows the associated pattern when KIT FOLLOW is ON. Inside the same
+> and shows the associated pattern when KIT FOLLOW is ON. Init Kit has its own
+> `INIT` factory pattern (`INIT` slot 0), which a fresh instance already has
+> loaded in the sequencer. Inside the same
 > pattern set, switching slots keeps your edits to other slots. Loading a
 > pattern set is undoable through the header `<` on the SEQ page. Some kits
 > have no pattern; the selector is cleared in that case.
@@ -1633,7 +1639,7 @@ state; pattern edits are mirrored to the engine on the audio thread.
 > browser offers the presets that have associated patterns (presets without
 > pattern locations are filtered out, and imported user presets linked to a
 > pattern set are included) plus the `Pattern Sets` folder, split into
-> `Factory` (the 9 built-in sets) and `User Patterns` (sets imported from LXR
+> `Factory` (the 10 built-in sets) and `User Patterns` (sets imported from LXR
 > folders or saved with the `SAVE` button).
 >
 > **Effect:** Choosing a preset (including an imported user preset) loads its

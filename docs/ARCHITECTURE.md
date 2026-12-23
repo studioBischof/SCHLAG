@@ -29,7 +29,7 @@ Abschnitt 9).
 | `SeqClock` | `src/engine/SeqClock.h/.cpp` | Host-synchroner 96-PPQ-Takt (Port von `engine.rs:226–298`): Step alle 24 Ticks, Shuffle, `lxr_seq_skip_steps` beim Positionieren; Large-Locate-Skip bewusst als O(steps)-Fast-Forward belassen (`--skipbench`) |
 | `PatternModel` | `src/model/PatternModel.h/.cpp` | 64 Patterns × 7 Tracks × 64 Steps, PatV03 (3663 B); Step-Daten, Locks, Längen, Kit-Nr. (Port von `seq.rs`); Pattern-Undo/Redo-Historie (max. 32 `PatternBytes`-Kopien als `std::deque` inkl. 64-Slot-Snapshot + Kit-Map + `loadedProjectIndex`), `kitPresets`, `loadedProjectIndex` (Projekt des zuletzt geladenen Pattern-Sets, Reset -1 bei State-Restore); Pattern-Wechsel-Request `requestPattern(nr, immediate=false)` (Immediate = Bit 7 im `select`-Atomic), `takeRequestWithMode(bool& immediate)`, `takeRequest()` (kompatibel) |
 | `LockTargets` | `src/model/LockTargets.h` | generierte volle Mod-Target-Liste `schlag::kLockTargets` (221 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c`) für `lock1Dest`/`lock2Dest`; Mapping Choice → Firmware-Paramnummer |
-| `PresetManager` / `Morph` | `src/model/PresetManager.*`, `src/model/Morph.*` | Factory-/User-Presets (`PresetInfo` mit `folderKey` + `description`; User-Preset-Scan rekursiv via `RangedDirectoryIterator` recursive mit mtime/size-Cache; `description` als XML-Attribut am `<SCHLAGPRESET>`-Root; `saveUserPreset(name, apvts, description={}, folderKey={})` + `saveUserPresetToFile(file, name, apvts, description)`; `sanitizeFileStem` erlaubt `+` und `&`, Folder-Key-Sanitizing), KIT A/B, Morph-Interpolation, `bakeMorphIntoKitA` (Save Morph to Kit A); `saveMorphPreset` bleibt für Tests; `applyKit` mit Parameter-Pointer-Cache; `loadProjectPatterns` (mit `beginEditAll()`, setzt `loadedProject`, mappt `kProjectKitNames` → `PatternModel::kitPresets`), `saveUserPatternSet(name, model)` (aktuelle 64 Slots + Kit-Map als User Pattern Set unter `.pattern_sets/<Name>/`; gleicher Name überschreibt, leeres Set abgelehnt), `importPresetFile`/`importFolder`/`importLxr01Folder` (LXR-01/Catalyst `.ALL`/`.PRF`/`.PAT`/`.SND`), `makeImportedPresetXmlFromLxrKit` (User-Sample-Wave-Fallback auf Sine + Description-Warnung), `loadPatternKit`, `findPresetIndexByName`, `getProjectTrackLength(project, slot, track)`, `getPatternLocationsForPreset` (ALLE nicht-leeren passenden Slots) / `getPatternLocationForPreset` (`locations.front()`) / `PatternLocation` (Preset → Pattern: 9 Factory-Projektsets aus `patterns_bin` + `elabs_patterns_bin` sowie User-Pattern-Sets) |
+| `PresetManager` / `Morph` | `src/model/PresetManager.*`, `src/model/Morph.*` | Factory-/User-Presets (`PresetInfo` mit `folderKey` + `description`; User-Preset-Scan rekursiv via `RangedDirectoryIterator` recursive mit mtime/size-Cache; `description` als XML-Attribut am `<SCHLAGPRESET>`-Root; `saveUserPreset(name, apvts, description={}, folderKey={})` + `saveUserPresetToFile(file, name, apvts, description)`; `sanitizeFileStem` erlaubt `+` und `&`, Folder-Key-Sanitizing), KIT A/B, Morph-Interpolation, `bakeMorphIntoKitA` (Save Morph to Kit A); `saveMorphPreset` bleibt für Tests; `applyKit` mit Parameter-Pointer-Cache; `loadProjectPatterns` (mit `beginEditAll()`, setzt `loadedProject`, mappt `kProjectKitNames` → `PatternModel::kitPresets`), `saveUserPatternSet(name, model)` (aktuelle 64 Slots + Kit-Map als User Pattern Set unter `.pattern_sets/<Name>/`; gleicher Name überschreibt, leeres Set abgelehnt), `importPresetFile`/`importFolder`/`importLxr01Folder` (LXR-01/Catalyst `.ALL`/`.PRF`/`.PAT`/`.SND`), `makeImportedPresetXmlFromLxrKit` (User-Sample-Wave-Fallback auf Sine + Description-Warnung), `loadPatternKit`, `findPresetIndexByName`, `getProjectTrackLength(project, slot, track)`, `getPatternLocationsForPreset` (ALLE nicht-leeren passenden Slots) / `getPatternLocationForPreset` (`locations.front()`) / `PatternLocation` (Preset → Pattern: 10 Factory-Projektsets aus `patterns_bin` + `elabs_patterns_bin` (inkl. INIT für Init Kit) sowie User-Pattern-Sets) |
 | `Routing` / `GuiState` / `RandomKit` | `src/model/Routing.h`, `src/model/GuiState.h`, `src/model/RandomKit.h` | Header-only: Legacy-Output-Normalisierung (`p215..p220` → Stereo 1) + Routing-Helfer; persistente Settings (`gui-state.json`: Theme, `midiStartNote`, `midiPadKeyLayout`, `midiOut`, `voiceOut1..6`; unbekannte Properties bleiben; GuiState-Cache); CLATTER-basierter Zufallsgenerator `I feel lucky` |
 | `VisualCurves` | `src/model/VisualCurves.h` | Header-only, reine Mathematik für die UI: exakte Firmware-`slopeEg2`-Simulation (`aegCurve`/`aegGraph`, log-Zeitachse 1 ms–30 s, Repeat-Zyklen, Attack 0) und Filter-Betragsfrequenzgang (`filterMagnitude`) |
 | `SchlagAudioProcessorEditor : AudioProcessorEditor` | `src/PluginEditor.h/.cpp` | Hostet die UI; delegiert an `SchlagEditorComponent`; 740×776, skalierbar 555×582..1480×1552, festes Seitenverhältnis `kEditorW/kEditorH` |
@@ -275,7 +275,7 @@ darunter warnungsfrei bauen (Risiko 3).
   ELECTRO, LOFIDUST, INDUSTRL, MINIMAL; ENTROPIA: 1 Pattern/Kit NTRPBT1; Quelle
   `../LXR-02/kits/lxr_projects.bin`). `src/PatternLibraryData.h`:
   `kImportedProjectCount=7`, `kElabsProjectStart=7`, `kProjectCount=9`; `SchlagPatterns`
-  embeddet `patterns_bin` + `elabs_patterns_bin`; Browser listet 9 Pattern-Sets.
+  embeddet `patterns_bin` + `elabs_patterns_bin`; Browser listet 10 Pattern-Sets.
   `PresetManager::getPatternLocationsForPreset(index)` liefert ALLE nicht-leeren Pattern-Slots,
   deren Kit-Name (über `kProjectKitNames`, case-insensitiv) zum Preset passt — kein Fallback auf
   leere mehr; `getPatternLocationForPreset(index)` ist nur noch `locations.front()`. InitKit/User
@@ -486,7 +486,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
   Live-Patternwechsel während laufender Sequenz (Live-Presetwechsel TEKKNO → BOOM808 aktiviert
   Slot 1 nach einem Audio-Block, Wechsel auf Brownie aktiviert Projekt 0 Slot 0 sofort,
   `requestPattern(5,true)` schaltet laufend sofort um),
-  `--state` (inkl. Kit-Map-Roundtrip), `--idle`, `--meter`, `--hihat`, `--presets` (9 Projekte,
+  `--state` (inkl. Kit-Map-Roundtrip), `--idle`, `--meter`, `--hihat`, `--presets` (10 Projekte,
   `saveUserPatternSet`-Roundtrip/Überschreiben/leere Ablehnung, LXR-01-Import/Idempotenz,
   User-Sample-Wave-Fallback inkl. `Acid`), `--presetbrowser`, `--fx`, `--resize`, `--morph`,
   `--morphdisplay`, `--voiceclip`, `--midiinput`, `--graphs` (AEG-/Filter-Kurvenmathematik +
@@ -749,7 +749,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   `presets/library/kits.*`) und werden nicht automatisch exportiert, sondern
   ausschließlich als normale User-Presets aus `Documents/SCHLAG/presets/<ordner>/*.xml`
   geladen. `morphKitA`/`morphKitB` haben 135 Choices (Init Kit + 134 eingebettete Kits),
-  `findPresetIndexForEmbeddedKit()` löst die Kit-Indizes auf. Pattern Sets → 9 Projekte:
+  `findPresetIndexForEmbeddedKit()` löst die Kit-Indizes auf. Pattern Sets → 10 Projekte:
   7 importierte ELABS-RLX-Projekte + die eingebetteten ELABS/ENTROPIA-Sets, s. Preset →
   Pattern unten), Prev/Next über die gesamte Browser-Reihenfolge inkl. Ordnerwechsel,
   Save (überschreibt User-Preset, sonst Save As per Dialog), Settings „Rescan Folder“;
@@ -939,7 +939,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
     `presets/elabs_patterns.bin` (ELABS 6 Kits TEKKNO..MINIMAL, ENTROPIA 1 Kit NTRPBT1) aus
     `../LXR-02/kits/lxr_projects.bin`; `PatternLibraryData.h`: `kImportedProjectCount=7`,
     `kElabsProjectStart=7`, `kProjectCount=9`; `SchlagPatterns` embeddet `patterns_bin` +
-    `elabs_patterns_bin`; Browser listet 9 Pattern-Sets. `PresetManager::
+    `elabs_patterns_bin`; Browser listet 10 Pattern-Sets. `PresetManager::
     getPatternLocationForPreset` (case-insensitiv über `kProjectKitNames`; **inzwischen erweitert
     auf `getPatternLocationsForPreset` = ALLE nicht-leeren passenden Slots, s. u.**;
     CHAPA/CONCRETO/FERRUGEM/MADRUGA ohne Pattern, Library-Kits mit passendem Namen
@@ -949,7 +949,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
     suppressKitFollow=true)`; Slot-Wechsel im selben Projekt erhält Bearbeitungen, Kit-Follow für
     genau diesen Wechsel unterdrückt. `PatternModel::loadedProjectIndex` (Reset -1 bei
     State-Restore) in `HistoryEntry`. Tests `--seqedit`: Detail-Malen ab inaktivem Step 1
-    (Drag 1..5, ~44, ein Undo → 127), 9 Projekte/ELABS 6/ENTROPIA 1, Browser-Callback Preset 1
+    (Drag 1..5, ~44, ein Undo → 127), 10 Projekte/ELABS 6/ENTROPIA 1/INIT 1, Browser-Callback Preset 1
     TEKKNO → ELABS Slot 0 (p50=42), Preset 2 BOOM808 → Slot 1 ohne Edit-Verlust, Preset 7 NTRPBT1
     → ENTROPIA Slot 0, Undo/Redo stellt Projekt + Patterns wieder her; `--presets` erwartet 9
     Projekte; `SCHLAGTests` 5280 Checks und alle bestehenden `SCHLAGRender`-Modi grün.
@@ -1045,7 +1045,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
 - **Landing Page (22.12.2026):** `docs/index.html` neu (analog KLANG `docs/index.html`, Mid-Dark-
   Optik, Sections Header/Hero/Screenshot mit Theme-Switch/Features/Download & Install/Docs/Footer)
   mit SCHLAG-Inhalten (v0.1.0, Windows x64, VST3+CLAP+Standalone, 6 Voices/LXR-Firmware, 7×64
-  Sequencer, 135 eingebettete Kits (Init + 134 Factory), 9 Pattern-Sets, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
+  Sequencer, 135 eingebettete Kits (Init + 134 Factory), 10 Pattern-Sets inkl. Init-Kit-Pattern, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
   Multi-Instanz); Screenshots `docs/screenshot-dark.png`, `docs/screenshot-middark.png`,
   `docs/screenshot-cream.png` (aus SCHLAGMockup Drum-1-Snapshot); `docs/.nojekyll`; Inline-Burst-SVG
   (28-Punkt-Polygon + Richtungs-Echo aus `SchlagLogo`) in Brand/H1/Favicon; Theme-Switch-JS Dark/Mid-Dark/Cream;
@@ -1158,7 +1158,7 @@ Preset-/LXR-01-Import, MIDI Output, Factory- und User-Pattern-Sets (`LOAD`/`SAVE
   `Drum 1 Osc Wave = 66`, user sample 61). `tools/gen_preset_data.py` wendet dieselbe Regel auf
   ELABS- und Library-Kits an (einziger Treffer `FACTORY/Acid`: p2/p4/p21 → 0); Pattern-Locks
   auf Wellen-Parametern enthalten keine Werte > 5. Test in `--presets`.
-- **Pattern-Sets im SEQ:** `Pattern Sets` nur im `LOAD`-Browser (`Factory` = 9 eingebaute Sets,
+- **Pattern-Sets im SEQ:** `Pattern Sets` nur im `LOAD`-Browser (`Factory` = 10 eingebaute Sets, inkl. INIT-Pattern für Init Kit,
   `User Patterns` = importierte/gespeicherte Sets; Set-Namen mit Pattern-Anzahl, kein
   `N patterns`-Untertitel). `LOAD`/`SAVE`: `SAVE` schreibt aktuelle 64 Slots + Kit-Map als
   User-Pattern-Set (`saveUserPatternSet`, gleicher Name überschreibt, leeres Set abgelehnt);
@@ -1180,7 +1180,7 @@ Preset-/LXR-01-Import, MIDI Output, Factory- und User-Pattern-Sets (`LOAD`/`SAVE
   ENTROPIA (RECT, Freq 38, Return 127, LFO Rate 51, LFO Depth 0); FX-/Morph-Choice-Dropdowns
   sortiert; Morph-Überschrift `Only for selected Voice`, Kartenpositionen leicht angepasst.
 - **Doku/Tests:** vollständiges Handbuch `docs/SCHLAG-Manual.md`; `--seqedit` prüft
-  Kit-Follow-Gating, LOAD/SAVE/COPY/PASTE und SAVE-Dialog; `--presets` prüft 9 Projekte,
+  Kit-Follow-Gating, LOAD/SAVE/COPY/PASTE und SAVE-Dialog; `--presets` prüft 10 Projekte,
   `saveUserPatternSet` (Roundtrip/Überschreiben/leer), LXR-01-Import/Idempotenz und
   User-Sample-Fallback; `SCHLAGTests` unverändert 5280 Checks; `run-checks.ps1 -SkipBuild` 23/23
   grün; VST3/CLAP/Standalone/Render/Tests/Mockup gebaut und deployt.

@@ -145,6 +145,15 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     schlag::loadSavedSettings (apvts);
    #endif
 
+    // Start a fresh instance with the Init Kit pattern already in the
+    // sequencer. Host state restores replace the pattern slots and kit map.
+    if (const auto locations = presetManager.getPatternLocationsForPreset (0);
+        ! locations.empty()
+        && presetManager.loadProjectPatterns (locations.front().project, patternModel))
+    {
+        patternModel.clearHistory();
+    }
+
     apvts.addParameterListener ("morphKitA", this);
 }
 

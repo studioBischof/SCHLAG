@@ -78,7 +78,8 @@ Since then: idle-noise fix (half-float ABI shim), metering hook + voice-mixer
 level meters (faders = kit voice volume p88..p93), voice-tab signal flashes,
 Hi-Hat CLOSED/OPEN toggle (title + rule line), preset library (Init Kit, 11
 ELABS kits + 114 factory library kits in LXR02/LXR01 + 9 TR-Patches kits
-embedded, **9 pattern sets**: 7 imported + ELABS + ENTROPIA, KLANG
+embedded, **10 pattern sets**: 7 imported + ELABS + ENTROPIA + INIT (Init Kit
+pattern), KLANG
 BrowserPopup menu; `USER`, `HRTL DLC` and `UNTZKITS` are user-folder-only
 presets and never embedded; 9 embedded Catalyst samples + 16 embedded
 TR-Patches samples, grouped in the wave menu under `Catalyst` /
@@ -97,7 +98,7 @@ as preset-dropdown tooltip; `description` stored as XML attribute), Settings
 rescan, theme persistence, KLANG theme update (Dark, Mid-Dark default, Cream),
 FX sends matrix + dead FX knobs removed, Morph page (I feel lucky / selected
 voices / Save Morph to Kit A), Copy/Paste voice, sequencer detail lanes/locks/
-undo/detail lanes/locks/note-lock (9 factory pattern sets plus imported and
+undo/detail lanes/locks/note-lock (10 factory pattern sets plus imported and
 saved User Patterns in the SEQ `LOAD` browser, `SAVE` for user pattern sets,
 pattern `COPY`/`PASTE`, `PRESET PATTERN` selector, live pattern switching),
 multi-out (6 optional mono buses + stereo main), editor scaling,
@@ -167,7 +168,7 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 & $r --idle processor         # idle noise regression (engine-classic, engine-entropia, processor-fxoff too)
 & $r --meter                  # voice-mixer level meters: idle = 0, each MIDI note lights its voice
 & $r --hihat                  # HI-HAT CLOSED/OPEN title toggle (title click / rule click)
-& $r --presets                # preset manager: kits, user preset save/load + description/folder round-trip, 9 pattern sets
+& $r --presets                # preset manager: kits, user preset save/load + description/folder round-trip, 10 pattern sets
 & $r --import-lxr01 <folder> [subfolder]  # import an LXR-01/Catalyst SD folder into Documents/SCHLAG/presets
 & $r --presetbrowser          # preset dropdown opens the KLANG BrowserPopup
 & $r --seqedit                # sequencer edits/locks/undo/kit-follow/preset patterns + PresetNameDialog save flow
@@ -211,7 +212,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
 - `presets/` - embedded factory kit/pattern/sample data: `lxr_kits.bin`
   (11 ELABS kits), `library/` (factory library snapshot for LXR02 + LXR01:
   114 kits + 7 pattern sets; USER, HRTL DLC and UNTZKITS are user-folder
-  presets only and excluded; 9 sets total with ELABS + ENTROPIA;
+  presets only and excluded; 10 sets total with ELABS + ENTROPIA + INIT;
   `patterns.bin` + `elabs_patterns.bin` embedded via `SchlagPatterns`),
   `TR-Patches/` (9 TR-707/808/909 `.SND` patches by Björn Fogelberg; user
   terms in `Instructions.txt`), `samples/catalyst/` (9 WAVs) and

@@ -685,6 +685,7 @@ int runSeq (const juce::String& outPath, double bpm)
         auto& model = *processor->getPatternModel();
         std::lock_guard<std::mutex> lock (model.getMutex());
         auto& pat = model.pattern (0);
+        schlag::clearPattern (pat);
         for (int s = 0; s < 16; ++s)
         {
             if (s % 4 == 0)
@@ -910,6 +911,21 @@ int runSeqEditTest()
     // ---- pattern detail fields, length, undo/redo
     auto processor = std::make_unique<SchlagAudioProcessor>();
     auto* model = processor->getPatternModel();
+
+    // Fresh instances start with the Init Kit factory pattern in the
+    // sequencer (INIT project, slot 0); other slots stay empty.
+    check (model->loadedProject() == 9
+           && ! schlag::isEmpty (model->pattern (0))
+           && schlag::isEmpty (model->pattern (1)),
+           "fresh instance starts with the Init Kit pattern in the sequencer");
+    {
+        const auto initLocations =
+            processor->getPresetManager()->getPatternLocationsForPreset (0);
+        check (! initLocations.empty()
+               && initLocations.front().project == 9
+               && initLocations.front().slot == 0,
+               "Init Kit maps to its INIT factory pattern");
+    }
     {
         std::lock_guard<std::mutex> lock (model->getMutex());
         auto& pat = model->pattern (0);
@@ -980,6 +996,7 @@ int runSeqEditTest()
             std::lock_guard<std::mutex> lock (model->getMutex());
             old0 = model->pattern (0);
         }
+        const int oldKit0 = model->patternKitPreset (0);
         const int brownie = pm.findPresetIndexByName ("Brownie");
         check (brownie >= 0, "findPresetIndexByName Brownie");
         check (pm.findPresetIndexByName ("BROWNIE") == brownie,
@@ -1009,7 +1026,7 @@ int runSeqEditTest()
             check (model->pattern (0) == old0, "undo restores previous pattern 0");
             check (! schlag::isEmpty (model->pattern (0)), "restored pattern has the marker step");
         }
-        check (model->patternKitPreset (0) == -1, "undo restores previous kit map (-1)");
+        check (model->patternKitPreset (0) == oldKit0, "undo restores previous kit map");
         check (model->redo(), "redo pattern set load");
         check (model->patternKitPreset (0) == kit0, "redo restores kit map");
         {
@@ -1124,6 +1141,7 @@ int runSeqEditTest()
                 auto* m = p->getPatternModel();
                 std::lock_guard<std::mutex> lock (m->getMutex());
                 auto& pat = m->pattern (0);
+                schlag::clearPattern (pat);
                 schlag::toggleStep (pat, 0, 0);
                 schlag::StepData d = schlag::getStep (pat, 0, 0);
                 d.velocity = (uint8_t) velocity;
@@ -1201,12 +1219,14 @@ int runSeqEditTest()
         auto* pm = presetProc->getPresetManager();
         check (browser != nullptr && browser->onEntryChosen != nullptr,
                "preset browser available for preset->pattern test");
-        check (schlag::PresetManager::getProjectCount() == 9
+        check (schlag::PresetManager::getProjectCount() == 10
                && schlag::PresetManager::getProjectName (7) == "ELABS"
                && schlag::PresetManager::getProjectNonEmptyPatterns (7) == 6
                && schlag::PresetManager::getProjectName (8) == "ENTROPIA"
-               && schlag::PresetManager::getProjectNonEmptyPatterns (8) == 1,
-               "built-in ELABS (6) and ENTROPIA (1) pattern sets present");
+               && schlag::PresetManager::getProjectNonEmptyPatterns (8) == 1
+               && schlag::PresetManager::getProjectName (9) == "INIT"
+               && schlag::PresetManager::getProjectNonEmptyPatterns (9) == 1,
+               "built-in ELABS (6), ENTROPIA (1) and INIT (1) pattern sets present");
         if (browser != nullptr && browser->onEntryChosen != nullptr)
         {
             const auto& presets = pm->getPresets();
@@ -1646,6 +1666,7 @@ int runSeqEditTest()
         {
             std::lock_guard<std::mutex> lock (dragModel->getMutex());
             auto& pat = dragModel->pattern (0);
+            schlag::clearPattern (pat);
             schlag::toggleStep (pat, 0, 0);
             schlag::StepData d = schlag::getStep (pat, 0, 0);
             d.velocity = 127;
@@ -1680,6 +1701,7 @@ int runSeqEditTest()
         {
             std::lock_guard<std::mutex> lock (paintModel->getMutex());
             auto& pat = paintModel->pattern (0);
+            schlag::clearPattern (pat);
             schlag::toggleStep (pat, 0, 2); // active steps 2 and 4; 1,3,5 inactive
             schlag::toggleStep (pat, 0, 4);
         }
@@ -1814,6 +1836,7 @@ int runSeqEditTest()
         {
             std::lock_guard<std::mutex> lock (laneModel->getMutex());
             auto& pat = laneModel->pattern (0);
+            schlag::clearPattern (pat);
             for (int t = 0; t < schlag::kNumTracks; ++t)
                 schlag::setTrackLength (pat, t, 16);
             schlag::setTrackLength (pat, 0, 8);
@@ -1866,6 +1889,7 @@ int runSeqEditTest()
         {
             std::lock_guard<std::mutex> lock (noteModel->getMutex());
             auto& pat = noteModel->pattern (0);
+            schlag::clearPattern (pat);
             schlag::toggleStep (pat, 0, 0);
             schlag::StepData d = schlag::getStep (pat, 0, 0);
             d.note = 60;
@@ -1914,6 +1938,7 @@ int runSeqEditTest()
         {
             std::lock_guard<std::mutex> lock (liveModel->getMutex());
             auto& pat = liveModel->pattern (0);
+            schlag::clearPattern (pat);
             schlag::toggleStep (pat, 0, 0);
             schlag::setTrackLength (pat, 0, 1); // step 0 repeats every 16th
             schlag::StepData d = schlag::getStep (pat, 0, 0);
@@ -2067,6 +2092,7 @@ int runSeqEditTest()
         {
             std::lock_guard<std::mutex> lock (copyModel->getMutex());
             auto& p0 = copyModel->pattern (0);
+            schlag::clearPattern (p0);
             schlag::toggleStep (p0, 0, 0);
             auto d = schlag::getStep (p0, 0, 0);
             d.velocity = 88;
@@ -2322,6 +2348,7 @@ int runSeqEditTest()
                 auto* m = proc->getPatternModel();
                 std::lock_guard<std::mutex> lock (m->getMutex());
                 auto& pat = m->pattern (0);
+                schlag::clearPattern (pat);
                 schlag::toggleStep (pat, 0, 0);
                 schlag::StepData d0 = schlag::getStep (pat, 0, 0);
                 d0.velocity = 97;
@@ -3225,23 +3252,23 @@ int runPresetsTest()
                                                                    &processor->getAPVTS());
         check (projectImportCount == 2,
                "folder import brings in kit preset + pattern project");
-        check (manager.projectCount() == 10,
+        check (manager.projectCount() == 11,
                "imported LXR project is registered as pattern set");
-        if (manager.projectCount() == 10)
+        if (manager.projectCount() == 11)
         {
-            check (manager.projectName (9).containsIgnoreCase ("PROJ00")
-                   && manager.projectNonEmptyPatterns (9) == 1
-                   && manager.projectKitName (9, 0) == "KitOne",
+            check (manager.projectName (10).containsIgnoreCase ("PROJ00")
+                   && manager.projectNonEmptyPatterns (10) == 1
+                   && manager.projectKitName (10, 0) == "KitOne",
                    "imported project name, pattern count and kit link");
             auto* patModel = processor->getPatternModel();
             const int kitPreset = manager.findPresetIndexByName ("KitOne");
             const auto kitLocations = manager.getPatternLocationsForPreset (kitPreset);
-            check (manager.loadProjectPatterns (9, *patModel)
-                   && patModel->loadedProject() == 9
+            check (manager.loadProjectPatterns (10, *patModel)
+                   && patModel->loadedProject() == 10
                    && patModel->patternKitPreset (0) == kitPreset
                    && schlag::stepOn (patModel->pattern (0), 0, 0)
                    && ! kitLocations.empty()
-                   && kitLocations.front().project == 9
+                   && kitLocations.front().project == 10
                    && kitLocations.front().slot == 0,
                    "imported project loads its pattern and kit mapping");
         }
@@ -3372,10 +3399,10 @@ int runPresetsTest()
         // 2 kits (KitOne + Orgty) + 2 pattern sets (P100 PAT, P100 ALL);
         // the duplicate .PRF pattern set and repeated Orgty kit are skipped.
         check (lxrImported == 4, "LXR-01 import counts kits + pattern sets");
-        check (lxrManager.projectCount() == 11, "LXR-01 import registers 2 pattern sets");
+        check (lxrManager.projectCount() == 12, "LXR-01 import registers 2 pattern sets");
 
         int projAll = -1, projPat = -1;
-        for (int p = 9; p < lxrManager.projectCount(); ++p)
+        for (int p = 10; p < lxrManager.projectCount(); ++p)
         {
             const auto name = lxrManager.projectName (p);
             if (name.containsIgnoreCase ("P100 ALL"))
@@ -3463,7 +3490,7 @@ int runPresetsTest()
         }
         const int lxrAgain = lxrManager.importLxr01Folder (
             lxrSource, "LXR01", &lxrProcessor->getAPVTS());
-        check (lxrAgain == 0 && lxrManager.projectCount() == 11,
+        check (lxrAgain == 0 && lxrManager.projectCount() == 12,
                "re-importing the same LXR-01 folder skips known kits and pattern sets");
     }
 
@@ -3513,7 +3540,7 @@ int runPresetsTest()
 
     // Pattern sets: load project 0 into the model, compare with the binary blob.
     auto* model = processor->getPatternModel();
-    check (schlag::PresetManager::getProjectCount() == 9, "project count");
+    check (schlag::PresetManager::getProjectCount() == 10, "project count");
     int nonEmptyAfterLoad = 0;
     if (manager.loadProjectPatterns (0, *model))
     {

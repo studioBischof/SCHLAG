@@ -2002,8 +2002,6 @@ PresetManager::getPatternLocationsForPreset (int presetIndex) const
     if (presetIndex < 0 || presetIndex >= (int) presets.size())
         return locations;
     const auto& info = presets[(size_t) presetIndex];
-    if (info.kind == PresetInfo::Kind::InitKit)
-        return locations;
     const auto wanted = info.name.trim();
     if (wanted.isEmpty())
         return locations;

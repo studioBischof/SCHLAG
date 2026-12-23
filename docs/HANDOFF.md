@@ -386,13 +386,14 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     Patterns + Kit-Map + `loadedProject` wieder her.
 - **LOAD-Browser:** öffnet im Pattern-Modus (`LOAD PATTERN`-Titel) Presets mit zugeordneten
   Patterns (inkl. importierter User-Presets) und den Ordner `Pattern Sets` mit Unterordnern
-  `Factory` (die 9 eingebauten Sets) und `User Patterns` (importierte LXR-01-Sets + per `SAVE`
+  `Factory` (die 10 eingebauten Sets) und `User Patterns` (importierte LXR-01-Sets + per `SAVE`
   gespeicherte Sets). Set-Namen tragen die Pattern-Anzahl im Namen, kein Untertitel `N patterns`
   mehr. `SAVE` schreibt die aktuellen 64 Slots + Kit-Zuordnung als User Pattern Set unter
   `Documents/SCHLAG/presets/.pattern_sets/<Name>/` (Name.txt + `NN-.PAT`/`NN-.SND`-Kitmarker;
   gleicher Name überschreibt; komplett leeres Set wird abgelehnt).
-- **Preset → Pattern:** Pattern-Sets gibt es 9 Mal als Factory-Sets (7 importierte ELABS-RLX-Projekte +
-  ELABS mit 6 Kits TEKKNO/BOOM808/ELECTRO/LOFIDUST/INDUSTRL/MINIMAL + ENTROPIA mit NTRPBT1) sowie
+- **Preset → Pattern:** Pattern-Sets gibt es 10 Mal als Factory-Sets (7 importierte ELABS-RLX-Projekte +
+  ELABS mit 6 Kits TEKKNO/BOOM808/ELECTRO/LOFIDUST/INDUSTRL/MINIMAL + ENTROPIA mit NTRPBT1 +
+  INIT mit dem Init-Kit-Pattern in Slot 0) sowie
   importierte/gespeicherte User Pattern Sets. Kit-Presets mit passendem Pattern (über
   `kProjectKitNames`, case-insensitiv) laden bei KIT FOLLOW ON über das Haupt-Preset-Dropdown
   (oder `<`/`>`) automatisch das zugehörige Set und zeigen den Slot
@@ -426,7 +427,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Pattern-Slots inkl. Undo und deaktiviertem PASTE; LOAD/SAVE-Buttons und SAVE-Dialog; Live-
   Patternwechsel während laufender Sequenz: TEKKNO → BOOM808 aktiviert Slot 1 nach einem
   Audio-Block, Brownie aktiviert Projekt 0 Slot 0 sofort, `requestPattern(5,true)` schaltet
-  laufend sofort um); `--presets` erwartet 9 Projekte und prüft `saveUserPatternSet`
+  laufend sofort um); `--presets` erwartet 10 Projekte und prüft `saveUserPatternSet`
   (User-Pattern-Set-Roundtrip, gleicher Name überschreibt, leeres Set abgelehnt) sowie den
   User-Sample-Fallback (`Acid`: p2/p4/p21 = 0, keine eingebetteten Kits mit Wave > 5).
 
@@ -550,7 +551,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     Pattern-Undo/Redo, Pattern-Set-Laden undo-fähig, Playhead/Pattern-Anzeige inkl.
     Host-Transportstart und REC, Kit Follow nur aus dem Haupt-Preset-Dropdown (ON lädt das
     zugehörige Pattern, OFF lässt es stehen; Pattern-Laden im SEQ ändert das Kit nie) + Note Lock
-    (Default `noteLock` OFF), automatische Preset-Patterns/9 Factory-Pattern-Sets + importierte/
+    (Default `noteLock` OFF), automatische Preset-Patterns/10 Factory-Pattern-Sets + importierte/
     gespeicherte User-Pattern-Sets inkl. Mehrfach-Pattern-Zyklus per SEQ-Button
     `PRESET PATTERN`, `LOAD`-Browser (`Factory`/`User Patterns`), `SAVE` für User-Pattern-Sets,
     Pattern-`COPY`/`PASTE`; UI-/Seq-Fixes: dynamische Spaltenbreite 32/64, Header-Undo/Redo
@@ -576,9 +577,16 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Screenshots `docs/screenshot-{dark,middark,cream}.png`, `.nojekyll`, Links auf
   `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht (erster Push).
 - **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 134 eingebetteten
-  Factory-Kits (135 inkl. Init Kit), 9 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA) und
+  Factory-Kits (135 inkl. Init Kit), 10 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA +
+  INIT mit dem Init-Kit-Pattern, das beim Start bereits im Sequencer liegt) und
   importierten/gespeicherten User-Pattern-Sets (`Pattern Sets` → `Factory`/`User Patterns`);
   Suche/Favoriten/Tags/Import bleiben offen (ROADMAP D).
+- **Init-Kit-Pattern (24.12.2026):** Eingebettetes Factory-Projekt `INIT` (Slot 0 = Kopie des
+  ersten ELABS-Patterns, übrige Slots leer; Kit-Zuordnung `Init Kit`, `presets/elabs_patterns.bin`
+  + `PatternLibraryData.h` neu erzeugt, `kProjectCount=10`). `Init Kit` ist über
+  `getPatternLocationsForPreset` mit `INIT` Slot 0 verknüpft; `SchlagAudioProcessor` lädt es beim
+  Konstruktor in den Sequencer (`clearHistory()`), Host-State-Restore überschreibt es. `--seqedit`
+  prüft Start-Pattern, Init-Kit-Zuordnung und 10 Factory-Sets; 23 Gates grün.
 - **User-Sample-Oszillatorwellen:** inzwischen als Catalyst-Edition umgesetzt (9 eingebettete
   Catalyst-WAVs + 16 eingebettete TR-Patches-WAVs, Sample-Wiedergabe im Engine-Oszillator,
   `Documents/SCHLAG/samples` für eigene WAVs; Details `docs/CATALYST-FEATURES.md` §4a und
@@ -684,7 +692,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Name+Description-Felder, Accept schreibt XML, Save-Dialog zeigt gespeicherte Description und
   aktualisiert in place), `--multiinstance` (zwei LxrEngine + zwei SchlagAudioProcessor
   gleichzeitig isoliert, Temp-Kopien entfernt), `--state` (inkl. `<PATTERN_KITS>`-Roundtrip),
-  `--morph`, `--voiceclip`, `--seq`, `--fx`, `--midiinput`, `--presets` (9 Projekte,
+  `--morph`, `--voiceclip`, `--seq`, `--fx`, `--midiinput`, `--presets` (10 Projekte,
   Description/Folder-Roundtrip, XML-Attribut, In-place-Description-Update, Ordner bleibt,
   `saveUserPatternSet`-Roundtrip/Überschreiben/leere Ablehnung, LXR-01-Import/Idempotenz,
   User-Sample-Wave-Fallback inkl. `Acid`), `--presetbrowser`; `--import-lxr01 <folder> [subfolder]`
