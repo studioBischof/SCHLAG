@@ -1,6 +1,6 @@
 # SCHLAG — Firmware-Mods & Open-Source-Drum-Ideen (Recherche)
 
-Stand: 20.12.2026
+Stand: 23.12.2026 (Neubewertung nach 0.2.0-alpha und Catalyst-Import in §6)
 Zweck: Sammlung interessanter Features aus LXR-02-/LXR-Firmware-Mods und
 verwandten Open-Source-Drum-Projekten als Ideen- und Priorisierungsquelle für
 Phase 2 und danach. Keine verbindliche Spec; Verbindlichkeit entsteht erst durch
@@ -163,3 +163,64 @@ Encoder/Pot-Logik, Fader-Log-Kurve, USB-Audio-Tricks der Hardware.
   LXR-02, M-VAVE › FM-1, Synthstrom, Mutable Instruments).
 - Firmware-Review: `erica-synths/lxr-desktop-app` Issue #3 (jhw) — Quelle der
   meisten Bugfixes in Tack/OpenElixir/AnalogModels.
+
+---
+
+## 6. Neubewertung 23.12.2026 (nach 0.2.0-alpha)
+
+Die Analyse vom 20.12.2026 ist weiter gültig; die Gewichtung ändert sich dadurch, dass
+SCHLAG inzwischen mehr kann als beim Schreiben der Liste. Kurzstatus gegen den Code
+(ohne Catalyst-Backlog aus `docs/CATALYST-FEATURES.md`, das separat läuft):
+
+**Bereits abgedeckt (nicht erneut einplanen):**
+- **F1 (Engine-Fixes):** erledigt.
+- **Reverb/FX-Basis:** Die FX-Seite steuert die ENTROPIA-Kette (`engine/lxr_entropia.c`),
+  in der Delay, Ringmod, **Reverb**, Drive, Kompressor und Master-Filter gleichzeitig
+  laufen; `fxOn` ist Default ON. `USE_REVERB 0` im Firmware-`FxBus.c` betrifft nur noch
+  den CLASSIC-Pfad. Reverb ist also praktisch schon aktiv.
+- **Tack:** Multi-Out ist umgesetzt (Stereo-Hauptbus + 6 optionale Mono-Busse), Kit-/
+  Preset-Browser vorhanden; offen aus Tack nur noch optionale Single-Voice-Plugins.
+- **Sequencer-Basis (C.1–C.6):** Detail-Lanes inkl. 221 Lock-Zielen, Track-Länge,
+  Pattern-Undo, Live-Wechsel, Preset → Pattern und Pattern-Sets sind fertig.
+  **Euklid, Shuffle, Rotation, Song-Modus** stecken schon in Engine/Bridge
+  (`lxr_euklid`/`seq_shuffle`/`lxr_seq_set_song`), haben aber noch keine UI.
+- **Clatter:** der Randomizer („I feel lucky“) ist über `RandomKit.h` umgesetzt.
+- **F3-Teil:** Flam/Ratchet (0..5) und Step-Probability sind bereits Firmware-Standard.
+
+**Was aus heutiger Sicht noch sinnvoll ist (Reihenfolge):**
+
+1. **Master-Filter ins UI holen** (klein): `LXR_FX_FILTER` / `LXR_FX_FILTER_RESO` sind
+   in `lxr_entropia.c` implementiert (LP links / HP rechts vom Center, wie AnalogModels/
+   OpenElixir), aber weder APVTS-parametriert noch auf der FX-Seite. Nur UI + Mapping +
+   State/Test — füllt die letzte bewusst offene Lücke der FX-Seite.
+2. **Workflow-Mikrofeatures (F4, klein):** Shift+Knob = gröbere Schritte, Shift+Knob
+   ändert denselben Parameter über alle Stimmen, Shift+Reload als Reset, Voice-Preview
+   bei Stop, Notennamen (60 = C4). Kein DSP-Risiko, hoher Bediennutzen.
+3. **Delay-Tempo-Sync** (mittel): 1/32–1/2 bzw. Free im Delay, Delay-/Reverb-Return als
+   Mod-Ziel. Für ein Plugin erwartbar und der wichtigste verbleibende FX-Baustein;
+   `lxr_entropia.c` hat bereits Host-Clock/BPM für das Ringmod-LFO, das lässt sich
+   als Muster nutzen.
+4. **PERF-/Sequencer-Bedienung für vorhandene Engine-Features** (mittel, kein DSP):
+   Euklid-Generator pro Track, Shuffle, Track-Rotation (inkl. Locks), Momentary Mute,
+   2/4/6/8-Step-Loops sowie Song-Modus mit REP (Engine-Song-Modus vorhanden).
+   Das ist der sinnvoll zu schneidende Teil von C.7 — zuerst diese Punkte, nicht
+   direkt der große Song-/Maestro-Browser.
+5. **Pattern-Format-Paket (mittel–groß, nur einmal):** Trigger-Conditions (A:B, FILL,
+   PRE, NEI, 1ST; Elixir/Stochas) zusammen mit 8 Locks/Step + Extra-Locks und
+   Waveform-Lock (AnalogModels) in einer versionierten `PatternBytes`-Erweiterung.
+   Größter Identitätsgewinn langfristig, aber nur gebündelt mit Formatversion.
+6. **Per-Voice-FX** (AnalogModels: Kompressor/Tube/Wavefolder/Clipper/Ringmod mit
+   Send) und ein musikalischer Master-Limiter. Die vorhandene `SafetyStage` schützt
+   schon vor Übersteuerung/DC, ersetzt aber keinen bewusst klingenden Limiter.
+7. **Performance-FX / Extras:** Beat Repeat, Bitcrusher, Humanize, Autofill
+   (HY-mod/Bribeluge) — nett, aber nach den Punkten 1–5.
+8. **Große Klangausbauten:** AnalogModels’ 808/909- und Modal-Instrumente (F5),
+   ggf. Peaks/Grids-Ideen (Lizenz/Namen beachten), danach Sample-/Wavetable-Schicht
+   (F6) und Engine-Zuordnung pro Slot (F7, ändert die Voice-Architektur).
+
+**Eher nicht weiterverfolgen:** Geonkick-Layering (passt nicht zur 6-Voice-Architektur),
+Helicase-Experimentier-Engines (Forschungsstand), Stochas-Polyrhythmik-Layer (eigene
+Takt/Tempo pro Layer sprengt den LXR-Clock), Single-Voice-Plugin-Varianten (reine
+Produktentscheidung, kein Feature). Lizenzen der GPL-3.0-Projekte (Tack, OpenElixir,
+Elixir, AnalogModels) bleiben mit AGPL/GPL-3.0 kompatibel; Mutable-Instruments-Namen
+nicht als Produktnamen verwenden.

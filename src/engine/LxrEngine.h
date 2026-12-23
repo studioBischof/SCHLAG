@@ -49,8 +49,21 @@ public:
     float getLfoValue (uint8_t voice) const;
     float getVoiceGain (uint8_t voice) const;
 
+    // Per-voice morph depth baseline (0..127 raw). Step locks on the
+    // voice-morph destinations override it until released to this baseline;
+    // voiceMorph() reads the effective value (host baseline or active lock).
+    void setVoiceMorphBase (uint8_t voice, uint8_t raw);
+    uint8_t voiceMorph (uint8_t voice) const;
+
     // Trigger: 0-2 Drum 1-3, 3 Snare, 4 Cymbal, 5 Hihat closed, 6 Hihat open.
     void noteOn (uint8_t voice, uint8_t note, uint8_t velocity);
+
+    // User samples for oscillator waveforms >= 6 (in-memory per engine copy).
+    // clearSamples() empties the pool; addSample() copies frames into it and
+    // returns the sample index 0..247, or -1 on failure. init() does not clear.
+    void clearSamples();
+    int addSample (const char* name, const int16_t* frames, uint32_t frameCount, bool looped);
+    int sampleCount() const;
 
     // Render one engine block (64 frames) of both stereo outputs, -1..1.
     void render (float* out1L, float* out1R, float* out2L, float* out2R);

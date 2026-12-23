@@ -34,7 +34,8 @@ public:
                  std::function<void()> onRescanFolder = {},
                  std::function<void()> onImportPresetIn = {},
                  std::function<void()> onImportFolderIn = {},
-                 std::function<void()> onImportLxr01In = {});
+                 std::function<void()> onImportLxr01In = {},
+                 std::function<void()> onImportSamplesIn = {});
 
     void setThemeIndex(int index);
     void paint(juce::Graphics& g) override;
@@ -53,6 +54,7 @@ private:
     std::function<void()> onImportPreset;
     std::function<void()> onImportFolder;
     std::function<void()> onImportLxr01;
+  std::function<void()> onImportSamples;
     polyui::MacroSixPushButton darkButton { "DARK" };
     polyui::MacroSixPushButton midDarkButton { "MID-DARK" };
     polyui::MacroSixPushButton creamButton { "CREAM" };
@@ -61,6 +63,7 @@ private:
     polyui::MacroSixPushButton importPresetButton { "IMPORT PRESET" };
     polyui::MacroSixPushButton importFolderButton { "IMPORT FOLDER" };
     polyui::MacroSixPushButton importLxr01Button { "IMPORT LXR-01" };
+  polyui::MacroSixPushButton importSamplesButton { "IMPORT SAMPLES" };
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceStereoButtons;
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceAltButtons;
     std::array<std::unique_ptr<juce::Label>, 6> voiceRowLabels;

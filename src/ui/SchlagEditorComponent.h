@@ -77,6 +77,8 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent&) override;
 
+    std::function<void()> onUserEditStart;
+
 private:
     void setFader(int index, float y);
     void apply(const juce::MouseEvent& e);
@@ -101,6 +103,7 @@ public:
     void setDisplayIndex(int index);
     int getDisplayIndex() const noexcept { return displayIndex; }
     const juce::String& getParameterId() const noexcept { return paramId; }
+    void setOnUserEditStart(std::function<void()> callback);
 
 private:
     class DisplayOverlay : public juce::Component
@@ -145,6 +148,7 @@ public:
     const juce::String& getParameterId() const noexcept { return paramId; }
 
     std::function<void(bool)> onSyncChanged;
+    std::function<void()> onUserEditStart;
 
 private:
     juce::Label label;
@@ -255,6 +259,13 @@ private:
     void beginImportPreset();
     void beginImportFolder();
     void beginImportLxr01();
+    void beginImportSamples();
+    void refreshOscWaveChoices();
+    void showOscWaveMenu (const juce::String& paramId, polyui::MacroSixChoice* choice);
+    // Leaves Morph mode on the first manual voice-page edit: bakes the
+    // currently heard morph into the base parameters and resets the morph
+    // controls to zero so the edited state becomes the new start state.
+    void exitMorphForManualEdit();
     void showImportDestinationDialog(const juce::File& source, bool folder,
                                      bool lxr01 = false);
     void savePreset(bool askForName);
@@ -322,6 +333,7 @@ private:
     int currentVoice = 0;
     int currentPage = 0;
     int currentTheme = 0;
+    bool morphEditGuard = false;
     bool midiSoloActive = false;
 
     std::vector<std::unique_ptr<polyui::MacroSixPushButton>> allTabs;

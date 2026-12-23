@@ -14,7 +14,7 @@ struct LockTarget
     int param; // firmware parameter number; -1 = Off
 };
 
-inline constexpr std::array<LockTarget, 221> kLockTargets = { {
+inline constexpr std::array<LockTarget, 227> kLockTargets = { {
     { "Off", -1 },
     { "Sample Rate (All)", 114 },
     { "D1 Coarse", 8 },
@@ -236,10 +236,19 @@ inline constexpr std::array<LockTarget, 221> kLockTargets = { {
     { "Hat Pan", 101 },
     { "Hat Sample Rate", 113 },
     { "Hat Drive", 107 },
+    // Catalyst per-voice morph (PAR_MORPH_DRUM1..HIHAT); the importer maps
+    // LXR-01 params 230..235 onto these six firmware slots (PAR_UNUSED_1..6),
+    // which SCHLAG routes to the per-voice morph amounts.
+    { "D1 Morph", 221 },
+    { "D2 Morph", 222 },
+    { "D3 Morph", 223 },
+    { "Snare Morph", 224 },
+    { "Cym Morph", 225 },
+    { "Hat Morph", 226 },
 } };
 
 // Number of selectable entries including Off.
-inline constexpr int kLockTargetCount = 221;
+inline constexpr int kLockTargetCount = 227;
 
 inline int lockTargetParamForChoice (int choice)
 {

@@ -14,6 +14,9 @@
 
 #include <Soundengine/MIDI/CortexParser.h>
 #include "Soundengine/MIDI/MidiParser.h"
+
+// engine/lxr_bridge.c (not on this compile's include path): voice-morph step locks.
+extern void lxr_bridge_set_voice_morph_raw(uint8_t voice, uint8_t raw);
 #include "Soundengine/MIDI/MidiNoteNumbers.h"
 #include "Soundengine/DSPAudio/DrumVoice.h"
 #include "Soundengine/DSPAudio/Snare.h"
@@ -97,6 +100,21 @@ static inline float calcPitchModAmount(uint8_t data2)
 {
 	const float val = data2/127.f;
 	return val*val*PITCH_AMOUNT_FACTOR;
+}
+//-----------------------------------------------------------
+// Map a normalised (0..1) modulated waveform value onto the valid waveform
+// range. With no user samples loaded this is exactly the old 0..5 mapping;
+// with samples loaded it extends to OSC_SAMPLE_START + numSamples - 1.
+static inline uint8_t calcOscWaveFromFloat(float flt)
+{
+	const uint8_t maxWave = osc_getMaxWaveform();
+	if(flt <= 0.f)
+		return 0;
+	const float scaled = (float)((uint16_t)maxWave + 1u) * flt;
+	if(scaled >= (float)((uint16_t)maxWave + 1u))
+		return maxWave;
+	const uint8_t wave = (uint8_t)scaled;
+	return wave > maxWave ? maxWave : wave;
 }
 
 //-----------------------------------------------------------
@@ -357,8 +375,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 		case OSC_WAVE_DRUM1:
 			if(isFloatModulator)
 			{
-				uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-				wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+				uint8_t wave = calcOscWaveFromFloat(value.flt);
 				voiceArray[0].osc.waveform = wave;
 			}
 			else
@@ -370,8 +387,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 		case MOD_WAVE_DRUM1:
 			if(isFloatModulator)
 			{
-				uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-				wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+				uint8_t wave = calcOscWaveFromFloat(value.flt);
 				voiceArray[0].modOsc.waveform = wave;
 			}
 			else
@@ -383,8 +399,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 		case OSC_WAVE_DRUM2:
 			if(isFloatModulator)
 			{
-				uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-				wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+				uint8_t wave = calcOscWaveFromFloat(value.flt);
 				voiceArray[1].osc.waveform = wave;
 			}
 			else
@@ -396,8 +411,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 		case MOD_WAVE_DRUM2:
 			if(isFloatModulator)
 			{
-				uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-				wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+				uint8_t wave = calcOscWaveFromFloat(value.flt);
 				voiceArray[1].modOsc.waveform = wave;
 			}
 			else
@@ -409,8 +423,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 		case OSC_WAVE_DRUM3:
 			if(isFloatModulator)
 			{
-				uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-				wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+				uint8_t wave = calcOscWaveFromFloat(value.flt);
 				voiceArray[2].osc.waveform = wave;
 			}
 			else
@@ -422,8 +435,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 		case MOD_WAVE_DRUM3:
 			if(isFloatModulator)
 			{
-				uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-				wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+				uint8_t wave = calcOscWaveFromFloat(value.flt);
 				voiceArray[2].modOsc.waveform = wave;
 			}
 			else
@@ -435,8 +447,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 		case OSC_WAVE_SNARE:
 			if(isFloatModulator)
 			{
-				uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-				wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+				uint8_t wave = calcOscWaveFromFloat(value.flt);
 				snareVoice.osc.waveform = wave;
 			}
 			else
@@ -654,8 +665,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 			case CYM_WAVE1:
 				if(isFloatModulator)
 				{
-					uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-					wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+					uint8_t wave = calcOscWaveFromFloat(value.flt);
 					cymbalVoice.osc.waveform = wave;
 				}
 				else
@@ -667,8 +677,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 			case CYM_WAVE2:
 				if(isFloatModulator)
 				{
-					uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-					wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+					uint8_t wave = calcOscWaveFromFloat(value.flt);
 					cymbalVoice.modOsc.waveform = wave;
 				}
 				else
@@ -680,8 +689,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 			case CYM_WAVE3:
 				if(isFloatModulator)
 				{
-					uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-					wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+					uint8_t wave = calcOscWaveFromFloat(value.flt);
 					cymbalVoice.modOsc2.waveform = wave;
 				}
 				else
@@ -738,8 +746,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 			case WAVE1_HH:
 				if(isFloatModulator)
 				{
-					uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-					wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+					uint8_t wave = calcOscWaveFromFloat(value.flt);
 					hatVoice.osc.waveform = wave;
 				}
 				else
@@ -751,8 +758,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 			case WAVE2_HH:
 				if(isFloatModulator)
 				{
-					uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-					wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+					uint8_t wave = calcOscWaveFromFloat(value.flt);
 					hatVoice.modOsc.waveform = wave;
 				}
 				else
@@ -763,8 +769,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 			case WAVE3_HH:
 				if(isFloatModulator)
 				{
-					uint8_t wave = NUM_OSC_WAVEFORMS * value.flt;
-					wave = wave >= NUM_OSC_WAVEFORMS ? NUM_OSC_WAVEFORMS-1 : wave;
+					uint8_t wave = calcOscWaveFromFloat(value.flt);
 					hatVoice.modOsc2.waveform = wave;
 				}
 				else
@@ -913,6 +918,17 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue, uint8_t isFl
 	{
 		const uint16_t paramNr = msg.data1 + 1 + 127;
 
+		// SCHLAG: Catalyst per-voice morph locks map to the firmware's free
+		// parameter slots 221..226 (PAR_UNUSED_1..6); route them to the
+		// bridge's voice morph values instead of the regular parameter table.
+		if (paramNr >= 221 && paramNr <= 226)
+		{
+			if (updateOriginalValue && !isFloatModulator)
+				midiParser_originalCcValues[paramNr] = value.itg;
+			lxr_bridge_set_voice_morph_raw((uint8_t)(paramNr - 221), value.itg);
+			return;
+		}
+		
 		// firmware review fix (OpenElixir): paramNr goes above the table for data1 >= 128, keep the write in bounds
 		if(updateOriginalValue && !isFloatModulator && paramNr < 0x100) {
 			midiParser_originalCcValues[paramNr] = value.itg;

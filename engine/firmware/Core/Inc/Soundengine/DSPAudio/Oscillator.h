@@ -34,6 +34,9 @@ enum OscWaveforms
 	NUM_OSC_WAVEFORMS
 };
 
+//first waveform ID that selects a user sample (index = waveform - OSC_SAMPLE_START)
+#define OSC_SAMPLE_START 0x06
+
 
 #define phaseShift 1000
 
@@ -44,6 +47,9 @@ typedef struct OscStruct
 	int16_t 	output;
 	uint32_t	phaseInc;
 	uint32_t	phase;		// the current phase of the osc 8bit indexing 24 interpolation
+	uint32_t	samplePosition;	// user sample integer frame index (32-bit for long samples)
+	uint32_t	sampleFraction;	// user sample 17-bit fractional accumulator (freq2PhaseIncr32767)
+	uint8_t		sampleActive;	// one-shot playback gate: armed on trigger, cleared at end unless looped
 	float	 	freq;		// frequency in [Hz]
 	uint8_t		waveform;	// the selected waveform of the osc
 
@@ -120,5 +126,11 @@ void osc_setBaseNote(OscInfo* osc, uint8_t baseNote);
 //-----------------------------------------------------------
 /** recalculate the frequency if either the base note or the offset note value changed*/
 void osc_recalcFreq(OscInfo* osc);
+//-----------------------------------------------------------
+/** Reset user-sample playback state on trigger: position/fraction = 0, sampleActive = 1. */
+void osc_resetSamplePlayback(OscInfo* osc);
+//-----------------------------------------------------------
+/** Highest valid waveform ID at the current sample count (PWM when no samples are loaded). */
+uint8_t osc_getMaxWaveform(void);
 
 #endif /* OSCILLATOR_H_ */

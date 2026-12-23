@@ -104,6 +104,11 @@ struct LxrEngine::Impl
     decltype (&::lxr_get_lfo_value) lxr_get_lfo_value = nullptr;
     decltype (&::lxr_get_voice_gain) lxr_get_voice_gain = nullptr;
     decltype (&::lxr_note_on) lxr_note_on = nullptr;
+    decltype (&::lxr_samples_clear) lxr_samples_clear = nullptr;
+    decltype (&::lxr_samples_add) lxr_samples_add = nullptr;
+    decltype (&::lxr_set_voice_morph_base) lxr_set_voice_morph_base = nullptr;
+    decltype (&::lxr_get_voice_morph) lxr_get_voice_morph = nullptr;
+    decltype (&::lxr_samples_count) lxr_samples_count = nullptr;
     decltype (&::lxr_render) lxr_render = nullptr;
     decltype (&::lxr_get_voice_levels) lxr_get_voice_levels = nullptr;
     decltype (&::lxr_take_triggered) lxr_take_triggered = nullptr;
@@ -200,6 +205,11 @@ bool LxrEngine::load()
     LXR_LOAD_PROC (lxr_get_lfo_value)
     LXR_LOAD_PROC (lxr_get_voice_gain)
     LXR_LOAD_PROC (lxr_note_on)
+    LXR_LOAD_PROC (lxr_samples_clear)
+    LXR_LOAD_PROC (lxr_samples_add)
+    LXR_LOAD_PROC (lxr_set_voice_morph_base)
+    LXR_LOAD_PROC (lxr_get_voice_morph)
+    LXR_LOAD_PROC (lxr_samples_count)
     LXR_LOAD_PROC (lxr_render)
     LXR_LOAD_PROC (lxr_get_voice_levels)
     LXR_LOAD_PROC (lxr_take_triggered)
@@ -330,6 +340,39 @@ void LxrEngine::noteOn (uint8_t voice, uint8_t note, uint8_t velocity)
 {
     if (impl != nullptr)
         impl->lxr_note_on (voice, note, velocity);
+}
+
+void LxrEngine::clearSamples()
+{
+    if (impl != nullptr && impl->lxr_samples_clear != nullptr)
+        impl->lxr_samples_clear();
+}
+
+int LxrEngine::addSample (const char* name, const int16_t* frames, uint32_t frameCount, bool looped)
+{
+    if (impl != nullptr && impl->lxr_samples_add != nullptr)
+        return impl->lxr_samples_add (name, frames, frameCount, looped ? 1 : 0);
+    return -1;
+}
+
+int LxrEngine::sampleCount() const
+{
+    if (impl != nullptr && impl->lxr_samples_count != nullptr)
+        return (int) impl->lxr_samples_count();
+    return 0;
+}
+
+void LxrEngine::setVoiceMorphBase (uint8_t voice, uint8_t raw)
+{
+    if (impl != nullptr && impl->lxr_set_voice_morph_base != nullptr)
+        impl->lxr_set_voice_morph_base (voice, raw);
+}
+
+uint8_t LxrEngine::voiceMorph (uint8_t voice) const
+{
+    if (impl != nullptr && impl->lxr_get_voice_morph != nullptr)
+        return impl->lxr_get_voice_morph (voice);
+    return 0;
 }
 
 void LxrEngine::render (float* out1L, float* out1R, float* out2L, float* out2R)

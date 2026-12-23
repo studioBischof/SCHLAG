@@ -55,6 +55,7 @@
 #include "model/LockTargets.h"
 #include "model/Morph.h"
 #include "model/PresetManager.h"
+#include "model/SampleLibrary.h"
 #include "model/VoiceGroups.h"
 #include "model/VisualCurves.h"
 #include "engine/LxrEngine.h"
@@ -2746,9 +2747,12 @@ int runPresetsTest()
                        && d2.shift == 3 && schlag::trackLength (p0, 2) == 4,
                        "LXR-01 sub-step offset, rotation and length");
                 const auto d3 = schlag::getStep (p0, 3, 5);
-                check (schlag::stepOn (p0, 3, 5) && d3.dest[0] == -1
+                // Catalyst voice-morph lock 235 maps to SCHLAG's engine slot 226
+                // (PAR_UNUSED_6); regular CC2 param 129 stays 129.
+                check (schlag::stepOn (p0, 3, 5) && d3.dest[0] == 226
+                       && d3.value[0] == 79
                        && d3.dest[1] == 129 && d3.value[1] == 42,
-                       "LXR-01 lock destination filter and CC2 mapping");
+                       "LXR-01 lock destination mapping and CC2 mapping (voice morph -> 221..226)");
             }
         }
         if (projAll >= 0)
@@ -2836,7 +2840,7 @@ int runPresetsTest()
 // ---------------------------------------------------------------------------
 // Preset dropdown in plugin mode opens the same polyui::BrowserPopup the KLANG
 // synthesizer uses (folder tree + entries), not a native PopupMenu.
-int runPresetBrowserTest()
+int runPresetBrowserTest(const juce::String& shotPath = {})
 {
     auto processor = std::make_unique<SchlagAudioProcessor>();
 
@@ -2890,6 +2894,52 @@ int runPresetBrowserTest()
     findBrowser (component, findBrowser);
 
     const bool open = browser != nullptr && browser->isVisible();
+    if (open && shotPath.isNotEmpty())
+    {
+        auto saveShot = [&component] (const juce::File& file)
+        {
+            const auto image = component.createComponentSnapshot (component.getLocalBounds());
+            file.deleteFile();
+            if (auto stream = file.createOutputStream())
+                juce::PNGImageFormat().writeImageToStream (image, *stream);
+        };
+        auto visibleLists = [browser]() -> std::vector<juce::Component*>
+        {
+            std::vector<juce::Component*> lists;
+            for (auto* child : browser->getChildren())
+                if (auto* vp = dynamic_cast<juce::Viewport*> (child))
+                    if (vp->isVisible() && vp->getViewedComponent() != nullptr)
+                        lists.push_back (vp->getViewedComponent());
+            std::sort (lists.begin(), lists.end(), [] (juce::Component* a, juce::Component* b)
+            {
+                return a->getScreenX() < b->getScreenX();
+            });
+            return lists;
+        };
+        auto clickList = [] (juce::Component* list, float y)
+        {
+            const juce::Point<float> pos (20.0f, y);
+            const juce::MouseEvent ev (juce::Desktop::getInstance().getMainMouseSource(),
+                                       pos, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f,
+                                       0.0f, list, list, juce::Time::getCurrentTime(), pos,
+                                       juce::Time::getCurrentTime(), 1, false);
+            list->mouseDown (ev);
+        };
+        const juce::File shot (shotPath);
+        saveShot (shot);
+        auto lists = visibleLists();
+        if (! lists.empty())
+        {
+            clickList (lists[0], 4.5f * 26.0f); // My Presets folder row
+            saveShot (shot.getSiblingFile (shot.getFileNameWithoutExtension() + "_2.png"));
+        }
+        lists = visibleLists();
+        if (lists.size() >= 2)
+        {
+            clickList (lists[1], 1.5f * 26.0f); // LXR-01 subfolder row
+            saveShot (shot.getSiblingFile (shot.getFileNameWithoutExtension() + "_3.png"));
+        }
+    }
     if (open)
         browser->close();
     std::cout << "preset browser: comboItems=" << items << " klangBrowserPopup=" << (open ? "visible" : "missing")
@@ -4860,6 +4910,177 @@ int runImportLxr01 (const juce::String& sourcePath, const juce::String& folderKe
 }
 } // namespace
 
+// Catalyst Edition features: embedded user samples + engine sample playback,
+// own morph targets, per-voice morph amounts.
+static int runCatalystTest()
+{
+    bool ok = true;
+    auto check = [&ok] (bool cond, const char* what)
+    {
+        if (! cond)
+        {
+            std::cout << "catalyst FAIL: " << what << "\n";
+            ok = false;
+        }
+        else
+        {
+            std::cout << "catalyst ok: " << what << "\n";
+        }
+    };
+
+    auto& library = schlag::SampleLibrary::instance();
+    check (library.count() >= 9, "SampleLibrary has the 9 embedded Catalyst samples");
+    {
+        const auto snapshot = library.current();
+        for (int i = 0; i < 9 && snapshot != nullptr
+                        && i < (int) snapshot->size(); ++i)
+            check (! (*snapshot)[(size_t) i].pcm.empty(),
+                   "embedded sample decodes to PCM");
+    }
+
+    // Engine playback of a user-sample oscillator wave (p1 = 6 = sample 0).
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        processor->setPlayConfigDetails (0, 2, 48000.0, 512);
+        processor->prepareToPlay (48000.0, 512);
+        check (processor->getEngine().sampleCount() >= 9,
+               "engine sample pool received the library");
+        if (auto* p = processor->getAPVTS().getParameter ("p1"))
+            p->setValueNotifyingHost (p->convertTo0to1 (6.0f));
+        processor->triggerVoice (0, 110);
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+        double peak = 0.0;
+        for (int b = 0; b < 8; ++b)
+        {
+            buffer.clear();
+            processor->processBlock (buffer, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < buffer.getNumSamples(); ++i)
+                    peak = juce::jmax (peak, std::abs ((double) buffer.getSample (ch, i)));
+        }
+        check (peak > 0.001, "user-sample oscillator wave produces audio");
+        processor->releaseResources();
+    }
+
+    // Own morph target + per-voice morph targeting/amount logic.
+    {
+        MockParamDef defP37 {};
+        for (const auto& p : mockParams())
+            if (p.index == 37)
+                defP37 = p;
+        std::array<uint8_t, schlag::kMorphTargetSize> target {};
+        target[37] = 120;
+
+        auto morphProc = std::make_unique<SchlagAudioProcessor>();
+        auto& apvts = morphProc->getAPVTS();
+        apvts.state.setProperty ("morphTarget", schlag::encodeMorphTarget (target.data()), nullptr);
+
+        auto setParam = [&apvts] (const juce::String& id, float v)
+        {
+            if (auto* p = apvts.getParameter (id))
+                p->setValueNotifyingHost (p->convertTo0to1 (v));
+        };
+        setParam ("morphOn", 1.0f);
+        setParam ("morph", 100.0f);
+        setParam ("morphKitB", 0.0f);
+        setParam ("p37", 20.0f);
+        for (int v = 1; v <= 6; ++v)
+            setParam ("voiceMorph" + juce::String (v), 100.0f);
+        auto ctx = schlag::morphContextFromApvts (apvts);
+        std::array<uint8_t, schlag::kMorphTargetSize> decoded {};
+        check (schlag::presetMorphTarget (apvts.state, decoded)
+               && decoded[37] == 120, "morph target round-trips through the state");
+        ctx.presetTarget = decoded.data();
+        const int full = schlag::morphContextValue (20, defP37, ctx);
+        check (full == 120, "preset morph target drives the morph value at 100 %");
+        setParam ("voiceMorph1", 0.0f); // voice 0 (Drum 1, p37) no longer morphs
+        setParam ("voiceMorph2", 50.0f);
+        auto ctx2 = schlag::morphContextFromApvts (apvts);
+        ctx2.presetTarget = decoded.data();
+        const int v0 = schlag::morphContextValue (20, defP37, ctx2);
+        check (v0 == 20, "voiceMorph 0 % keeps that voice at the base value");
+        auto ctx3 = schlag::morphContextFromApvts (apvts);
+        ctx3.presetTarget = decoded.data();
+        ctx3.voiceAmount[0] = (uint8_t) std::lround (255.0 * 0.5);
+        const int half = schlag::morphContextValue (20, defP37, ctx3);
+        check (half > 20 && half < 120, "per-voice morph amount interpolates partially");
+    }
+
+    // Real Catalyst SD-card import (only when the local analysis dump exists):
+    // own morph target block + P003.ALL voice-morph locks survive.
+    {
+        const juce::File source (
+            "C:/Users/bjoern/AppData/Local/Temp/lxr01_catalyst_import_src");
+        if (source.isDirectory())
+        {
+            const auto out = juce::File::getSpecialLocation (
+                                 juce::File::tempDirectory)
+                                 .getChildFile ("schlag_catalyst_test_import");
+            out.deleteRecursively();
+            out.createDirectory();
+            auto proc = std::make_unique<SchlagAudioProcessor>();
+            schlag::PresetManager pm (out);
+            const int imported = pm.importLxr01Folder (source, "LXR-01",
+                                                       &proc->getAPVTS());
+            check (imported > 0, "Catalyst SD folder imports into a temp preset folder");
+
+            const int orgty = pm.findPresetIndexByName ("Orgty");
+            check (orgty >= 0, "Orgty kit imported");
+            if (orgty >= 0 && pm.loadPreset (orgty, proc->getAPVTS()))
+            {
+                std::array<uint8_t, schlag::kMorphTargetSize> target {};
+                check (schlag::presetMorphTarget (proc->getAPVTS().state, target),
+                       "Orgty carries its own Catalyst morph target block");
+                const auto* rawP37 = proc->getAPVTS().getRawParameterValue ("p37");
+                const int base37 = rawP37 != nullptr
+                                       ? (int) std::lround ((double) rawP37->load())
+                                       : -1;
+                int differing = 0;
+                for (int i = 1; i <= 220; ++i)
+                {
+                    const auto* raw = proc->getAPVTS().getRawParameterValue (
+                        "p" + juce::String (i));
+                    if (raw == nullptr)
+                        continue;
+                    if (std::abs ((int) std::lround ((double) raw->load())
+                                  - (int) target[(size_t) i])
+                        > 2)
+                        ++differing;
+                }
+                check (differing > 50 && base37 >= 0,
+                       "Orgty morph target differs from the kit parameters");
+            }
+
+            // P003.ALL: HiHat (track 5) voice-morph locks mapped to 226.
+            auto* model = proc->getPatternModel();
+            bool foundLock = false;
+            for (int project = 0; project < pm.projectCount() && ! foundLock; ++project)
+            {
+                if (! pm.projectName (project).containsIgnoreCase ("P003"))
+                    continue;
+                if (! pm.loadProjectPatterns (project, *model))
+                    continue;
+                for (int slot = 0; slot < 64 && ! foundLock; ++slot)
+                    for (int track = 0; track < 7 && ! foundLock; ++track)
+                        for (int step = 0; step < 64 && ! foundLock; ++step)
+                        {
+                            const auto d = schlag::getStep (model->pattern (slot),
+                                                            track, step);
+                            if (d.dest[0] == 226 || d.dest[1] == 226
+                                || d.dest[0] == 225 || d.dest[1] == 225)
+                                foundLock = true;
+                        }
+            }
+            check (foundLock, "P003.ALL HiHat voice-morph lock is preserved (mapped to slot 226)");
+            out.deleteRecursively();
+        }
+    }
+
+    std::cout << "catalyst: " << (ok ? "OK" : "FAILED") << "\n";
+    return ok ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
@@ -4925,8 +5146,11 @@ int main (int argc, char** argv)
     if (mode == "--presets")
         return runPresetsTest();
 
+    if (mode == "--catalyst")
+        return runCatalystTest();
+
     if (mode == "--presetbrowser")
-        return runPresetBrowserTest();
+        return runPresetBrowserTest (argc > 2 ? juce::String (argv[2]) : juce::String());
 
     if (mode == "--import-lxr01")
     {

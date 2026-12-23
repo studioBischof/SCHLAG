@@ -106,11 +106,18 @@ void HiHat_trigger( uint8_t vel, uint8_t isOpen, const uint8_t note)
 		hatVoice.osc.phase = (0x3ff<<20)*offset;//voiceArray[voiceNr].osc.startPhase ;
 	else if(hatVoice.osc.waveform > SINE && hatVoice.osc.waveform <= REC)
 		hatVoice.osc.phase = (0xff<<22)*offset;
-	else
+	else {
 		hatVoice.osc.phase = 0;
+		// Imported one-shot samples must be re-armed on every trigger.
+		osc_resetSamplePlayback(&hatVoice.osc);
+	}
 
 	hatVoice.modOsc.phase = 0;
 	hatVoice.modOsc2.phase = 0;
+	// Mod oscillator sample read heads are re-armed too (phase untouched for
+	// periodic waveforms, so their output stays exactly as before).
+	osc_resetSamplePlayback(&hatVoice.modOsc);
+	osc_resetSamplePlayback(&hatVoice.modOsc2);
 
 	osc_setBaseNote(&hatVoice.osc,note);
 	osc_setBaseNote(&hatVoice.modOsc,note);

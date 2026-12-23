@@ -42,9 +42,9 @@ CreditsText::CreditsText()
         "",
         "THANKS TO THE OPEN SOURCE FROM",
         "Erica Synths - LXR-02 firmware (GPL-3.0)",
+        "Brendan Clarke - LXR Catalyst Edition firmware",
         "ELABS RLX / EntropiaLabs - original LXR-02 port",
-        "CLATTER - random kit archetype recipes (GPL-3.0)",
-        "https://github.com/clickysteve/clatter"
+        "CLATTER - random kit archetype recipes (GPL-3.0)"
     };
     licenseLines = {
         "LICENSE",
@@ -103,16 +103,18 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
                            std::function<void()> onRescanFolder,
                            std::function<void()> onImportPresetIn,
                            std::function<void()> onImportFolderIn,
-                           std::function<void()> onImportLxr01In)
+                           std::function<void()> onImportLxr01In,
+                           std::function<void()> onImportSamplesIn)
     : apvts(state),
       onTheme(std::move(onThemeSelected)),
       onRescan(std::move(onRescanFolder)),
       onImportPreset(std::move(onImportPresetIn)),
       onImportFolder(std::move(onImportFolderIn)),
-      onImportLxr01(std::move(onImportLxr01In))
+      onImportLxr01(std::move(onImportLxr01In)),
+      onImportSamples(std::move(onImportSamplesIn))
 {
     // General card: theme, user folder actions and preset import.
-    auto* general = addCard("GENERAL", 0, 48, 344, 232);
+    auto* general = addCard("GENERAL", 0, 48, 344, 244);
 
     setupSectionLabel(themeLabel, "THEME");
     general->addAndMakeVisible(themeLabel);
@@ -161,7 +163,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     // Import sits directly below the Rescan Folder row.
     setupSectionLabel(importLabel, "IMPORT");
     general->addAndMakeVisible(importLabel);
-    importLabel.setBounds(12, 152, 240, 16);
+    importLabel.setBounds(12, 148, 240, 16);
 
     setupSmall(importPresetButton, "IMPORT PRESET");
     setupSmall(importFolderButton, "IMPORT FOLDER");
@@ -169,9 +171,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     general->addAndMakeVisible(importPresetButton);
     general->addAndMakeVisible(importFolderButton);
     general->addAndMakeVisible(importLxr01Button);
-    importPresetButton.setBounds(12, 170, 102, 28);
-    importFolderButton.setBounds(121, 170, 102, 28);
-    importLxr01Button.setBounds(230, 170, 102, 28);
+    importPresetButton.setBounds(12, 164, 102, 26);
+    importFolderButton.setBounds(121, 164, 102, 26);
+    importLxr01Button.setBounds(230, 164, 102, 26);
     importPresetButton.onClick = [this]
     {
         importPresetButton.flashFor(120);
@@ -190,14 +192,26 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         if (onImportLxr01)
             onImportLxr01();
     };
-    importNote.setText("Import: .xml/.snd, folders (.pat), LXR-01 kits + patterns",
+
+    // Own samples: WAV files/folders copied into Documents/SCHLAG/samples and
+    // selectable as user-sample oscillator waveforms.
+    setupSmall(importSamplesButton, "IMPORT SAMPLES");
+    general->addAndMakeVisible(importSamplesButton);
+    importSamplesButton.setBounds(12, 194, 154, 26);
+    importSamplesButton.onClick = [this]
+    {
+        importSamplesButton.flashFor(120);
+        if (onImportSamples)
+            onImportSamples();
+    };
+    importNote.setText("Import: .xml/.snd, folders (.pat), LXR-01 kits + patterns, WAV samples",
                        dontSendNotification);
     importNote.setFont(Font(klangfont::options(9.5f)));
     importNote.setColour(Label::textColourId, color::text::mutedGray);
     importNote.setJustificationType(Justification::centredLeft);
     importNote.setInterceptsMouseClicks(false, false);
     general->addAndMakeVisible(importNote);
-    importNote.setBounds(12, 206, 320, 16);
+    importNote.setBounds(12, 224, 320, 14);
 
     // Output routing card: each voice goes to Stereo or its own output
     // channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).

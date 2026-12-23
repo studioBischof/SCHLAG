@@ -9,9 +9,11 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "engine/LxrEngine.h"
+#include "model/Morph.h"
 #include "engine/LxrResampler.h"
 #include "engine/SeqClock.h"
 #include "model/PatternModel.h"
@@ -61,6 +63,7 @@ public:
 
     // ---- editor-facing API
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
+    LxrEngine& getEngine() { return engine; }
     juce::UndoManager& getUndoManager() { return undoManager; }
 
     // ---- SchlagController (editor actions)
@@ -144,6 +147,8 @@ private:
     void trigger (uint8_t voice, uint8_t note, uint8_t velocity);
     void publishSequencer();
     void applyMorphKitA (int index);
+    void updatePresetMorphTargetFromState();
+    void uploadSamplesToEngine();
     void captureScopeBlock();
     void pushScopeSamples (const float* samples, int count);
     void handleAsyncUpdate() override;
@@ -178,6 +183,14 @@ private:
     std::atomic<float>* morphOnPtr = nullptr;
     std::atomic<float>* morphKitBPtr = nullptr;
     std::array<std::atomic<float>*, 6> morphVoicePtrs {};
+    std::array<std::atomic<float>*, 6> morphTargetPtrs {};
+    std::array<std::atomic<float>*, 6> voiceMorphPtrs {};
+    // Own Catalyst morph target of the loaded preset (audio-thread snapshot).
+    std::atomic<std::shared_ptr<const std::array<uint8_t, schlag::kMorphTargetSize>>>
+        presetMorphTargetData {};
+    std::array<int16_t, 6> sentVoiceMorphRaw {};
+    // Sample-library generation last uploaded into this engine instance.
+    int sentSampleGeneration = -1;
     std::atomic<float>* midiStartNotePtr = nullptr;
     std::atomic<float>* midiPadKeyLayoutPtr = nullptr;
     std::atomic<float>* midiOutPtr = nullptr;

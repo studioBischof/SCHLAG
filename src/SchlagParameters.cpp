@@ -3,6 +3,8 @@
 #include "SchlagData.h"
 #include "PresetData.h"
 #include "model/LockTargets.h"
+#include "model/OscWaveParams.h"
+#include "model/SampleLibrary.h"
 
 #include <array>
 
@@ -59,6 +61,22 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         if (p.kind == 2 || p.kind == 3)
         {
             StringArray choices;
+            if (isOscWaveParamIndex (p.index))
+            {
+                choices = SampleLibrary::instance().waveChoiceNames();
+                // User samples can be imported while the plugin stays loaded:
+                // let hosts query the current sample names dynamically.
+                auto attrs = AudioParameterChoiceAttributes().withStringFromValueFunction (
+                    [] (int value, int)
+                    {
+                        const auto names = SampleLibrary::instance().waveChoiceNames();
+                        return names[juce::jlimit (0, names.size() - 1, value)];
+                    });
+                layout.add (std::make_unique<AudioParameterChoice> (
+                    ParameterID { id, 1 }, name, choices,
+                    jlimit (0, jmax (0, choices.size() - 1), p.initValue), attrs));
+                continue;
+            }
             for (auto* c : p.choices)
                 choices.add (c);
             if (choices.isEmpty())
@@ -98,6 +116,20 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     for (int voice = 1; voice <= 6; ++voice)
         addChoiceParam (layout, "morphVoice" + String (voice),
                         "Morph Voice " + String (voice), { "OFF", "ON" }, 1);
+
+    // Per-voice morph depth (Catalyst params 230..235): 100 % = the voice
+    // follows the main Morph knob fully; lowering it reduces how far this
+    // voice travels towards its morph target.
+    for (int voice = 1; voice <= 6; ++voice)
+        addIntParam (layout, "voiceMorph" + String (voice),
+                     "Voice Morph " + String (voice), 0, 100, 100);
+
+    // Per-voice morph target: embedded Kit B or the preset's own Catalyst
+    // morph target block (<PARAMETERS morphTarget="...">). When a preset has
+    // no own target, "Preset" falls back to Kit B.
+    for (int voice = 1; voice <= 6; ++voice)
+        addChoiceParam (layout, "morphTarget" + String (voice),
+                        "Morph Target " + String (voice), { "Kit B", "Preset" }, 1);
 
     // Multi-Out: every voice goes to the main stereo mix by default or to its
     // own mono output channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).

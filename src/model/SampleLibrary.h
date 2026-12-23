@@ -1,0 +1,84 @@
+#pragma once
+
+// User-sample library (Catalyst Edition user samples): the 9 embedded
+// Catalyst WAVs plus WAV files imported into Documents/SCHLAG/samples.
+// Engine osc waveform bytes 0..5 are the stock waveforms; 6..6+N-1 index
+// these samples (OSC_SAMPLE_START = 6).
+
+#include <juce_core/juce_core.h>
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+namespace schlag
+{
+struct SampleEntry
+{
+    juce::String displayName; // "00-cut"
+    juce::String engineName;  // <= 3 chars stored in the firmware SampleInfo
+    std::vector<int16_t> pcm; // mono 16-bit frames
+    bool looped = false;
+    bool userImported = false; // true = from Documents/SCHLAG/samples
+};
+
+class SampleLibrary
+{
+public:
+    static constexpr int kStockWaves = 6;
+    static constexpr int kMaxSamples = 248;
+
+    static SampleLibrary& instance();
+
+    // Rescans the user sample folder (embedded samples stay first).
+    void rescan();
+
+    int count() const
+    {
+        const auto snapshot = current();
+        return snapshot != nullptr ? (int) snapshot->size() : 0;
+    }
+    bool hasSample (int index) const
+    {
+        const auto snapshot = current();
+        return snapshot != nullptr && index >= 0 && index < (int) snapshot->size();
+    }
+    // Immutable snapshot; safe to hold on any thread while a rescan swaps in
+    // new samples on the message thread.
+    std::shared_ptr<const std::vector<SampleEntry>> current() const;
+
+    // Increments whenever the library content changed (processor re-uploads
+    // the samples to the engine when the generation differs).
+    int generation() const { return generationCounter.load (std::memory_order_acquire); }
+
+    // "s0 00-cut" for a sample index 0..N-1.
+    juce::String sampleDisplayName (int sampleIndex) const;
+
+    // Full wave choice list for the oscillator wave parameters: 6 stock
+    // waveforms followed by up to kMaxSamples sample slots (existing samples
+    // by name, free slots as "sN").
+    juce::StringArray waveChoiceNames() const;
+
+    static juce::File userSamplesDir();
+
+    // Copies every .wav found under sourceFolder (recursively) into the user
+    // sample folder and rescans. Files whose relative path or parent folder
+    // mentions "loop" are stored under loops/ (engine looped flag).
+    // Returns the number of WAV files copied.
+    int importFolder (const juce::File& sourceFolder);
+
+    // Decodes a PCM WAV file to mono int16 frames (empty on failure).
+    static std::vector<int16_t> decodeWavFile (const juce::File& file);
+
+private:
+    SampleLibrary() = default;
+    void ensureScanned() const;
+
+    mutable std::mutex entriesMutex;
+    std::shared_ptr<const std::vector<SampleEntry>> entriesPtr;
+    std::atomic<int> generationCounter { 0 };
+    std::atomic<bool> scanned { false };
+};
+} // namespace schlag

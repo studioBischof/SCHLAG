@@ -12,9 +12,11 @@
  */
 
 
+#include <string.h>
 #include "Soundengine/DSPAudio/Oscillator.h"
 #include "Soundengine/DSPAudio/random.h"
 #include "Soundengine/DSPAudio/Samples.h"
+#include "Soundengine/DSPAudio/SampleMemory.h"
 #include "Soundengine/MIDI/MidiParser.h"
 #include "Soundengine/MIDI/MidiNoteNumbers.h"
 #include "Soundengine/Sequencer/sequencer.h"
@@ -50,6 +52,27 @@ static __inline uint32_t freq2PhaseIncr1024(const float f)
 static __inline uint32_t freq2PhaseIncr32767(const float f)
 {
 	return (((1024*f)/REAL_FS))*131072 ; //(<<17)
+}
+//-----------------------------------------------------------
+void osc_resetSamplePlayback(OscInfo* osc)
+{
+	// Called by each voice trigger path after phase reset. Without this, a
+	// one-shot sample that reached its end stays silent on the next trigger and
+	// long samples resume from their previous offset.
+	osc->samplePosition = 0u;
+	osc->sampleFraction = 0u;
+	osc->sampleActive = 1u;
+}
+//-----------------------------------------------------------
+uint8_t osc_getMaxWaveform(void)
+{
+	const uint8_t numSamples = sampleMemory_getNumSamples();
+	if(numSamples == 0u)
+	{
+		return (uint8_t)PWM;
+	}
+	const uint16_t maxWave = (uint16_t)OSC_SAMPLE_START + (uint16_t)numSamples - 1u;
+	return (maxWave > 255u) ? (uint8_t)255u : (uint8_t)maxWave;
 }
 //-----------------------------------------------------------
 IN_ITCM_RAM void calcSineBlock(OscInfo* osc, int16_t* buf, const uint8_t size ,const float gain)
@@ -401,9 +424,7 @@ IN_ITCM_RAM void calcNextOscSampleBlock(OscInfo* osc, int16_t* buf, const uint8_
 			break;
 
 		default://sample playback
-		//	if( osc->waveform - OSC_SAMPLE_START > sampleMemory_getNumSamples() ) return; // return if out of range
-
-		//	calcUserSampleOscBlock(osc,buf,size, gain);
+			calcUserSampleOscBlock(osc,buf,size, gain);
 			break;
 		}
 }
@@ -552,78 +573,221 @@ int16_t calcSampleOscFm(OscInfo* osc, OscInfo* modOsc)
 };
 */
 //------------------------------------------------------------------
+/* Fixed-point scale/clamp for the up-to-32-bit phase-modulation offset
+   computed in calcUserSampleOscFmBlock(). osc_calcUserSampleFreq() uses
+   freq2PhaseIncr32767(), so an imported sample advances with a 17-bit
+   fractional read position. Scaling mod*fmMod by 2^14 gives imported samples
+   the same modulation index as the wavetable FM paths (mod*fmMod/8 frames).
+   The product clamp keeps product*SCALE inside int32_t. */
+#define OSC_USER_SAMPLE_FM_SCALE        16384     /* 2^14: (mod*fmMod) -> 17-bit fixed frames */
+#define OSC_USER_SAMPLE_FM_PRODUCT_MAX  131071    /* |mod*fmMod| clamp so product*SCALE fits int32_t */
+
+/* Imported-sample FM block renderer.
+   Renders `size` frames of the sample selected by
+   osc->waveform - OSC_SAMPLE_START, phase-modulated by modBuffer. The
+   unmodulated play head advance matches calcUserSampleOscBlock(), so FM never
+   changes a one-shot's length, end detection or sampleActive timing; with
+   fmMod == 0 the output is bit-identical to calcUserSampleOscBlock().
+   Invalid/empty slots and finished one-shots produce silence (zeros). */
 void calcUserSampleOscFmBlock(OscInfo* osc,int16_t* modBuffer, int16_t* buf, uint8_t size ,const float gain)
 {
-#if 0
-	//TODO optimize performance by moving sampleInfo to oscillator struct
-	SampleInfo info = sampleMemory_getSampleInfo(osc->waveform - OSC_SAMPLE_START);
+	if(osc->waveform < OSC_SAMPLE_START)
+	{
+		memset(buf, 0, size * sizeof(int16_t));
+		return;
+	}
 
-	//cast sample data to signed int16_t array
-	int16_t* sampleData = (int16_t*)((int8_t*)(info.offset));
+	const uint8_t sampleIndex = (uint8_t)(osc->waveform - OSC_SAMPLE_START);
+	const uint8_t sampleCount = sampleMemory_getNumSamples();
+
+	/* Guard first so a stale waveform value such as s1 after only s0 loaded
+	   produces silence rather than reading past the sample table. */
+	if(sampleIndex >= sampleCount)
+	{
+		memset(buf, 0, size * sizeof(int16_t));
+		return;
+	}
+
+	SampleInfo info = sampleMemory_getSampleInfo(sampleIndex);
+	const uint32_t sampleSize = info.size;
+	const uint8_t looped = info.looped;
+	const int16_t* sampleData = info.data;
+
+	/* Same metadata/one-shot guard as calcUserSampleOscBlock(). */
+	if(sampleSize == 0u || sampleData == NULL || !osc->sampleActive)
+	{
+		memset(buf, 0, size * sizeof(int16_t));
+		return;
+	}
 
 	uint8_t i;
-	for(i=0;i<size;i++)
+	for(i = 0; i < size; i++)
 	{
-		const uint32_t oscPhase 	= osc->phase;
-		int16_t oscOut ;
+		uint32_t pos = osc->samplePosition;
+		int16_t oscOut;
 
-		const uint32_t index =  oscPhase + (((uint32_t)(modBuffer[i]*osc->fmMod))<<14);
-		uint32_t  itg	= index>>17;
-
-	#if INTERPOLATE_FM_OSC
-		oscOut = sampleData[itg++];
-		const float frac	= (index&20000)*0.00000762939453125f;//=> * 1/0x20000
-		oscOut += frac*(sampleData[itg] - oscOut);
-	#else
-		oscOut = sampleData[itg];
-	#endif
-
-		//one shot
-		if(itg < info.size)
+		if(pos >= sampleSize)
 		{
-			osc->phase = oscPhase + osc->phaseInc;
+			if(looped)
+			{
+				pos %= sampleSize;
+			}
+			else
+			{
+				/* One-shot finished: identical gate behaviour to the non-FM path. */
+				osc->sampleActive = 0u;
+				osc->output = 0;
+				buf[i] = 0;
+				continue;
+			}
 		}
+
+		/* Signed phase-modulation offset in 17-bit fixed frames. Multiply, never
+		   left-shift, a negative value. */
+		int32_t fmProduct = (int32_t)(modBuffer[i] * osc->fmMod);
+		if(fmProduct > OSC_USER_SAMPLE_FM_PRODUCT_MAX)
+			fmProduct = OSC_USER_SAMPLE_FM_PRODUCT_MAX;
+		else if(fmProduct < -OSC_USER_SAMPLE_FM_PRODUCT_MAX)
+			fmProduct = -OSC_USER_SAMPLE_FM_PRODUCT_MAX;
+		const int32_t fmOffset = fmProduct * OSC_USER_SAMPLE_FM_SCALE;
+
+		/* Split into floor(frames) + positive 17-bit fraction, then add to the
+		   unmodulated head. */
+		uint32_t readFrac = (osc->sampleFraction & 0x1ffffu) + ((uint32_t)fmOffset & 0x1ffffu);
+		int32_t readPos = (int32_t)pos + (fmOffset >> 17) + (int32_t)(readFrac >> 17);
+		readFrac &= 0x1ffffu;
+
+		if(looped)
+		{
+			const int32_t size32 = (int32_t)sampleSize;
+			if(readPos >= size32 || readPos < 0)
+			{
+				readPos %= size32;
+				if(readPos < 0)
+					readPos += size32;
+			}
+		}
+		else if(readPos < 0)
+		{
+			readPos = 0;
+			readFrac = 0u;
+		}
+		else if(readPos >= (int32_t)sampleSize)
+		{
+			readPos = (int32_t)sampleSize - 1;
+			readFrac = 0u;
+		}
+
+#if INTERPOLATE_OSC
+		oscOut = sampleData[readPos];
+		{
+			const uint32_t nextPos = (uint32_t)readPos + 1u;
+			if(nextPos < sampleSize)
+			{
+				const float frac = readFrac * 0.00000762939453125f; /* 1/0x20000 */
+				oscOut += frac * (sampleData[nextPos] - oscOut);
+			}
+		}
+#else
+		oscOut = sampleData[readPos];
+#endif
+
+		/* Unmodulated play-head advance: must match calcUserSampleOscBlock(). */
+		osc->sampleFraction += osc->phaseInc;
+		osc->samplePosition += (osc->sampleFraction >> 17);
+		osc->sampleFraction &= 0x1ffffu;
+
+		if(looped && osc->samplePosition >= sampleSize)
+		{
+			osc->samplePosition %= sampleSize;
+		}
+
 		osc->output = oscOut;
 		buf[i] = oscOut * gain;
 	}
-#endif
 }
 //---------------------------------------------------------------
+/* Render an imported user sample selected by osc->waveform - OSC_SAMPLE_START.
+   Valid slots are 0..sampleCount-1. Any waveform outside that range, an empty
+   slot or an inactive/finished one-shot fills the buffer with zeros. */
 void calcUserSampleOscBlock(OscInfo* osc, int16_t* buf, const uint8_t size ,const float gain)
 {
-#if 0
-	//TODO optimize performance by moving sampleInfo to oscillator struct
-	SampleInfo info = sampleMemory_getSampleInfo(osc->waveform - OSC_SAMPLE_START);
+	if(osc->waveform < OSC_SAMPLE_START)
+	{
+		memset(buf, 0, size * sizeof(int16_t));
+		return;
+	}
 
-	//cast sample data to signed int16_t array
-	int16_t* sampleData = (int16_t*)((int8_t*)(info.offset));
+	const uint8_t sampleIndex = (uint8_t)(osc->waveform - OSC_SAMPLE_START);
+	const uint8_t sampleCount = sampleMemory_getNumSamples();
+
+	if(sampleIndex >= sampleCount)
+	{
+		memset(buf, 0, size * sizeof(int16_t));
+		return;
+	}
+
+	SampleInfo info = sampleMemory_getSampleInfo(sampleIndex);
+	const uint32_t sampleSize = info.size;
+	const uint8_t looped = info.looped;
+	const int16_t* sampleData = info.data;
+
+	/* Metadata guard: zero-length samples, missing data and completed
+	   one-shots all render silence. Looped samples never clear sampleActive. */
+	if(sampleSize == 0u || sampleData == NULL || !osc->sampleActive)
+	{
+		memset(buf, 0, size * sizeof(int16_t));
+		return;
+	}
 
 	uint8_t i;
-	for(i=0;i<size;i++)
+	for(i = 0; i < size; i++)
 	{
-		const uint32_t oscPhase = osc->phase;
-		int16_t oscOut ;
-		uint32_t  itg	= oscPhase>>17;
+		uint32_t pos = osc->samplePosition;
+		int16_t oscOut = 0;
 
-
-	#if INTERPOLATE_OSC
-
-		oscOut = sampleData[itg++];
-		const float frac = (oscPhase&20000)*0.00000762939453125f;//=> * 1/0x20000
-		oscOut += frac*(sampleData[itg] - oscOut);
-	#else
-		oscOut = sampleData[itg];
-	#endif
-	//	oscOut = (oscOut - 127)*256;
-
-		//one shot
-		if(itg < info.size)
+		if(pos >= sampleSize)
 		{
-			osc->phase = oscPhase + osc->phaseInc;
+			if(looped)
+			{
+				/* Looped samples wrap at the imported frame count. */
+				pos %= sampleSize;
+			}
+			else
+			{
+				/* One-shots clear the gate once the read head passes the final
+				   frame, then output zeros until the next trigger reset. */
+				osc->sampleActive = 0u;
+				osc->output = 0;
+				buf[i] = 0;
+				continue;
+			}
 		}
+		const uint32_t nextPos = pos + 1u;
+
+#if INTERPOLATE_OSC
+		oscOut = sampleData[pos];
+		if(nextPos < sampleSize)
+		{
+			const float frac = (osc->sampleFraction & 0x1ffffu) * 0.00000762939453125f;
+			oscOut += frac * (sampleData[nextPos] - oscOut);
+		}
+#else
+		oscOut = sampleData[pos];
+#endif
+
+		osc->sampleFraction += osc->phaseInc;
+		osc->samplePosition += (osc->sampleFraction >> 17);
+		osc->sampleFraction &= 0x1ffffu;
+
+		if(looped && sampleSize > 0u && osc->samplePosition >= sampleSize)
+		{
+			osc->samplePosition %= sampleSize;
+		}
+
+		osc->output = oscOut;
 		buf[i] = oscOut * gain;
 	}
-#endif
 }
 //---------------------------------------------------------------
 /*

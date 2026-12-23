@@ -10,6 +10,7 @@
 #include "Soundengine/DSPAudio/Snare.h"
 #include "Soundengine/DSPAudio/HiHat.h"
 #include "Soundengine/DSPAudio/CymbalVoice.h"
+#include "Soundengine/DSPAudio/SampleMemory.h"
 #include "Soundengine/DSPAudio/modulationNode.h"
 #include "Soundengine/MIDI/MidiParser.h"
 #include "Soundengine/MIDI/MidiVoiceControl.h"
@@ -194,6 +195,94 @@ void lxr_get_voice_levels(uint8_t *out6)
 		out6[i] = lxr_meter_peak[i];
 		lxr_meter_peak[i] = 0;
 	}
+}
+
+// ---- user sample pool (in-memory replacement for the STM32 flash sample ROM)
+// Static so the engine DLL owns the storage; every LxrEngine loads its own DLL
+// copy, so plugin instances do not share samples.
+static int16_t lxr_sample_pool[SAMPLE_MEMORY_POOL_FRAMES];
+static SampleInfo lxr_sample_info[SAMPLE_MAX_COUNT];
+static uint8_t lxr_sample_count = 0;
+static uint32_t lxr_sample_used_frames = 0;
+
+void lxr_samples_clear(void)
+{
+	lxr_sample_count = 0;
+	lxr_sample_used_frames = 0;
+	memset(lxr_sample_info, 0, sizeof lxr_sample_info);
+}
+
+int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount, int looped)
+{
+	if (frames == NULL || frameCount == 0u)
+		return -1;
+	if (lxr_sample_count >= SAMPLE_MAX_COUNT)
+		return -1;
+	if (frameCount > SAMPLE_MEMORY_POOL_FRAMES - lxr_sample_used_frames)
+		return -1;
+
+	SampleInfo info;
+	memset(&info, 0, sizeof info);
+	if (name != NULL) {
+		for (int i = 0; i < 3 && name[i] != '\0'; i++)
+			info.name[i] = name[i];
+	}
+	memcpy(&lxr_sample_pool[lxr_sample_used_frames], frames, (size_t) frameCount * sizeof(int16_t));
+	info.data = &lxr_sample_pool[lxr_sample_used_frames];
+	info.size = frameCount;
+	info.looped = looped ? 1u : 0u;
+
+	const int index = (int) lxr_sample_count;
+	lxr_sample_info[index] = info;
+	lxr_sample_used_frames += frameCount;
+	lxr_sample_count = (uint8_t) (index + 1);
+	return index;
+}
+
+uint8_t lxr_samples_count(void)
+{
+	return lxr_sample_count;
+}
+
+// ---- per-voice morph (Catalyst step locks 230..235 mapped to slots 221..226)
+static uint8_t lxr_voice_morph[6] = { 0, 0, 0, 0, 0, 0 };
+static uint8_t lxr_voice_morph_base[6] = { 0, 0, 0, 0, 0, 0 };
+
+void lxr_bridge_set_voice_morph_raw(uint8_t voice, uint8_t raw)
+{
+	if (voice < 6)
+		lxr_voice_morph[voice] = (uint8_t)(raw & 0x7f);
+}
+
+void lxr_set_voice_morph_base(uint8_t voice, uint8_t raw)
+{
+	if (voice >= 6)
+		return;
+	raw &= 0x7f;
+	lxr_voice_morph_base[voice] = raw;
+	lxr_voice_morph[voice] = raw;
+	// autoNode_setDestination() restores the previous destination from this
+	// table when a step lock ends; keep the baseline there for slots 221..226.
+	midiParser_originalCcValues[221 + voice] = raw;
+}
+
+uint8_t lxr_get_voice_morph(uint8_t voice)
+{
+	return voice < 6 ? lxr_voice_morph[voice] : 0;
+}
+
+uint8_t sampleMemory_getNumSamples(void)
+{
+	return lxr_sample_count;
+}
+
+SampleInfo sampleMemory_getSampleInfo(uint8_t index)
+{
+	SampleInfo empty;
+	memset(&empty, 0, sizeof empty);
+	if (index >= lxr_sample_count)
+		return empty;
+	return lxr_sample_info[index];
 }
 
 void lxr_init(void)

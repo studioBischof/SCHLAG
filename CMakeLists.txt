@@ -49,6 +49,25 @@ juce_add_binary_data(SchlagPatterns
     SOURCES presets/library/patterns.bin presets/elabs_patterns.bin
 )
 
+# Catalyst Edition user samples shipped with SCHLAG (SD_CARD/SAMPLES from the
+# Catalyst reference project, 9 short one-shot WAVs, played by the engine's
+# user-sample oscillator waves 6..14). User-imported samples live in
+# Documents/SCHLAG/samples and are appended after these.
+juce_add_binary_data(SchlagSamples
+    NAMESPACE SchlagSamples
+    HEADER_NAME SchlagSamplesData.h
+    SOURCES
+        presets/samples/catalyst/00-cut.wav
+        presets/samples/catalyst/01-unohit.wav
+        presets/samples/catalyst/02-dee.wav
+        presets/samples/catalyst/03-lah.wav
+        presets/samples/catalyst/04-re.wav
+        presets/samples/catalyst/06-ta.wav
+        presets/samples/catalyst/08-stik.wav
+        presets/samples/catalyst/09-klang.wav
+        presets/samples/catalyst/10-sproing.wav
+)
+
 juce_add_gui_app(SCHLAGMockup
     PRODUCT_NAME "SCHLAG Mockup"
     COMPANY_NAME "studioBischof"
@@ -69,6 +88,7 @@ target_sources(SCHLAGMockup PRIVATE
     src/ui/Snapshot.cpp
     src/model/PatternModel.cpp
     src/model/PresetManager.cpp
+    src/model/SampleLibrary.cpp
 )
 
 target_include_directories(SCHLAGMockup PRIVATE
@@ -84,6 +104,7 @@ target_compile_definitions(SCHLAGMockup PRIVATE
 target_link_libraries(SCHLAGMockup PRIVATE
     klang_ui
     SchlagPatterns
+    SchlagSamples
     juce::juce_audio_processors
     juce::juce_gui_basics
     juce::juce_gui_extra
@@ -118,6 +139,12 @@ set(SCHLAG_ENGINE_EXCLUDE
     "Soundengine/MIDI/Uart.c"
     "Soundengine/MIDI/CortexParser.c"
 )
+
+# Engine objects only depend on their .c source explicitly; list all firmware
+# headers so OscInfo/struct layout changes rebuild every object consistently.
+file(GLOB_RECURSE SCHLAG_ENGINE_HEADERS
+    "${SCHLAG_ENGINE_DIR}/firmware/Core/Inc/*.h"
+    "${SCHLAG_ENGINE_DIR}/shim/*.h")
 
 set(SCHLAG_ENGINE_SOURCES)
 foreach(src IN LISTS SCHLAG_ENGINE_SOUNDENGINE_SOURCES)
@@ -174,7 +201,8 @@ foreach(src IN LISTS SCHLAG_ENGINE_SOURCES)
             "-I${SCHLAG_ENGINE_DIR}/firmware/Core/Inc/Soundengine/DSPAudio"
             -c "${src}"
             -o "${obj}"
-        DEPENDS "${src}" "${SCHLAG_ZIG_HAL_HEADER}"
+        DEPENDS "${src}" "${SCHLAG_ZIG_HAL_HEADER}" ${SCHLAG_ENGINE_HEADERS}
+            "${SCHLAG_ENGINE_DIR}/lxr_bridge.h"
         COMMENT "zig cc ${obj_name}.obj"
         VERBATIM
     )
@@ -264,6 +292,7 @@ set(SCHLAG_SHARED_SOURCES
     src/ui/MorphPage.cpp
     src/ui/SettingsPage.cpp
     src/ui/Snapshot.cpp
+    src/model/SampleLibrary.cpp
 )
 
 set(SCHLAG_SHARED_INCLUDE_DIRS
@@ -314,6 +343,7 @@ target_compile_definitions(SCHLAG PRIVATE ${SCHLAG_SHARED_DEFINES})
 target_link_libraries(SCHLAG PRIVATE
     klang_ui
     SchlagPatterns
+    SchlagSamples
     juce::juce_audio_processors
     juce::juce_audio_utils
     juce::juce_gui_basics
@@ -409,6 +439,7 @@ target_compile_definitions(SCHLAGRender PRIVATE ${SCHLAG_SHARED_DEFINES}
 target_link_libraries(SCHLAGRender PRIVATE
     klang_ui
     SchlagPatterns
+    SchlagSamples
     juce::juce_audio_processors
     juce::juce_audio_formats
     juce::juce_gui_basics

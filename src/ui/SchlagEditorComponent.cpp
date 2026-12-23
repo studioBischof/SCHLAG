@@ -10,7 +10,9 @@
 #include "SchlagGraphWidgets.h"
 #include "SchlagLogo.h"
 #include "model/Morph.h"
+#include "model/OscWaveParams.h"
 #include "model/PresetManager.h"
+#include "model/SampleLibrary.h"
 #include "model/Routing.h"
 #include "model/VisualCurves.h"
 #include "ui/ExplanationTooltip.h"
@@ -259,7 +261,9 @@ polyui::BrowserFolderNode buildPresetBrowserTree (schlag::PresetManager& pm,
     {
         if (patternMode && pm.getPatternLocationsForPreset(i).empty())
             return;
-        addEntry(node, list[(size_t) i].name, i, list[(size_t) i].description);
+        // Descriptions are shown only as the hover tooltip/explanation card
+        // (presetBrowser->onEntryExplanation), never as a second menu line.
+        addEntry(node, list[(size_t) i].name, i);
     };
 
     // Init Kit lives at the bank root (pinned above the folders).
@@ -376,14 +380,29 @@ void stepChoiceParameter(AudioProcessorValueTreeState& apvts, const String& id,
     auto* param = dynamic_cast<AudioParameterChoice*>(apvts.getParameter(id));
     if (param == nullptr || def.choices.empty())
         return;
-    const int count = (int) def.choices.size();
-    std::vector<int> order((size_t) count);
-    std::iota(order.begin(), order.end(), 0);
-    std::sort(order.begin(), order.end(), [&def](int a, int b)
+    std::vector<int> order;
+    if (schlag::isOscWaveParamIndex (def.index))
     {
-        return String(def.choices[(size_t) a]).compareIgnoreCase(
-                   String(def.choices[(size_t) b])) < 0;
-    });
+        // Only stock waveforms + samples that actually exist.
+        for (int i = 0; i < schlag::kOscWaveStockCount; ++i)
+            order.push_back (i);
+        const int samples = schlag::SampleLibrary::instance().count();
+        for (int i = 0; i < samples; ++i)
+            order.push_back (schlag::kOscWaveStockCount + i);
+    }
+    else
+    {
+        order.resize (def.choices.size());
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(), [&def](int a, int b)
+        {
+            return String(def.choices[(size_t) a]).compareIgnoreCase(
+                       String(def.choices[(size_t) b])) < 0;
+        });
+    }
+    const int count = (int) order.size();
+    if (count <= 0)
+        return;
     const int current = param->getIndex();
     int pos = 0;
     for (int i = 0; i < count; ++i)
@@ -533,6 +552,8 @@ void MixerCurveOverlay::setFader(int index, float y)
 
 void MixerCurveOverlay::apply(const MouseEvent& e)
 {
+    if (onUserEditStart != nullptr)
+        onUserEditStart();
     // Fader centres sit at 12 + i * 34 inside the overlay.
     const int index = juce::jlimit(
         0, 5, juce::roundToInt(((float) e.x - 12.0f) / 34.0f));
@@ -612,6 +633,12 @@ void LabeledToggle::setDisplayIndex(int index)
         overlay->setDisplayIndex(index);
         overlay->setVisible(index >= 0 && index != baseIndex);
     }
+}
+
+void LabeledToggle::setOnUserEditStart(std::function<void()> callback)
+{
+    if (toggle != nullptr)
+        toggle->onUserEditStart = std::move(callback);
 }
 
 LabeledToggle::DisplayOverlay::DisplayOverlay(StringArray choiceNames)
@@ -816,6 +843,8 @@ void LfoSyncToggle::mouseDown(const MouseEvent& e)
         || ! switchBounds.contains(e.getPosition()))
         return;
 
+    if (onUserEditStart != nullptr)
+        onUserEditStart();
     const bool currentlyOn = isSyncOn();
     const int maxIndex = jmax(1, choice->choices.size() - 1);
     const int next = currentlyOn
@@ -1087,7 +1116,8 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
         },
         [this] { beginImportPreset(); },
         [this] { beginImportFolder(); },
-        [this] { beginImportLxr01(); });
+        [this] { beginImportLxr01(); },
+        [this] { beginImportSamples(); });
     addChildComponent(*settingsPage);
     settingsPage->setBounds(designtokens::edgeMargin, kBodyTop,
                             kContentRight - designtokens::edgeMargin, kBodyHeight);
@@ -1179,6 +1209,39 @@ void SchlagEditorComponent::timerCallback()
     }
 }
 
+void SchlagEditorComponent::exitMorphForManualEdit()
+{
+    if (morphEditGuard)
+        return;
+
+    const auto* morphOn = apvts.getRawParameterValue ("morphOn");
+    const auto* morphValue = apvts.getRawParameterValue ("morph");
+    if (morphOn == nullptr || morphOn->load() <= 0.5f || morphValue == nullptr)
+        return;
+    const int percent = (int) std::lround ((double) morphValue->load());
+    if (percent <= 0)
+        return;
+
+    const auto ctx = schlag::morphContextFromApvts (apvts);
+    std::array<uint8_t, schlag::kMorphTargetSize> targetData {};
+    const bool hasTarget = schlag::presetMorphTarget (apvts.state, targetData);
+    if (ctx.globalAmount <= 0 || (ctx.kitB == nullptr && ! hasTarget))
+        return;
+
+    morphEditGuard = true;
+    if (apvts.undoManager != nullptr)
+        apvts.undoManager->beginNewTransaction ("Edit from Morph");
+    // The currently heard (morphed) sound becomes the new base state; the
+    // morph amount jumps back to zero and morph mode switches off.
+    schlag::bakeMorphIntoKitA (apvts);
+    apvts.copyState();
+    morphEditGuard = false;
+
+    lastMorphPreviewActive = false;
+    updateVisualCurves();
+    repaint();
+}
+
 void SchlagEditorComponent::refreshMorphPreview()
 {
     auto raw = [this] (const String& id) -> float
@@ -1187,21 +1250,16 @@ void SchlagEditorComponent::refreshMorphPreview()
         return value != nullptr ? value->load() : 0.0f;
     };
 
-    const bool morphOn = raw ("morphOn") > 0.5f;
-    const int morphPercent = (int) std::lround ((double) raw ("morph"));
-    const uint8_t* kitB = nullptr;
-    if (morphOn && morphPercent > 0)
-        kitB = schlag::embeddedPresetKitData ((int) std::lround ((double) raw ("morphKitB")));
-    const bool morphActive = kitB != nullptr && morphPercent > 0;
+    auto ctx = schlag::morphContextFromApvts (apvts);
+    std::array<uint8_t, schlag::kMorphTargetSize> targetData {};
+    const bool hasTarget = schlag::presetMorphTarget (apvts.state, targetData);
+    if (hasTarget)
+        ctx.presetTarget = targetData.data();
+    const bool morphActive = ctx.globalAmount > 0
+                             && (ctx.kitB != nullptr || ctx.presetTarget != nullptr);
     if (! morphActive && ! lastMorphPreviewActive)
         return;
     lastMorphPreviewActive = morphActive;
-
-    uint8_t voiceMask = 0;
-    for (int i = 0; i < 6; ++i)
-        if (raw ("morphVoice" + String (i + 1)) > 0.5f)
-            voiceMask |= (uint8_t) (1u << i);
-    voiceMask = schlag::effectiveMorphVoiceMask (voiceMask);
 
     for (auto& s : sections)
     {
@@ -1218,8 +1276,7 @@ void SchlagEditorComponent::refreshMorphPreview()
             const int baseEngine = jlimit (0, 127,
                                            (int) std::lround ((double) raw (id)) + offset);
             const int desiredEngine = morphActive
-                                          ? schlag::morphedEngineValue (baseEngine, *def, kitB,
-                                                                        morphPercent, voiceMask)
+                                          ? schlag::morphContextValue (baseEngine, *def, ctx)
                                           : baseEngine;
             const int desiredStored = desiredEngine - offset;
 
@@ -1258,6 +1315,29 @@ void SchlagEditorComponent::refreshMorphPreview()
                                                  : -1);
             }
         }
+    }
+
+    // VOICE MIXER faders are the per-voice Volume kit parameters (p88..p93).
+    for (int i = 0; i < (int) mixerControls.size() && i < 6; ++i)
+    {
+        auto* knob = dynamic_cast<MacroSixKnob*> (mixerControls[(size_t) i].get());
+        if (knob == nullptr)
+            continue;
+        const int paramIndex = kMixerVolumeParam[i];
+        const auto* def = findParamDef (paramIndex);
+        if (def == nullptr)
+            continue;
+        const String id = paramIdForIndex (paramIndex);
+        const int offset = (def->kind == 1) ? def->offset : 0;
+        const int baseEngine = jlimit (0, 127,
+                                       (int) std::lround ((double) raw (id)) + offset);
+        const int desiredEngine = morphActive
+                                      ? schlag::morphContextValue (baseEngine, *def, ctx)
+                                      : baseEngine;
+        const int desiredStored = desiredEngine - offset;
+        if (auto* slider = findSliderIn (*knob))
+            if (std::abs (slider->getValue() - (double) desiredStored) > 0.001)
+                slider->setValue ((double) desiredStored, dontSendNotification);
     }
 }
 
@@ -1425,6 +1505,9 @@ void SchlagEditorComponent::showPresetMenu()
         presetBrowser->emptyFolderText = "Empty folder";
         presetBrowser->openFirstFolderIfUnselected = false;
         presetBrowser->foldersBeforeRootEntries = true;
+        // Folder columns open one after another to the right; the first
+        // column only lists top-level folders and root entries.
+        presetBrowser->hierarchicalFolders = true;
         presetBrowser->onEntryExplanation = [this](const polyui::BrowserEntry& entry)
         {
             if (auto* pm = presetManager())
@@ -1852,6 +1935,120 @@ void SchlagEditorComponent::beginImportLxr01()
             const auto folder = chooser.getResult();
             if (folder.isDirectory())
                 safeThis->showImportDestinationDialog(folder, true, true);
+        });
+}
+
+void SchlagEditorComponent::beginImportSamples()
+{
+    importFileChooser = std::make_unique<juce::FileChooser>(
+        "Import Samples Folder (WAV)", juce::File(), "*", true);
+    juce::Component::SafePointer<SchlagEditorComponent> safeThis(this);
+    importFileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode
+            | juce::FileBrowserComponent::canSelectDirectories,
+        [safeThis](const juce::FileChooser& chooser)
+        {
+            if (safeThis == nullptr)
+                return;
+            const auto folder = chooser.getResult();
+            if (! folder.isDirectory())
+                return;
+            schlag::SampleLibrary::instance().importFolder(folder);
+            safeThis->refreshOscWaveChoices();
+        });
+}
+
+void SchlagEditorComponent::refreshOscWaveChoices()
+{
+    auto names = schlag::SampleLibrary::instance().waveChoiceNames();
+    for (auto& section : sections)
+    {
+        for (auto& control : section.controls)
+        {
+            if (! schlag::isOscWaveParamIndex (control.paramIndex))
+                continue;
+            auto* choiceComp = dynamic_cast<MacroSixChoice*> (control.comp.get());
+            if (choiceComp == nullptr)
+                continue;
+            auto* box = dynamic_cast<juce::ComboBox*> (&choiceComp->comboBox());
+            if (box == nullptr)
+                continue;
+            box->clear (juce::dontSendNotification);
+            box->addItemList (names, 1);
+            const auto* raw = apvts.getRawParameterValue (
+                "p" + String (control.paramIndex));
+            const int selected = raw != nullptr
+                                     ? (int) std::lround ((double) raw->load())
+                                     : 0;
+            box->setSelectedItemIndex (
+                juce::jlimit (0, names.size() - 1, selected),
+                juce::dontSendNotification);
+        }
+    }
+}
+
+void SchlagEditorComponent::showOscWaveMenu (const juce::String& paramId,
+                                             polyui::MacroSixChoice* choice)
+{
+    auto* parameter = dynamic_cast<juce::AudioParameterChoice*> (
+        apvts.getParameter (paramId));
+    if (choice == nullptr || parameter == nullptr)
+        return;
+
+    const int current = parameter->getIndex();
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&editorLookAndFeel());
+
+    static const char* const stockWaves[] = { "Sin", "Tri", "Saw", "Rec", "Noi", "PWM" };
+    for (int i = 0; i < schlag::kOscWaveStockCount; ++i)
+        menu.addItem (i + 1, stockWaves[i], true, current == i);
+
+    // Only samples that actually exist are listed: the 9 embedded Catalyst
+    // samples and the WAVs the user imported via Settings -> IMPORT SAMPLES.
+    // The unused parameter slots (sN) stay hidden.
+    juce::PopupMenu catalystSamples;
+    juce::PopupMenu importedSamples;
+    int catalystCount = 0;
+    int importedCount = 0;
+    if (const auto snapshot = schlag::SampleLibrary::instance().current())
+    {
+        for (int i = 0; i < (int) snapshot->size(); ++i)
+        {
+            const auto& sample = (*snapshot)[(size_t) i];
+            const int value = schlag::kOscWaveStockCount + i;
+            if (sample.userImported)
+            {
+                importedSamples.addItem (value + 1, sample.displayName, true,
+                                         current == value);
+                ++importedCount;
+            }
+            else
+            {
+                catalystSamples.addItem (value + 1, sample.displayName, true,
+                                         current == value);
+                ++catalystCount;
+            }
+        }
+    }
+    if (catalystCount > 0 || importedCount > 0)
+        menu.addSeparator();
+    if (catalystCount > 0)
+        menu.addSubMenu ("Catalyst Samples", catalystSamples);
+    if (importedCount > 0)
+        menu.addSubMenu ("Imported Samples", importedSamples);
+
+    juce::Component::SafePointer<SchlagEditorComponent> safeThis (this);
+    menu.showMenuAsync (
+        juce::PopupMenu::Options().withTargetComponent (&choice->comboBox()),
+        [safeThis, paramId] (int result)
+        {
+            if (safeThis == nullptr || result <= 0)
+                return;
+            safeThis->exitMorphForManualEdit();
+            if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (
+                    safeThis->apvts.getParameter (paramId)))
+                p->setValueNotifyingHost (
+                    p->convertTo0to1 ((float) (result - 1)));
         });
 }
 
@@ -2444,16 +2641,10 @@ void SchlagEditorComponent::updateVisualCurves()
         return value != nullptr ? value->load() : 0.0f;
     };
 
-    const bool morphOn = raw ("morphOn") > 0.5f;
-    const int morphPercent = (int) std::lround ((double) raw ("morph"));
-    const uint8_t* kitB = nullptr;
-    if (morphOn && morphPercent > 0)
-        kitB = schlag::embeddedPresetKitData ((int) std::lround ((double) raw ("morphKitB")));
-    uint8_t voiceMask = 0;
-    for (int i = 0; i < 6; ++i)
-        if (raw ("morphVoice" + String (i + 1)) > 0.5f)
-            voiceMask |= (uint8_t) (1u << i);
-    voiceMask = schlag::effectiveMorphVoiceMask (voiceMask);
+    auto ctx = schlag::morphContextFromApvts (apvts);
+    std::array<uint8_t, schlag::kMorphTargetSize> targetData {};
+    if (schlag::presetMorphTarget (apvts.state, targetData))
+        ctx.presetTarget = targetData.data();
 
     auto effective = [&] (int index) -> int
     {
@@ -2466,8 +2657,8 @@ void SchlagEditorComponent::updateVisualCurves()
         int v = base;
         if (schlag::isLegacyOutputParam (index))
             v = schlag::legacyOutputStereo;
-        else if (kitB != nullptr)
-            v = schlag::morphedEngineValue (base, *def, kitB, morphPercent, voiceMask);
+        else
+            v = schlag::morphContextValue (base, *def, ctx);
         return std::clamp (v, 0, 127);
     };
 
@@ -3125,6 +3316,8 @@ void SchlagEditorComponent::buildMixer()
         auto fader = std::make_unique<MacroSixKnob>(
             apvts, "p" + String(kMixerVolumeParam[i]), mixerNames[i],
             MacroSixKnobStyle::Vertical);
+        if (auto* slider = dynamic_cast<polytheme::MacroSixSlider*> (findSliderIn (*fader)))
+            slider->onUserEditStart = [this] { exitMorphForManualEdit(); };
         fader->setLabelVisible(false); // caption drawn below the fader
         mixerFrame->addAndMakeVisible(*fader);
         mixerControls.push_back(std::move(fader));
@@ -3151,6 +3344,7 @@ void SchlagEditorComponent::buildMixer()
     }
 
     mixerCurveOverlay = std::make_unique<MixerCurveOverlay>(apvts);
+    mixerCurveOverlay->onUserEditStart = [this] { exitMorphForManualEdit(); };
     mixerFrame->addAndMakeVisible(*mixerCurveOverlay);
 }
 
@@ -3204,8 +3398,12 @@ std::unique_ptr<Component> SchlagEditorComponent::makeKnob(const String& id,
     // value rather than 0.
     if (auto* slider = findSliderIn(*knob))
         if (auto* param = apvts.getParameter(id))
+        {
             slider->setDoubleClickReturnValue(
                 true, param->convertFrom0to1(param->getDefaultValue()));
+            if (auto* macroSlider = dynamic_cast<polytheme::MacroSixSlider*> (slider))
+                macroSlider->onUserEditStart = [this] { exitMorphForManualEdit(); };
+        }
     return knob;
 }
 
@@ -3249,13 +3447,16 @@ void SchlagEditorComponent::rebuildVoiceControls()
             isChoice = true;
             auto toggle = std::make_unique<LfoSyncToggle>(apvts, id, caption);
             toggle->onSyncChanged = [this](bool) { updateLfoSyncUi(); };
+            toggle->onUserEditStart = [this] { exitMorphForManualEdit(); };
             return toggle;
         }
 
         if (def->kind == 2 && def->choices.size() == 2)
         {
             isChoice = true;
-            return std::make_unique<LabeledToggle>(apvts, id, caption);
+            auto toggle = std::make_unique<LabeledToggle>(apvts, id, caption);
+            toggle->setOnUserEditStart([this] { exitMorphForManualEdit(); });
+            return toggle;
         }
         if (def->kind == 3)
         {
@@ -3277,6 +3478,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
                     {
                         if (safeThis == nullptr || result <= 0)
                             return;
+                        safeThis->exitMorphForManualEdit();
                         if (auto* p = dynamic_cast<AudioParameterChoice*>(
                                 safeThis->apvts.getParameter(id)))
                             p->setValueNotifyingHost(p->convertTo0to1((float) (result - 1)));
@@ -3288,7 +3490,32 @@ void SchlagEditorComponent::rebuildVoiceControls()
         {
             isChoice = true;
             auto choice = std::make_unique<MacroSixChoice>(apvts, id, caption);
-            choice->setSortedItems(true);
+            if (schlag::isOscWaveParamIndex (def->index))
+            {
+                // Wave controls keep the parameter's natural choice order
+                // (stock waveforms then samples) and open the structured
+                // waveform menu instead of the flat native combo list.
+                auto* choiceRaw = choice.get();
+                choice->setOnShowPopup([this, id, choiceRaw]
+                {
+                    showOscWaveMenu (id, choiceRaw);
+                });
+            }
+            else
+            {
+                choice->setSortedItems(true);
+                if (auto* box = dynamic_cast<polyui::ModelComboBox*> (
+                        &choice->comboBox()))
+                {
+                    auto previous = box->onChange;
+                    box->onChange = [this, previous]
+                    {
+                        exitMorphForManualEdit();
+                        if (previous != nullptr)
+                            previous();
+                    };
+                }
+            }
             const bool stepped = (def->index >= 191 && def->index <= 196)
                                  || (def->index >= 20 && def->index <= 22);
             if (stepped)
@@ -3296,6 +3523,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
                 const MockParamDef* defPtr = def;
                 choice->setStepCallback([this, id, defPtr](int delta)
                 {
+                    exitMorphForManualEdit();
                     stepChoiceParameter(apvts, id, *defPtr, delta);
                 });
             }

@@ -6,6 +6,7 @@
 
 #include "model/GuiState.h"
 #include "model/Morph.h"
+#include "model/SampleLibrary.h"
 #include "model/RandomKit.h"
 #include "model/Routing.h"
 #include "model/VoiceGroups.h"
@@ -100,7 +101,14 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     morphOnPtr = apvts.getRawParameterValue ("morphOn");
     morphKitBPtr = apvts.getRawParameterValue ("morphKitB");
     for (int i = 0; i < 6; ++i)
+    {
         morphVoicePtrs[(size_t) i] = apvts.getRawParameterValue ("morphVoice" + juce::String (i + 1));
+        morphTargetPtrs[(size_t) i] = apvts.getRawParameterValue ("morphTarget" + juce::String (i + 1));
+        voiceMorphPtrs[(size_t) i] = apvts.getRawParameterValue ("voiceMorph" + juce::String (i + 1));
+    }
+    sentVoiceMorphRaw.fill (-1);
+    presetManager.onMorphTargetChanged = [this] { updatePresetMorphTargetFromState(); };
+    updatePresetMorphTargetFromState();
     midiStartNotePtr = apvts.getRawParameterValue ("midiStartNote");
     midiPadKeyLayoutPtr = apvts.getRawParameterValue ("midiPadKeyLayout");
     midiOutPtr = apvts.getRawParameterValue ("midiOut");
@@ -175,6 +183,7 @@ void SchlagAudioProcessor::resetSentState()
     sentMutes = -1;
     sentRecord = -1;
     sentNoteLock = -1;
+    sentVoiceMorphRaw.fill (-1);
 }
 
 void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -183,6 +192,7 @@ void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     currentBlockSize.store (samplesPerBlock, std::memory_order_release);
 
     const bool engineLoaded = engine.init();
+    uploadSamplesToEngine();
     engine.setDirectMask (0);
     engine.resetMidiOut();
     pendingMidiOutCount = 0;
@@ -272,15 +282,48 @@ void SchlagAudioProcessor::syncParameters()
 
     const bool morphOn = morphOnPtr != nullptr && morphOnPtr->load() > 0.5f;
     const int morphPercent = morphPtr != nullptr ? (int) std::lround ((double) morphPtr->load()) : 0;
-    const uint8_t* morphKitB = nullptr;
-    if (morphOn && morphPercent > 0 && morphKitBPtr != nullptr)
-        morphKitB = schlag::embeddedPresetKitData ((int) std::lround ((double) morphKitBPtr->load()));
+
+    // Per-voice morph depth: the APVTS voiceMorphN (0..100 %) sets the engine
+    // baseline (0..127 raw); step locks on the voice-morph destinations
+    // temporarily override it inside the engine, so read the effective value
+    // back before evaluating the morph.
     uint8_t voiceMask = 0;
     for (size_t i = 0; i < morphVoicePtrs.size(); ++i)
         if (morphVoicePtrs[i] != nullptr && morphVoicePtrs[i]->load() > 0.5f)
             voiceMask |= (uint8_t) (1u << i);
     // All six OFF means all voices (same as all ON).
     voiceMask = schlag::effectiveMorphVoiceMask (voiceMask);
+
+    schlag::MorphContext ctx;
+    ctx.voiceMask = voiceMask;
+    const int global255 = schlag::morphAmount255 (morphPercent);
+    ctx.globalAmount = (uint8_t) global255;
+    const auto targetSnapshot = presetMorphTargetData.load (std::memory_order_acquire);
+    if (morphOn && morphPercent > 0)
+    {
+        if (morphKitBPtr != nullptr)
+            ctx.kitB = schlag::embeddedPresetKitData ((int) std::lround ((double) morphKitBPtr->load()));
+        ctx.presetTarget = targetSnapshot != nullptr ? targetSnapshot->data() : nullptr;
+    }
+    for (int i = 0; i < 6; ++i)
+    {
+        const int depthPercent = voiceMorphPtrs[(size_t) i] != nullptr
+                                     ? std::clamp ((int) std::lround ((double) voiceMorphPtrs[(size_t) i]->load()), 0, 100)
+                                     : 100;
+        const int16_t raw127 = (int16_t) std::clamp ((depthPercent * 127 + 50) / 100, 0, 127);
+        if (sentVoiceMorphRaw[(size_t) i] != raw127)
+        {
+            sentVoiceMorphRaw[(size_t) i] = raw127;
+            engine.setVoiceMorphBase ((uint8_t) i, (uint8_t) raw127);
+        }
+        const int effectiveRaw = std::clamp ((int) engine.voiceMorph ((uint8_t) i), 0, 127);
+        ctx.voiceAmount[(size_t) i] =
+            (uint8_t) std::clamp ((global255 * effectiveRaw + 63) / 127, 0, 255);
+        ctx.targetPreset[(size_t) i] =
+            morphTargetPtrs[(size_t) i] != nullptr && morphTargetPtrs[(size_t) i]->load() > 0.5f
+                ? (uint8_t) 1
+                : (uint8_t) 0;
+    }
 
     for (const auto& p : lxrParams)
     {
@@ -289,8 +332,8 @@ void SchlagAudioProcessor::syncParameters()
         int v = base;
         if (p.def != nullptr && schlag::isLegacyOutputParam (p.def->index))
             v = schlag::legacyOutputStereo;
-        else if (morphKitB != nullptr && p.def != nullptr)
-            v = schlag::morphedEngineValue (base, *p.def, morphKitB, morphPercent, voiceMask);
+        else if (p.def != nullptr)
+            v = schlag::morphContextValue (base, *p.def, ctx);
         if (sentParams[p.index] != (int16_t) v)
         {
             sentParams[p.index] = (int16_t) v;
@@ -512,6 +555,11 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     if (forceSync.exchange (false, std::memory_order_acq_rel))
         resetSentState();
+
+    // Settings sample import rescans the library on the message thread; push
+    // the new sample pool into this engine instance before rendering.
+    if (schlag::SampleLibrary::instance().generation() != sentSampleGeneration)
+        uploadSamplesToEngine();
 
     // ---- transport / tempo
     double bpm = 120.0;
@@ -876,6 +924,7 @@ void SchlagAudioProcessor::setStateInformation (const void* data, int sizeInByte
             // Retired per-voice output routes (including Stereo 2) -> Stereo 1.
             schlag::normalizeLegacyOutputs (apvts);
             loadingState.store (false, std::memory_order_release);
+            updatePresetMorphTargetFromState();
         }
 
     if (hasPatterns)
@@ -1028,6 +1077,35 @@ void SchlagAudioProcessor::pushScopeSamples (const float* samples, int count)
                                 scopeValidSamples.load (std::memory_order_relaxed) + count);
     scopeValidSamples.store (valid, std::memory_order_release);
     scopeRevision.fetch_add (1, std::memory_order_acq_rel);
+}
+
+void SchlagAudioProcessor::uploadSamplesToEngine()
+{
+    auto& library = schlag::SampleLibrary::instance();
+    const auto snapshot = library.current();
+    engine.clearSamples();
+    if (snapshot != nullptr)
+    {
+        for (const auto& sample : *snapshot)
+        {
+            if (sample.pcm.empty())
+                continue;
+            engine.addSample (sample.engineName.toRawUTF8(), sample.pcm.data(),
+                              (uint32_t) sample.pcm.size(), sample.looped);
+        }
+    }
+    sentSampleGeneration = library.generation();
+}
+
+void SchlagAudioProcessor::updatePresetMorphTargetFromState()
+{
+    std::array<uint8_t, schlag::kMorphTargetSize> target {};
+    if (schlag::presetMorphTarget (apvts.state, target))
+        presetMorphTargetData.store (
+            std::make_shared<const std::array<uint8_t, schlag::kMorphTargetSize>> (target),
+            std::memory_order_release);
+    else
+        presetMorphTargetData.store (nullptr, std::memory_order_release);
 }
 
 void SchlagAudioProcessor::applyMorphKitA (int index)

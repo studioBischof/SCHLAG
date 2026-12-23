@@ -166,6 +166,7 @@ MorphPage::MorphPage(AudioProcessorValueTreeState& state,
     addKitCard(0, "KIT A", "morphKitA", presets);
     addKitCard(1, "KIT B", "morphKitB", presets);
     addMorphCard();
+    addVoiceMorphCard();
 
     // Selecting / loading another Kit A clears the status display.
     if (auto* param = apvts.getParameter("morphKitA"))
@@ -458,6 +459,61 @@ void MorphPage::addMorphCard()
 
     card->addAndMakeVisible(saveMorphButton);
     saveMorphButton.setBounds(12, 156, 200, 28);
+}
+
+void MorphPage::addVoiceMorphCard()
+{
+    auto* card = addCard("VOICE MORPH", 0);
+    card->setBounds(0, 252, 704, 168);
+
+    static const char* voiceLabels[6] = { "DR1", "DR2", "DR3", "SNR", "CYM", "HAT" };
+    for (int i = 0; i < 6; ++i)
+    {
+        const int x = 10 + i * 115;
+
+        // Per-voice morph target: embedded Kit B or the preset's own
+        // Catalyst morph target block.
+        auto target = std::make_unique<MacroSixPushButton>("KIT B");
+        target->setDrawsBox(true);
+        target->setCalmText(false);
+        target->setV05MaxFontHeight(8.5f);
+        auto* rawTarget = target.get();
+        card->addAndMakeVisible(*rawTarget);
+        rawTarget->setBounds(x, 32, 108, 24);
+
+        const String targetParamId = "morphTarget" + String(i + 1);
+        if (auto* param = apvts.getParameter(targetParamId))
+        {
+            morphTargetAttachments[(size_t) i] = std::make_unique<ParameterAttachment>(
+                *param,
+                [rawTarget] (float v)
+                {
+                    rawTarget->setButtonText(v > 0.5f ? "PRESET" : "KIT B");
+                    rawTarget->setTooltip(v > 0.5f
+                                              ? "Morph target: own preset morph target"
+                                              : "Morph target: embedded Kit B");
+                },
+                nullptr);
+            morphTargetAttachments[(size_t) i]->sendInitialUpdate();
+            rawTarget->onClick = [this, param, rawTarget]
+            {
+                beginUndoTransaction (apvts, "Morph Target");
+                auto* choice = dynamic_cast<AudioParameterChoice*> (param);
+                const int next = (choice != nullptr && choice->getIndex() == 1) ? 0 : 1;
+                param->setValueNotifyingHost (param->convertTo0to1 ((float) next));
+                apvts.copyState();
+                rawTarget->flashFor(120);
+            };
+        }
+        controls.push_back(std::move(target));
+
+        auto knob = std::make_unique<MacroSixKnob>(
+            apvts, "voiceMorph" + String(i + 1), voiceLabels[i],
+            MacroSixKnobStyle::Rotary);
+        knob->setBounds(x + 16, 60, 76, 82);
+        card->addAndMakeVisible(*knob);
+        controls.push_back(std::move(knob));
+    }
 }
 
 void MorphPage::showKitAOverlay (const juce::String& text)

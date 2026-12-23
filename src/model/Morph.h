@@ -5,9 +5,11 @@
 // the mockup, the plugin processor and PresetManager share the same logic.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -17,6 +19,47 @@
 
 namespace schlag
 {
+// Own morph target of a preset (Catalyst Edition: parameters2[] block in
+// .ALL/.PRF v4/5). Stored as APVTS state property "morphTarget" (base64 of
+// 220 parameter bytes), so presets/host state round-trip it automatically.
+inline constexpr int kMorphTargetSize = 220;
+
+inline juce::String encodeMorphTarget (const uint8_t* params)
+{
+    juce::MemoryBlock block (params, (size_t) kMorphTargetSize);
+    return block.toBase64Encoding();
+}
+
+inline bool decodeMorphTarget (const juce::String& text,
+                               std::array<uint8_t, kMorphTargetSize>& out)
+{
+    juce::MemoryBlock block;
+    if (text.isEmpty() || ! block.fromBase64Encoding (text.toStdString()))
+        return false;
+    if (block.getSize() != (size_t) kMorphTargetSize)
+        return false;
+    std::memcpy (out.data(), block.getData(), out.size());
+    return true;
+}
+
+inline bool presetMorphTarget (const juce::ValueTree& state,
+                               std::array<uint8_t, kMorphTargetSize>& out)
+{
+    if (! state.isValid())
+        return false;
+    return decodeMorphTarget (state.getProperty ("morphTarget").toString(), out);
+}
+
+inline void setPresetMorphTarget (juce::ValueTree& state, const uint8_t* params)
+{
+    if (! state.isValid())
+        return;
+    if (params == nullptr)
+        state.removeProperty ("morphTarget", nullptr);
+    else
+        state.setProperty ("morphTarget", encodeMorphTarget (params), nullptr);
+}
+
 // a towards b by x/256, rounded up from 0x7f (exact firmware / Rust port).
 inline uint8_t morphValue (uint8_t a, uint8_t b, uint8_t x)
 {
@@ -93,32 +136,115 @@ inline int morphedEngineValue (int baseEngine, const MockParamDef& p,
     return (int) morphValue (a, b, (uint8_t) morphAmount255 (morphPercent));
 }
 
+// Per-voice morph setup: each voice picks its endpoint (embedded Kit B or the
+// preset's own Catalyst morph target) and morphs by its own amount 0..255.
+// Untouched voice depths are 100 % (full participation in the global amount).
+struct MorphContext
+{
+    const uint8_t* kitB = nullptr;          // embedded Kit B (may be null)
+    const uint8_t* presetTarget = nullptr;  // preset's own morph target (may be null)
+    std::array<uint8_t, 6> targetPreset {}; // 1 = own preset target, 0 = Kit B
+    std::array<uint8_t, 6> voiceAmount {};  // 0..255 per voice
+    uint8_t globalAmount = 0;               // 0..255 for shared params
+    uint8_t voiceMask = 0x3f;               // bit v = voice morphs
+};
+
+// Engine value for one kit parameter using the per-voice morph setup.
+inline int morphContextValue (int baseEngine, const MockParamDef& p,
+                              const MorphContext& ctx)
+{
+    if (! morphsParam (p) || p.index < 0 || p.index >= schlagpreset::kKitSize)
+        return baseEngine;
+
+    const uint8_t* target = nullptr;
+    int amount = 0;
+    const int voice = voiceOfParam (p.index);
+    if (voice >= 0)
+    {
+        if ((ctx.voiceMask & (1u << voice)) == 0)
+            return baseEngine;
+        target = (ctx.targetPreset[(size_t) voice] != 0 && ctx.presetTarget != nullptr)
+                     ? ctx.presetTarget
+                     : ctx.kitB;
+        amount = (int) ctx.voiceAmount[(size_t) voice];
+    }
+    else
+    {
+        target = ctx.presetTarget != nullptr ? ctx.presetTarget : ctx.kitB;
+        amount = (int) ctx.globalAmount;
+    }
+    if (target == nullptr || amount <= 0)
+        return baseEngine;
+
+    int targetValue = (int) target[p.index];
+    if (p.kind == 3 && targetValue >= (int) p.choices.size())
+        targetValue = 0;
+    targetValue = std::clamp (targetValue, p.minValue, p.maxValue);
+
+    const uint8_t a = (uint8_t) std::clamp (baseEngine, 0, 127);
+    const uint8_t b = (uint8_t) std::clamp (targetValue, 0, 127);
+    return (int) morphValue (a, b, (uint8_t) std::clamp (amount, 0, 255));
+}
+
+// Builds the per-voice morph setup from the APVTS parameters. voiceDepthRaw
+// optionally overrides the per-voice depth (0..127 raw, e.g. engine step locks
+// on the voice morph parameters); otherwise the voiceMorphN parameters
+// (0..100 %) are used.
+inline MorphContext morphContextFromApvts (juce::AudioProcessorValueTreeState& apvts,
+                                           const std::array<int, 6>* voiceDepthRaw = nullptr)
+{
+    MorphContext ctx;
+    auto raw = [&apvts] (const juce::String& id) -> float
+    {
+        const auto* v = apvts.getRawParameterValue (id);
+        return v != nullptr ? v->load() : 0.0f;
+    };
+
+    const bool morphOn = raw ("morphOn") > 0.5f;
+    const int morphPercent = (int) std::lround ((double) raw ("morph"));
+    if (! morphOn || morphPercent <= 0)
+        return ctx;
+
+    ctx.kitB = embeddedPresetKitData ((int) std::lround ((double) raw ("morphKitB")));
+    for (int i = 0; i < 6; ++i)
+        ctx.targetPreset[(size_t) i] =
+            raw ("morphTarget" + juce::String (i + 1)) > 0.5f ? (uint8_t) 1 : (uint8_t) 0;
+
+    const int global255 = morphAmount255 (morphPercent);
+    ctx.globalAmount = (uint8_t) global255;
+    for (int i = 0; i < 6; ++i)
+    {
+        const int depthRaw = voiceDepthRaw != nullptr
+                                 ? std::clamp ((*voiceDepthRaw)[(size_t) i], 0, 127)
+                                 : std::clamp (
+                                       (int) std::lround ((double) raw ("voiceMorph" + juce::String (i + 1)) * 127.0 / 100.0),
+                                       0, 127);
+        ctx.voiceAmount[(size_t) i] =
+            (uint8_t) std::clamp ((global255 * depthRaw + 63) / 127, 0, 255);
+    }
+
+    uint8_t voiceMask = 0;
+    for (int i = 0; i < 6; ++i)
+        if (raw ("morphVoice" + juce::String (i + 1)) > 0.5f)
+            voiceMask |= (uint8_t) (1u << i);
+    ctx.voiceMask = effectiveMorphVoiceMask (voiceMask);
+    return ctx;
+}
+
 // "Save Morph to Kit A": bake the currently heard morph (Kit A -> Kit B at
-// the Morph amount, respecting the selected voices) into the base p<idx>
-// parameters (Kit A), reset the morph amount and switch Morph off.
+// the Morph amount, respecting the selected voices and per-voice morph
+// targets/amounts) into the base p<idx> parameters (Kit A), reset the morph
+// amount and switch Morph off.
 inline void bakeMorphIntoKitA (juce::AudioProcessorValueTreeState& apvts)
 {
-    const auto* morphOnValue = apvts.getRawParameterValue ("morphOn");
-    const auto* morphValue = apvts.getRawParameterValue ("morph");
-    const bool morphOn = morphOnValue != nullptr && morphOnValue->load() > 0.5f;
-    const int morphPercent = morphValue != nullptr
-                                 ? (int) std::lround ((double) morphValue->load())
-                                 : 0;
+    auto ctx = morphContextFromApvts (apvts);
+    std::array<uint8_t, kMorphTargetSize> targetData {};
+    const bool hasTarget = presetMorphTarget (apvts.state, targetData);
+    if (hasTarget)
+        ctx.presetTarget = targetData.data();
 
-    const uint8_t* kitB = nullptr;
-    if (morphOn && morphPercent > 0)
-        if (const auto* kitBValue = apvts.getRawParameterValue ("morphKitB"))
-            kitB = embeddedPresetKitData ((int) std::lround ((double) kitBValue->load()));
-
-    if (morphOn && morphPercent > 0 && kitB != nullptr)
+    if (ctx.globalAmount > 0 || hasTarget)
     {
-        uint8_t voiceMask = 0;
-        for (int i = 0; i < 6; ++i)
-            if (const auto* v = apvts.getRawParameterValue ("morphVoice" + juce::String (i + 1)))
-                if (v->load() > 0.5f)
-                    voiceMask |= (uint8_t) (1u << i);
-        voiceMask = effectiveMorphVoiceMask (voiceMask);
-
         for (const auto& p : mockParams())
         {
             const auto id = "p" + juce::String (p.index);
@@ -127,7 +253,7 @@ inline void bakeMorphIntoKitA (juce::AudioProcessorValueTreeState& apvts)
                 continue;
             const int offset = (p.kind == 1) ? p.offset : 0;
             const int base = juce::jlimit (0, 127, (int) std::lround ((double) raw->load()) + offset);
-            const int v = morphedEngineValue (base, p, kitB, morphPercent, voiceMask);
+            const int v = morphContextValue (base, p, ctx);
             if (v == base)
                 continue;
             if (auto* param = apvts.getParameter (id))

@@ -34,6 +34,24 @@ void lxr_set_fader(uint8_t voice, float volume);
 // note 60 plays the voice at its programmed pitch.
 void lxr_note_on(uint8_t voice, uint8_t note, uint8_t velocity);
 
+// ---- user samples (in-memory replacement for the firmware's flash sample ROM)
+// Samples live in the engine DLL copy, so every plugin instance has its own pool.
+// lxr_init() does not clear them: the host loads them once per DLL copy and calls
+// lxr_samples_clear() before (re)filling. Up to 248 samples / 2,000,000 int16 frames.
+void lxr_samples_clear(void);
+// Copy a sample into the pool. name is copied as up to 3 chars (NUL padded).
+// Returns the sample index (0..247), or -1 when invalid, too large or the pool is full.
+int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount, int looped);
+uint8_t lxr_samples_count(void);
+
+// ---- per-voice morph (Catalyst 230..235 -> firmware slots 221..226)
+// Host baseline written by the plugin (raw 0..127); sequencer step locks on
+// destinations 221..226 temporarily override lxr_voice_morph inside the engine.
+void lxr_set_voice_morph_base(uint8_t voice, uint8_t raw);
+uint8_t lxr_get_voice_morph(uint8_t voice);
+// Used by the engine MIDI CC2 handler for step locks on 221..226.
+void lxr_bridge_set_voice_morph_raw(uint8_t voice, uint8_t raw);
+
 // Render LXR_BLOCK_FRAMES frames of both stereo outputs (DAC 1 = out1, DAC 2 = out2), -1..1.
 void lxr_render(float *out1_l, float *out1_r, float *out2_l, float *out2_r);
 

@@ -151,16 +151,23 @@ void Drum_trigger(const uint8_t voiceNr, const uint8_t vol, const uint8_t note)
 			voiceArray[voiceNr].osc.phase = 1024 + ( (0x3ff<<20) - 1024)*offset;//voiceArray[voiceNr].osc.startPhase ;
 		else if(voiceArray[voiceNr].osc.waveform > SINE && voiceArray[voiceNr].osc.waveform <= REC)
 			voiceArray[voiceNr].osc.phase = (0xff<<22)*offset;
-		else
+		else {
 			voiceArray[voiceNr].osc.phase = 0;
+			// Imported samples carry one-shot/loop playback state outside phase.
+			// Reset it on trigger so the same sample can play from frame 0 again.
+			osc_resetSamplePlayback(&voiceArray[voiceNr].osc);
+		}
 
 		//reset mod osc phase
 		if(voiceArray[voiceNr].modOsc.waveform == SINE)
 			voiceArray[voiceNr].modOsc.phase = 1024 + ( (0x3ff<<20) - 1024);//voiceArray[voiceNr].osc.startPhase ;
 		else if(voiceArray[voiceNr].modOsc.waveform > SINE && voiceArray[voiceNr].modOsc.waveform <= REC)
 			voiceArray[voiceNr].modOsc.phase = (0xff<<22);
-		else
+		else {
 			voiceArray[voiceNr].modOsc.phase = 0;
+			// Same reset is needed when an imported sample is used as mod osc.
+			osc_resetSamplePlayback(&voiceArray[voiceNr].modOsc);
+		}
 
 	}
 

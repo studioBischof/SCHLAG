@@ -38,6 +38,7 @@ private:
                     const juce::String& paramId,
                     const juce::StringArray& presets);
     void addMorphCard();
+    void addVoiceMorphCard();
 
     juce::AudioProcessorValueTreeState& apvts;
     SchlagController* controller = nullptr;
@@ -48,6 +49,7 @@ private:
     std::vector<std::unique_ptr<polyui::MacroSixSectionFrame>> cards;
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::array<std::unique_ptr<juce::ParameterAttachment>, 6> voiceAttachments;
+    std::array<std::unique_ptr<juce::ParameterAttachment>, 6> morphTargetAttachments;
     std::unique_ptr<juce::ParameterAttachment> morphKitAAttachment;
     std::unique_ptr<juce::ParameterAttachment> morphOnAttachment;
     juce::Component* kitAOverlay = nullptr;

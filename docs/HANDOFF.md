@@ -14,6 +14,13 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Umgesetzt ist ein **VST3/CLAP/Standalone-Plugin** mit realer LXR-02-C-Engine, APVTS, Sequencer,
   Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
   Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
+- **Catalyst-Edition (23.12.2026):** User-Samples (9 eingebettete Catalyst-WAVs +
+  Settings → `IMPORT SAMPLES`, Engine-Sample-Wiedergabe, Wave-Listen `p1..7/p20..26`
+  mit 254 Einträgen), eigene Morph-Ziele pro Preset (`morphTarget`-Attribut,
+  `.ALL`/`.PRF` v4/5) mit Zielwahl pro Stimme (`morphTarget1..6`: `KIT B`/`PRESET`),
+  Per-Voice-Morph (`voiceMorph1..6` 0–100 % Default 100, Karte `VOICE MORPH` auf der
+  Morph-Seite) inkl. Locks 230–235 → Slots 221–226 und Choice-Sanitizer; siehe
+  `docs/CATALYST-FEATURES.md` §4a.
 - Aktueller Release (**0.2.0-alpha**): AEG-/Filter-Kurvengrafiken, SCOPE (PRE/POST/LFO),
   MIDI Solo, Hi-Hat zweispaltig, Editor 740×776; Host-Metadaten Tail 8 s / Latenz 1 Sample;
   Kit Follow über das Haupt-Preset-Dropdown (Pattern-Laden im SEQ ändert kein Kit); MIDI Output;

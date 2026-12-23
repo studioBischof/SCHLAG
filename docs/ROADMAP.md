@@ -54,7 +54,7 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   (`setRedDotWhenActive(true)`); HALVE /2 zeichnet Steps außerhalb der Track-Länge nicht als aktiv.
   **Paket C.1–C.6 erledigt (21.12.2026):** Detail-Lanes (VELOCITY/PROB/NOTE/RATCHET/SHIFT/
   LOCK 1/2) per Drag editierbar inkl. voller Lock-Zielliste (`src/model/LockTargets.h`,
-  221 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c`; Ziel-Param 128 CC2 in
+  227 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c` + 6 Voice-Morph-Ziele 221–226 für Catalyst-Locks 230–235; Ziel-Param 128 CC2 in
   `PatternModel.cpp` `destFromSeq` gefixt); Track-Length per Drag (1..64, 2 px/Step, ein
   Undo-Schritt pro Drag); Pattern-Undo/Redo (Historie max. 32 `PatternBytes`-Kopien inkl.
   64-Slot-Snapshot + Kit-Map, Pattern-Aktionen/Drags = je ein Schritt, `clearHistory` bei
@@ -612,6 +612,11 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    `SAVE` speichert User-Pattern-Sets unter `.pattern_sets/<Name>/`, `COPY`/`PASTE` kopieren
    Pattern-Slots. Kit Follow wird ausschließlich beim Preset-Wählen aus dem Haupt-Dropdown
    ausgewertet (ON lädt das zugeordnete Pattern, OFF nicht).
+6. **Catalyst-Edition-Kompatibilität (Backlog, siehe `docs/CATALYST-FEATURES.md`):** u. a.
+   Morph-Zielblock aus `.ALL`/`.PRF` übernehmen, Per-Voice-Morph (Params 230–235 inkl. der
+   3 HiHat-Locks in `P003.ALL`), Choice-Sanitizer sowie optional One-Shot-LFOs, Track-Scale,
+   Pattern-Chain und Automation-only Steps. Analyse und Priorisierung stehen in der
+   Feature-Datei `docs/CATALYST-FEATURES.md`.
 
 ## E. Technik / Release
 

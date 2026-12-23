@@ -5,6 +5,8 @@
 #include "Routing.h"
 #include "SchlagData.h"
 #include "Morph.h"
+#include "OscWaveParams.h"
+#include "SampleLibrary.h"
 #include "VoiceGroups.h"
 
 #include "SchlagPatternsData.h"
@@ -82,6 +84,9 @@ struct LxrKitFile
 {
     juce::String name;
     std::array<uint8_t, 247> data {};
+    // Catalyst Edition (.ALL/.PRF v4/5): own morph endpoint block.
+    std::array<uint8_t, kMorphTargetSize> morphTarget {};
+    bool hasMorphTarget = false;
 };
 
 bool parseLxrKitFile (const juce::File& file, LxrKitFile& kit)
@@ -132,7 +137,10 @@ std::unique_ptr<juce::XmlElement> makePresetXmlFromLxrKit (
 
     // Same kit -> APVTS conversion as applyKit(), written into a copy of the
     // current parameter state (non-kit parameters such as master/FX survive).
+    // A kit file carries no Catalyst morph endpoint: clear any target that was
+    // active in the current state.
     auto paramsTree = apvts.copyState();
+    paramsTree.removeProperty ("morphTarget", nullptr);
     for (int c = 0; c < paramsTree.getNumChildren(); ++c)
     {
         auto child = paramsTree.getChild (c);
@@ -148,9 +156,16 @@ std::unique_ptr<juce::XmlElement> makePresetXmlFromLxrKit (
         int v = (int) kit.data[(size_t) index];
         if (isLegacyOutputParam (index))
             v = legacyOutputStereo;
-        if (def->kind == 3 && v >= (int) def->choices.size())
-            v = 0;
-        v = juce::jlimit (def->minValue, def->maxValue, v);
+        if (isOscWaveParamIndex (index))
+            v = juce::jlimit (0, kOscWaveMaxValue, v);
+        else
+        {
+            if (def->kind == 3 && v >= (int) def->choices.size())
+                v = 0;
+            else if (def->kind == 2 && (v < def->minValue || v > def->maxValue))
+                v = 0;
+            v = juce::jlimit (def->minValue, def->maxValue, v);
+        }
         const int offset = (def->kind == 1) ? def->offset : 0;
         child.setProperty ("value", v - offset, nullptr);
     }
@@ -187,7 +202,8 @@ constexpr std::array<LxrWaveParamRef, 13> kLxrWaveParamRefs {{
 // and recorded as a preset description instead of being silently clamped.
 std::unique_ptr<juce::XmlElement> makeImportedPresetXmlFromLxrKit (
     const LxrKitFile& kit, const juce::String& name,
-    juce::AudioProcessorValueTreeState& apvts)
+    juce::AudioProcessorValueTreeState& apvts,
+    const uint8_t* morphTarget = nullptr)
 {
     LxrKitFile prepared = kit;
     juce::StringArray refs;
@@ -198,15 +214,29 @@ std::unique_ptr<juce::XmlElement> makeImportedPresetXmlFromLxrKit (
         const int v = (int) prepared.data[(size_t) wave.index];
         if (v <= 5)
             continue;
+        const int samples = SampleLibrary::instance().count();
+        if (v < kOscWaveStockCount + samples)
+            continue; // user-sample oscillator wave; the engine plays it
         refs.add (juce::String (wave.name) + " = " + juce::String (v)
                   + " (user sample " + juce::String (v - 6 + 1) + ")");
         prepared.data[(size_t) wave.index] = 0; // stock fallback: Sine
     }
     auto xml = makePresetXmlFromLxrKit (prepared, name, apvts);
-    if (xml != nullptr && ! refs.isEmpty())
-        xml->setAttribute ("description",
-                           "LXR user-sample oscillator waveform not available in SCHLAG; "
-                           "uses Sine fallback: " + refs.joinIntoString ("; "));
+    if (xml != nullptr)
+    {
+        if (auto* paramsXml = xml->getChildByName ("PARAMETERS"))
+        {
+            if (morphTarget != nullptr)
+                paramsXml->setAttribute ("morphTarget",
+                                         encodeMorphTarget (morphTarget));
+            else
+                paramsXml->removeAttribute ("morphTarget");
+        }
+        if (! refs.isEmpty())
+            xml->setAttribute ("description",
+                               "LXR user-sample oscillator waveform not available in SCHLAG; "
+                               "uses Sine fallback: " + refs.joinIntoString ("; "));
+    }
     return xml;
 }
 
@@ -333,6 +363,9 @@ struct Lxr01PatternSource
     juce::String kitName;
     std::array<uint8_t, kLxr01KitParamBytes> kitData {};
     bool hasKit = false;
+    // Catalyst Edition (.ALL/.PRF v4/5): own morph endpoint block (params 0..219).
+    std::array<uint8_t, kMorphTargetSize> morphTarget {};
+    bool hasMorphTarget = false;
 };
 
 juce::String lxr01NameFromHeader (const uint8_t* bytes, size_t count)
@@ -414,6 +447,17 @@ bool readLxr01PatternSource (const juce::File& file, Lxr01PatternSource& out)
     std::memcpy (out.kitData.data(), raw + kitOffset, kLxr01KitParamBytes);
     out.hasKit = true;
     out.kitName = headerName.isNotEmpty() ? headerName : file.getFileNameWithoutExtension();
+    // Catalyst morph endpoint block sits right after the 512-byte kit block.
+    if (version >= 4)
+    {
+        const size_t morphOffset = kitOffset + 512;
+        if (len >= morphOffset + (size_t) kMorphTargetSize)
+        {
+            std::memcpy (out.morphTarget.data(), raw + morphOffset,
+                         (size_t) kMorphTargetSize);
+            out.hasMorphTarget = true;
+        }
+    }
     return true;
 }
 
@@ -482,6 +526,14 @@ bool convertLxr01Pattern (const Lxr01PatternSource& source, int pattern, Pattern
                 if (param >= 1 && param <= 220)
                 {
                     dest = param;
+                    value = (uint8_t) (val & 0x7f);
+                }
+                else if (param >= 230 && param <= 235)
+                {
+                    // Catalyst per-voice morph (PAR_MORPH_DRUM1..HIHAT, 230..235)
+                    // maps to SCHLAG's six voice-morph destinations 221..226
+                    // (LXR-02 firmware slots PAR_UNUSED_1..6).
+                    dest = 221 + (param - 230);
                     value = (uint8_t) (val & 0x7f);
                 }
             };
@@ -717,15 +769,26 @@ bool PresetManager::applyKit (const unsigned char* kit, juce::AudioProcessorValu
         int v = (int) kit[p.index];
         if (isLegacyOutputParam (p.index))
             v = legacyOutputStereo; // old Stereo 2 / L / R / FX routes -> Stereo 1
-        if (p.kind == 3 && v >= (int) p.choices.size())
-            v = 0; // invalid modulation destination → off, like LXR-02 kits.rs
-        v = juce::jlimit (p.minValue, p.maxValue, v);
+        if (isOscWaveParamIndex (p.index))
+            v = juce::jlimit (0, kOscWaveMaxValue, v);
+        else
+        {
+            if (p.kind == 3 && v >= (int) p.choices.size())
+                v = 0; // invalid modulation destination → off, like LXR-02 kits.rs
+            else if (p.kind == 2 && (v < p.minValue || v > p.maxValue))
+                v = 0; // invalid choice -> default, like Catalyst transient_setWaveform
+            v = juce::jlimit (p.minValue, p.maxValue, v);
+        }
 
         const int offset = (p.kind == 1) ? p.offset : 0;
         const int stored = v - offset;
         if (auto* param = cachedKitParams[(size_t) p.index])
             param->setValueNotifyingHost (param->convertTo0to1 ((float) stored));
     }
+    // Embedded kits carry no own Catalyst morph endpoint.
+    apvts.state.removeProperty ("morphTarget", nullptr);
+    if (onMorphTargetChanged)
+        onMorphTargetChanged();
     return true;
 }
 
@@ -740,8 +803,16 @@ bool PresetManager::loadUserFile (const juce::File& file, juce::AudioProcessorVa
     auto tree = juce::ValueTree::fromXml (*paramsXml);
     if (! tree.isValid() || tree.getType() != apvts.state.getType())
         return false;
+    const juce::var morphTarget = tree.getProperty ("morphTarget");
     apvts.replaceState (tree);
+    // Own Catalyst morph target (base64 of 220 parameter bytes), if present.
+    if (morphTarget.isVoid() || morphTarget.toString().isEmpty())
+        apvts.state.removeProperty ("morphTarget", nullptr);
+    else
+        apvts.state.setProperty ("morphTarget", morphTarget, nullptr);
     normalizeLegacyOutputs (apvts);
+    if (onMorphTargetChanged)
+        onMorphTargetChanged();
     return true;
 }
 
@@ -823,10 +894,17 @@ bool PresetManager::loadPresetVoice (int index, int voice,
                 (double) paramTree.getProperty ("value"));
             if (isLegacyOutputParam (p.index))
                 stored = legacyOutputStereo;
-            if (p.kind == 3 && stored >= (int) p.choices.size())
-                stored = 0;
-            const int offset = (p.kind == 1) ? p.offset : 0;
-            stored = juce::jlimit (p.minValue - offset, p.maxValue - offset, stored);
+            if (isOscWaveParamIndex (p.index))
+                stored = juce::jlimit (0, kOscWaveMaxValue, stored);
+            else
+            {
+                if (p.kind == 3 && stored >= (int) p.choices.size())
+                    stored = 0;
+                else if (p.kind == 2 && (stored < p.minValue || stored > p.maxValue))
+                    stored = 0;
+                const int offset = (p.kind == 1) ? p.offset : 0;
+                stored = juce::jlimit (p.minValue - offset, p.maxValue - offset, stored);
+            }
             if (auto* param = apvts.getParameter (id))
             {
                 param->setValueNotifyingHost (
@@ -860,9 +938,16 @@ bool PresetManager::loadPresetVoice (int index, int voice,
         int v = (int) kit[p.index];
         if (isLegacyOutputParam (p.index))
             v = legacyOutputStereo;
-        if (p.kind == 3 && v >= (int) p.choices.size())
-            v = 0;
-        v = juce::jlimit (p.minValue, p.maxValue, v);
+        if (isOscWaveParamIndex (p.index))
+            v = juce::jlimit (0, kOscWaveMaxValue, v);
+        else
+        {
+            if (p.kind == 3 && v >= (int) p.choices.size())
+                v = 0;
+            else if (p.kind == 2 && (v < p.minValue || v > p.maxValue))
+                v = 0;
+            v = juce::jlimit (p.minValue, p.maxValue, v);
+        }
         const int offset = (p.kind == 1) ? p.offset : 0;
         if (auto* param = apvts.getParameter ("p" + juce::String (p.index)))
         {
@@ -1180,8 +1265,73 @@ int PresetManager::importLxr01Folder (const juce::File& sourceFolder,
         const auto upper = kit.name.toUpperCase();
         if (upper.startsWith ("INIT") || upper.startsWith ("EMPTY"))
             return false;
-        if (kit.name.trim().isEmpty() || nameKnown (kit.name))
+        if (kit.name.trim().isEmpty())
             return false;
+        if (nameKnown (kit.name))
+        {
+            // Upgrade path for already imported presets: add a missing Catalyst
+            // morph endpoint and restore user-sample oscillator waves that the
+            // old import had reset to Sine, whenever the referenced sample now
+            // exists in the sample library. Name keeps being "known".
+            const int existing = findPresetIndexByName (kit.name);
+            if (existing >= 0 && existing < (int) presets.size())
+            {
+                const auto& info = presets[(size_t) existing];
+                if (info.kind == PresetInfo::Kind::UserPreset
+                    && info.file.existsAsFile())
+                {
+                    auto xml = juce::XmlDocument::parse (info.file);
+                    if (xml != nullptr && xml->hasTagName ("SCHLAGPRESET"))
+                    {
+                        auto* paramsXml = xml->getChildByName ("PARAMETERS");
+                        if (paramsXml != nullptr)
+                        {
+                            bool changed = false;
+                            if (kit.hasMorphTarget
+                                && ! paramsXml->hasAttribute ("morphTarget"))
+                            {
+                                paramsXml->setAttribute (
+                                    "morphTarget",
+                                    encodeMorphTarget (kit.morphTarget.data()));
+                                changed = true;
+                            }
+
+                            const int availableSamples =
+                                SampleLibrary::instance().count();
+                            for (int waveIndex : { 1, 2, 3, 4, 6, 7, 20, 21, 22,
+                                                   23, 24, 25, 26 })
+                            {
+                                const int sourceValue = (int) kit.data[(size_t) waveIndex];
+                                if (sourceValue < kOscWaveStockCount
+                                    || sourceValue >= kOscWaveStockCount + availableSamples)
+                                    continue;
+                                const auto paramId = "p" + juce::String (waveIndex);
+                                for (int c = 0; c < paramsXml->getNumChildElements(); ++c)
+                                {
+                                    auto* paramXml = paramsXml->getChildElement (c);
+                                    if (paramXml == nullptr
+                                        || paramXml->getTagName() != "PARAM"
+                                        || paramXml->getStringAttribute ("id") != paramId)
+                                        continue;
+                                    const int current = (int) std::lround (
+                                        paramXml->getDoubleAttribute ("value", 0.0));
+                                    if (current != sourceValue)
+                                    {
+                                        paramXml->setAttribute (
+                                            "value", juce::String ((double) sourceValue));
+                                        changed = true;
+                                    }
+                                    break;
+                                }
+                            }
+                            if (changed && info.file.replaceWithText (xml->toString()))
+                                ++importedKits;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
         // The kit data is unchanged even when the 8-byte file name contains
         // control/NUL bytes that parse differently from the embedded library
         // names; do not create a second preset for the same sound.
@@ -1190,7 +1340,9 @@ int PresetManager::importLxr01Folder (const juce::File& sourceFolder,
             seenKitNames.push_back (kitNameKey (kit.name));
             return false;
         }
-        auto xml = makeImportedPresetXmlFromLxrKit (kit, kit.name, *apvts);
+        auto xml = makeImportedPresetXmlFromLxrKit (
+            kit, kit.name, *apvts,
+            kit.hasMorphTarget ? kit.morphTarget.data() : nullptr);
         if (kitFolder.isDirectory()
             && writeImportedXml (kitFolder, sourceFile, std::move (xml)) != juce::File())
         {
@@ -1230,6 +1382,11 @@ int PresetManager::importLxr01Folder (const juce::File& sourceFolder,
                                                   : file.getFileNameWithoutExtension();
             kit.data.fill (0);
             std::memcpy (kit.data.data(), source.kitData.data(), kLxr01KitParamBytes);
+            if (source.hasMorphTarget)
+            {
+                kit.morphTarget = source.morphTarget;
+                kit.hasMorphTarget = true;
+            }
             importKit (kit, file);
             mappingKitName = kit.name;
             mappingKitData = source.kitData;
@@ -1497,29 +1654,15 @@ int PresetManager::saveUserPresetToFile (const juce::File& file, const juce::Str
 int PresetManager::saveMorphPreset (const juce::String& name,
                                     juce::AudioProcessorValueTreeState& apvts)
 {
-    const auto* morphOnValue = apvts.getRawParameterValue ("morphOn");
-    const auto* morphValue = apvts.getRawParameterValue ("morph");
-    const bool morphOn = morphOnValue != nullptr && morphOnValue->load() > 0.5f;
-    const int morphPercent = morphValue != nullptr ? (int) std::lround ((double) morphValue->load()) : 0;
-
-    const uint8_t* kitB = nullptr;
-    if (morphOn && morphPercent > 0)
-    {
-        if (const auto* kitBValue = apvts.getRawParameterValue ("morphKitB"))
-            kitB = embeddedPresetKitData ((int) std::lround ((double) kitBValue->load()));
-    }
+    auto ctx = morphContextFromApvts (apvts);
+    std::array<uint8_t, kMorphTargetSize> targetData {};
+    const bool hasTarget = presetMorphTarget (apvts.state, targetData);
+    if (hasTarget)
+        ctx.presetTarget = targetData.data();
 
     // Bake the morphed engine values into the p<idx> APVTS parameters.
-    if (morphOn && morphPercent > 0 && kitB != nullptr)
+    if (ctx.globalAmount > 0)
     {
-        uint8_t voiceMask = 0;
-        for (int i = 0; i < 6; ++i)
-            if (const auto* v = apvts.getRawParameterValue ("morphVoice" + juce::String (i + 1)))
-                if (v->load() > 0.5f)
-                    voiceMask |= (uint8_t) (1u << i);
-        // All six OFF means all voices (same as all ON).
-        voiceMask = effectiveMorphVoiceMask (voiceMask);
-
         for (const auto& p : mockParams())
         {
             const auto id = "p" + juce::String (p.index);
@@ -1528,7 +1671,7 @@ int PresetManager::saveMorphPreset (const juce::String& name,
                 continue;
             const int offset = (p.kind == 1) ? p.offset : 0;
             const int base = juce::jlimit (0, 127, (int) std::lround ((double) raw->load()) + offset);
-            const int v = morphedEngineValue (base, p, kitB, morphPercent, voiceMask);
+            const int v = morphContextValue (base, p, ctx);
             if (v == base)
                 continue;
             if (auto* param = apvts.getParameter (id))

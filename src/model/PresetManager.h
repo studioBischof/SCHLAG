@@ -16,6 +16,7 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <vector>
 
 #include "PatternModel.h"
@@ -61,6 +62,10 @@ public:
 
     // Rebuilds the preset list (factory kits + user preset files).
     void rescan();
+
+    // Called after a preset load replaced the APVTS state (so the processor
+    // can refresh its own Catalyst morph target snapshot from apvts.state).
+    std::function<void()> onMorphTargetChanged;
 
     // Loads a preset into the APVTS (kit params p<idx> or a stored user preset).
     bool loadPreset (int index, juce::AudioProcessorValueTreeState& apvts) const;
