@@ -2525,18 +2525,15 @@ int runPresetsTest()
 
     auto processor = std::make_unique<SchlagAudioProcessor>();
     schlag::PresetManager manager (tempFolder);
-    const int userLibraryWritten = manager.installUserLibrary (processor->getAPVTS());
     const auto& list = manager.getPresets();
 
-    int factoryCount = 0, libraryCount = 0, initCount = 0, userBankCount = 0;
+    int factoryCount = 0, libraryCount = 0, initCount = 0, userCount = 0;
     for (const auto& info : list)
     {
         if (info.kind == schlag::PresetInfo::Kind::InitKit) ++initCount;
         else if (info.kind == schlag::PresetInfo::Kind::FactoryKit) ++factoryCount;
         else if (info.kind == schlag::PresetInfo::Kind::LibraryKit) ++libraryCount;
-        else if (info.kind == schlag::PresetInfo::Kind::UserPreset
-                 && info.embeddedKitIndex >= 0)
-            ++userBankCount;
+        else if (info.kind == schlag::PresetInfo::Kind::UserPreset) ++userCount;
     }
     int lxr02Factory = 0, lxr01Factory = 0;
     for (const auto& info : list)
@@ -2549,36 +2546,33 @@ int runPresetsTest()
     std::cout << "presets: total=" << list.size() << " init=" << initCount
               << " elabs=" << factoryCount << " library=" << libraryCount
               << " (LXR02=" << lxr02Factory << ", LXR01=" << lxr01Factory
-              << ") userLibrary=" << userBankCount
-              << " written=" << userLibraryWritten << "\n";
+              << ") user=" << userCount << "\n";
+    check (schlagpreset::kKitCount == 125, "embedded kit count is 125 (no user banks)");
     check (initCount == 1 && factoryCount == 11 && libraryCount == 114
-           && userBankCount == 41, "preset counts");
+           && userCount == 0, "preset counts on an empty user folder");
     check (lxr02Factory == 85 && lxr01Factory == 29, "factory bank names LXR02/LXR01");
-    check (userLibraryWritten == 41, "first-run migration writes 41 user-bank presets");
-    check (tempFolder.getChildFile ("USER").getChildFile ("FM_Holz.xml").existsAsFile()
-           && tempFolder.getChildFile ("HRTL DLC").getChildFile ("Lambo.xml").existsAsFile()
-           && tempFolder.getChildFile ("UNTZKITS").getChildFile ("Stove.xml").existsAsFile()
-           && tempFolder.getChildFile (".user_library_installed").existsAsFile(),
-           "USER / HRTL DLC / UNTZKITS presets live in the user preset folder");
-    check (manager.installUserLibrary (processor->getAPVTS()) == 0,
-           "user-library migration runs only once");
-    bool userBanksMoved = true;
-    for (const auto& info : list)
+    bool userBanksNotEmbedded = true;
+    for (int i = 0; i < schlagpreset::kKitCount; ++i)
     {
-        if (info.bank == "HRTL DLC" || info.bank == "UNTZKITS" || info.bank == "USER")
-            userBanksMoved = false;
-        if ((info.folderKey == "HRTL DLC" || info.folderKey == "UNTZKITS"
-             || info.folderKey == "USER")
-            && (info.kind != schlag::PresetInfo::Kind::UserPreset
-                || info.embeddedKitIndex < 0))
-            userBanksMoved = false;
+        const juce::String bank (schlagpreset::kKitBank[i]);
+        if (bank == "USER" || bank == "HRTL DLC" || bank == "UNTZKITS")
+            userBanksNotEmbedded = false;
     }
-    check (userBanksMoved, "HRTL DLC / UNTZKITS / USER are user-preset files (not embedded)");
-    check (tempFolder.getChildFile ("USER").getChildFile ("FM_Holz.xml").existsAsFile(),
-           "migrated user-bank preset file remains in place");
-    // Saved user presets in other folders still count as regular user presets.
-    check (tempFolder.getNumberOfChildFiles (juce::File::findDirectories, "*") >= 3,
-           "user preset folder contains bank folders");
+    check (userBanksNotEmbedded, "USER / HRTL DLC / UNTZKITS are not embedded");
+    {
+        // User-folder presets (including folders with those bank names) are
+        // listed only because their XML files exist in the user folder.
+        const int saved = manager.saveUserPreset ("User Folder Test",
+                                                  processor->getAPVTS(), {}, "USER");
+        const int savedIndex = manager.findPresetIndexByName ("User Folder Test");
+        check (saved >= 0 && savedIndex >= 0
+               && manager.getPresets()[(size_t) savedIndex].kind
+                      == schlag::PresetInfo::Kind::UserPreset
+               && manager.getPresets()[(size_t) savedIndex].folderKey == "USER",
+               "USER folder preset loads from user folder only");
+        tempFolder.getChildFile ("USER").deleteRecursively();
+        manager.rescan();
+    }
 
     auto readP = [&processor] (const juce::String& id)
     {
@@ -2620,10 +2614,10 @@ int runPresetsTest()
     check (std::abs (tekknoP8 - (-29.0f)) < 0.5f, "TEKKNO kit p8 offset mapping = -29");
 
     check (manager.loadPreset (libraryIndex, processor->getAPVTS()), "load library kit");
-    const float libP50 = readP ("p50"); // first library kit (USER FM_Holz): 35
+    const float libP50 = readP ("p50"); // first embedded library kit (LXR02 Badonka): 23
     std::cout << "presets: p50 init=" << initP50 << " tekkno=" << tekknoP50
               << " library=" << libP50 << " (p8 init=" << initP8 << " tekkno=" << tekknoP8 << ")\n";
-    check (std::abs (libP50 - 35.0f) < 0.5f, "library kit p50 = 35");
+    check (std::abs (libP50 - 23.0f) < 0.5f, "library kit p50 = 23");
     check (tekknoP50 != initP50 && libP50 != tekknoP50 && libP50 != initP50,
            "different kits give different values");
 
@@ -3460,7 +3454,7 @@ int runPresetBrowserTest(const juce::String& shotPath = {})
     if (! hoverOk)
         folderStepOk = false;
 
-    const bool ok = items >= 167 && open && defaultIsMidDark && folderStepOk;
+    const bool ok = items >= 1 + schlagpreset::kKitCount && open && defaultIsMidDark && folderStepOk;
     std::cout << "presetbrowser: " << (ok ? "OK" : "FAILED") << "\n";
     return ok ? 0 : 2;
 }
@@ -4108,21 +4102,23 @@ int runMorphTest()
         return raw != nullptr ? raw->load() : std::numeric_limits<float>::quiet_NaN();
     };
 
-    // a) morphKitA/B are 167-entry choices matching PresetManager::getPresets().
+    // a) morphKitA/B are 126-entry choices (Init Kit + 125 embedded factory
+    // kits) matching PresetManager::getPresets().
     {
         auto processor = std::make_unique<SchlagAudioProcessor>();
         auto& st = processor->getAPVTS();
-        pm.installUserLibrary (st);
         auto* kitA = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("morphKitA"));
         auto* kitB = dynamic_cast<juce::AudioParameterChoice*> (st.getParameter ("morphKitB"));
         const auto& presets = pm.getPresets();
+        const int embeddedChoices = 1 + schlagpreset::kKitCount;
         bool match = kitA != nullptr && kitB != nullptr
-                     && kitA->choices.size() == 167 && kitB->choices.size() == 167
-                     && (int) presets.size() >= 167;
+                     && (int) kitA->choices.size() == embeddedChoices
+                     && (int) kitB->choices.size() == embeddedChoices
+                     && (int) presets.size() >= embeddedChoices;
         if (match)
         {
             match = kitA->choices[0] == "Init Kit" && kitB->choices[0] == "Init Kit";
-            for (int i = 0; i < 167 && match; ++i)
+            for (int i = 0; i < embeddedChoices && match; ++i)
                 if (kitA->choices[i] != presets[(size_t) i].name
                     || kitB->choices[i] != presets[(size_t) i].name)
                     match = false;
@@ -4133,7 +4129,7 @@ int runMorphTest()
                                        ? kitA->choices[0].toStdString() : std::string ("-"))
                   << " defaults=" << (kitA != nullptr ? kitA->getIndex() : -1) << "/"
                   << (kitB != nullptr ? kitB->getIndex() : -1) << "\n";
-        check (match, "morphKitA/B choices = Init Kit + 166 embedded kits (same order as PresetManager)");
+        check (match, "morphKitA/B choices = Init Kit + 125 embedded kits (same order as PresetManager)");
         check (kitA != nullptr && kitB != nullptr && kitA->getIndex() == 0 && kitB->getIndex() == 1,
                "morphKit defaults A=0 (Init Kit), B=1");
 

@@ -109,9 +109,6 @@ SchlagAudioProcessor::SchlagAudioProcessor()
         voiceMorphPtrs[(size_t) i] = apvts.getRawParameterValue ("voiceMorph" + juce::String (i + 1));
     sentVoiceMorphRaw.fill (-1);
     presetManager.onMorphTargetChanged = [this] { updatePresetMorphTargetFromState(); };
-    // First-run migration: move the embedded user-library banks (USER,
-    // HRTL DLC, UNTZKITS) into Documents/SCHLAG/presets as normal XML presets.
-    presetManager.installUserLibrary (apvts);
     updatePresetMorphTargetFromState();
     midiStartNotePtr = apvts.getRawParameterValue ("midiStartNote");
     midiPadKeyLayoutPtr = apvts.getRawParameterValue ("midiPadKeyLayout");

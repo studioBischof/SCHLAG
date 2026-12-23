@@ -80,8 +80,9 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Header-Undo/Redo auf die Pattern-Historie (`PatternPage::undoEdit()/redoEdit()`), sonst APVTS
 - **Preset-Dropdown** als KLANG-`BrowserPopup`: Root-Reihenfolge Factory-Ordner (`ELABS`,
   `LXR01`, `LXR02`) → Trennlinie → User-Ordner (alle Ordner aus
-  `Documents/SCHLAG/presets`, inklusive der beim ersten Start dorthin exportierten Banken
-  `USER`, `HRTL DLC`, `UNTZKITS`) → Root-Presets ohne Ordner (`Init Kit` zuletzt). Kein
+  `Documents/SCHLAG/presets`; `USER`, `HRTL DLC` und `UNTZKITS` sind nicht eingebettet
+  und erscheinen nur, wenn sie als Ordner im User-Preset-Ordner liegen) → Root-Presets ohne
+  Ordner (`Init Kit` zuletzt). Kein
   synthetischer „My Presets“/„User Presets“-Wrapper; jeder Import landet im User-Ordner.
   Davor/danach Prev/Next (`<`/`>`) über die komplette Browser-Reihenfolge inkl.
   Ordnerwechsel (Wrap am Gesamtanfang/-ende). Pattern Sets erscheinen nur im
@@ -279,21 +280,19 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   internem Clock auch während die DAW läuft (BPM vom Host wird weiter genutzt); `fxClock`
   folgt nicht dem Host-Transport. ON (Default): Sequencer und FX folgen DAW-Start/Stop und
   PPQ wie zuvor; `internalPlaying` wird verdrängt solange der Host läuft.
-- **Preset-Browser / Factory- & User-Bänke:** Factory nur `ELABS` (11 eingebettete Kits),
-  `LXR01` (29, ehemals `LXR01 Factory`) und `LXR02` (85, ehemals `LXR02 Factory`) am
-  Wurzelverzeichnis. Die eingebetteten User-Banken `USER` (6), `HRTL DLC` (16) und
-  `UNTZKITS` (19) werden beim ersten Start (`PresetManager::installUserLibrary`, Marker
-  `Documents/SCHLAG/presets/.user_library_installed`) als XML-Presets nach
-  `Documents/SCHLAG/presets/<bank>/<kit>.xml` exportiert, nie überschrieben und danach
-  wie normale User-Presets gescannt, editiert oder gelöscht. Unter den Factory-Ordnern
-  folgt eine Trennlinie, dann alle User-Ordner aus `Documents/SCHLAG/presets` direkt als
-  Root-Ordner (kein „My Presets“-Wrapper) und danach die Root-Presets ohne Ordner (Init
-  Kit bleibt letzter Root-Eintrag). Alle Importe landen im User-Preset-Ordner
-  `Documents/SCHLAG/presets` und erscheinen dort. Die Slots 0..166 (`Init Kit` +
-  `kKitData`) bleiben in `PresetManager::getPresets()` stabil (migrierte Bank-Kits
-  belegen ihre bisherigen Slots mit `PresetInfo::embeddedKitIndex`);
-  `findPresetIndexForEmbeddedKit()` löst Morph-Kit-Indizes auch nach gelöschten
-  User-Dateien auf, `morphKitA`/`morphKitB` behalten ihre 167 eingebetteten Choices.
+- **Preset-Browser / Factory- & User-Bänke:** Eingebettet sind nur die drei Factory-Bänke
+  `ELABS` (11 Kits), `LXR01` (29, ehemals `LXR01 Factory`) und `LXR02` (85, ehemals `LXR02
+  Factory`) = 125 Kits plus Init Kit. `USER` (6), `HRTL DLC` (16) und `UNTZKITS` (19) sind
+  **nicht** eingebettet (auch nicht in `presets/library/kits.*`) und werden nicht
+  automatisch exportiert: Sie sind ausschließlich normale User-Presets aus
+  `Documents/SCHLAG/presets/<ordner>/*.xml` und erscheinen nur, wenn sie dort liegen.
+  Unter den Factory-Ordnern folgt eine Trennlinie, dann alle User-Ordner aus
+  `Documents/SCHLAG/presets` direkt als Root-Ordner (kein „My Presets“-Wrapper) und
+  danach die Root-Presets ohne Ordner (Init Kit bleibt letzter Root-Eintrag). Alle Importe
+  landen im User-Preset-Ordner `Documents/SCHLAG/presets` und erscheinen dort. Die Slots
+  0..125 (`Init Kit` + `kKitData`) bleiben in `PresetManager::getPresets()` stabil;
+  `findPresetIndexForEmbeddedKit()` löst Morph-Kit-Indizes auf, `morphKitA`/`morphKitB`
+  haben 126 Choices.
 - **Hierarchische Unterlisten-Höhe:** Jede geöffnete Ordner-Spalte darf bis zur verfügbaren
   Panelhöhe (nicht nur bis zur Höhe der Root-Liste) wachsen; lange Unterordnerlisten werden
   entsprechend höher dargestellt/gescrollt.
@@ -354,13 +353,16 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   (oder `<`/`>`) automatisch das zugehörige Set und zeigen den Slot
   (`PresetManager::getPatternLocationsForPreset` liefert ALLE nicht-leeren passenden Slots, kein
   Fallback auf leere; `getPatternLocationForPreset` = `locations.front()`);
-  `CHAPA/CONCRETO/FERRUGEM/MADRUGA` haben kein Pattern. Statistik: 166 eingebettete Kit-Presets
-  (11 ELABS + 155 Library) → 71× genau 1 Pattern, 11 Einträge (6 Kit-Namen: Badonka, Dubees,
-  Faxmach, Loadin, Robowasp, VHS; teils doppelte Preset-Namen) → 2–3 Patterns, 84 → keins;
-  Badonka: 3 Patterns (FACTORY 3 Slot 4, FACTORY 4 Slot 2, FACTORY 5 Slot 13), die anderen 5 je 2;
-  LXR01 Factory (SDCARDIMAGE): 28 ohne Pattern, nur `Electro` matcht auf ELABS ELECTRO; LXR02
-  Factory: 31×1, 11×mehrere, 43×keine; HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter;
-  USER 6×keine; ELABS 7×1 + 4×keine. Innerhalb desselben Projekts wird nur der Slot gewechselt
+  `CHAPA/CONCRETO/FERRUGEM/MADRUGA` haben kein Pattern. Statistik: 125 eingebettete
+  Kit-Presets (11 ELABS + 114 Factory: LXR02 85 + LXR01 29) → 39× genau 1 Pattern,
+  11 Einträge (6 Kit-Namen: Badonka, Dubees, Faxmach, Loadin, Robowasp, VHS; teils doppelte
+  Preset-Namen) → 2-3 Patterns, 75 → keins; Badonka: 3 Patterns (FACTORY 3 Slot 4,
+  FACTORY 4 Slot 2, FACTORY 5 Slot 13), die anderen 5 je 2; LXR01 Factory (SDCARDIMAGE):
+  28 ohne Pattern, nur `Electro` matcht auf ELABS ELECTRO; LXR02 Factory: 31×1, 11×mehrere,
+  43×keine; ELABS 7×1 + 4×keine. Die Pattern-Sets enthalten zusätzlich Kit-Namen der
+  User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER 6×keine);
+  Pattern-Kit-Follow greift dafür nur, wenn die passenden XML-Presets im User-Ordner
+  liegen. Innerhalb desselben Projekts wird nur der Slot gewechselt
   (Bearbeitungen bleiben erhalten); Set-Load und `loadedProject` sind undo-fähig.
 - **`PRESET PATTERN`-Button (SEQ-Seite):** nur sichtbar, wenn dem Preset >1 Pattern zugeordnet ist
   (`PatternPage::setPresetPatternChoices/clearPresetPatternChoices`, Text z. B.
@@ -393,7 +395,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - `<` / `>`-Buttons sitzen direkt nebeneinander rechts neben dem Dropdown; Klick setzt den
   Morph-Regler auf 0 (wie auch ein Wechsel von Kit A über den Regler bzw. das Laden eines neuen
   Kit-A-Presets)
-- Kit-A/B-Auswahl enthält 167 eingebettete Kits (Init Kit + 166 PresetManager-Kits); eigener
+- Kit-A/B-Auswahl enthält 126 eingebettete Kits (Init Kit + 125 Factory-Kits aus ELABS/LXR01/LXR02); eigener
   Browser nur im Header
 - Select-Regler unter dem Dropdown
 - **Kit-A-Overlay** (UI-only, klickdurchlässig, über dem Kit-A-Dropdown): zeigt `RANDOM` nach
@@ -526,8 +528,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
   Screenshots `docs/screenshot-{dark,middark,cream}.png`, `.nojekyll`, Links auf
   `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht (erster Push).
-- **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit eingebetteten Kits
-  (167 inkl. Init Kit), 9 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA) und
+- **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 125 eingebetteten
+  Factory-Kits (126 inkl. Init Kit), 9 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA) und
   importierten/gespeicherten User-Pattern-Sets (`Pattern Sets` → `Factory`/`User Patterns`);
   Suche/Favoriten/Tags/Import bleiben offen (ROADMAP D).
 - **LXR-User-Sample-Oszillatorwellen:** nicht verfügbar (Sample-Wiedergabe in `Oscillator.c` per

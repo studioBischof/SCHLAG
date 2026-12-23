@@ -78,25 +78,24 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   Wert in den Pattern-Bytes und nutzen ihn beim Aktivieren, Balken nur für aktive Steps.
   Details §C.
 - **Presets/Bibliothek:** `PresetManager` + KLANG-`BrowserPopup`; Init Kit, 11 ELABS-Kits
-  sowie die Factory-Banken LXR02 (85) und LXR01 (29) eingebettet. Die 41 User-Library-Kits
-  (USER 6, HRTL DLC 16, UNTZKITS 19) werden beim ersten Start per
-  `PresetManager::installUserLibrary` als XML nach `Documents/SCHLAG/presets/<bank>/`
-  exportiert (Marker `.user_library_installed`) und danach wie normale User-Presets
-  behandelt. Root-Reihenfolge im Browser: Factory-Ordner `ELABS`, `LXR01`, `LXR02`,
+  sowie die Factory-Banken LXR02 (85) und LXR01 (29) eingebettet (= 125 Kits; 126 Choices
+  inkl. Init Kit). Die User-Bänke `USER` (6), `HRTL DLC` (16) und `UNTZKITS` (19) sind
+  **nicht eingebettet** und werden nicht automatisch exportiert: Sie existieren nur als
+  normale XML-Presets in `Documents/SCHLAG/presets/<ordner>/` und erscheinen nur, wenn sie
+  dort liegen. Root-Reihenfolge im Browser: Factory-Ordner `ELABS`, `LXR01`, `LXR02`,
   Trennlinie, alle User-Ordner aus `Documents/SCHLAG/presets`, dann Root-Presets ohne
-  Ordner (Init Kit zuletzt); kein synthetischer „User Presets“/„My Presets“-Wrapper.
+  Ordner (Init Kit zuletzt); kein synthetischer "User Presets"/"My Presets"-Wrapper.
   **9 Factory-Pattern-Sets**
   (7 importierte PatV03 + ELABS + ENTROPIA; 78 nicht-leere Patterns in den importierten Sätzen,
   ELABS 6, ENTROPIA 1) sowie importierte/gespeicherte User-Pattern-Sets in
   `presets/.pattern_sets/<Name>/` (nur im SEQ-`LOAD`-Browser unter `Pattern Sets` →
   `Factory`/`User Patterns`); Preset → Pattern: `PresetManager::getPatternLocationsForPreset` liefert
   ALLE nicht-leeren Pattern-Slots passender Kits (kein Fallback auf leere; `getPatternLocation
-  ForPreset` = `locations.front()`); 166 eingebettete Kit-Presets: 71 → genau 1 Pattern,
-  11 Einträge (6 Kit-Namen: Badonka, Dubees, Faxmach, Loadin, Robowasp, VHS; teils doppelte
-  Preset-Namen) → 2–3 Patterns, 84 → keins. Badonka: 3 Patterns (FACTORY 3 Slot 4, FACTORY 4
-  Slot 2, FACTORY 5 Slot 13), die anderen 5 je 2. LXR01 Factory (SDCARDIMAGE): 28 ohne Pattern,
-  nur `Electro` matcht per Name auf ELABS ELECTRO; LXR02 Factory: 31×1, 11×mehrere, 43×keine;
-  HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER 6×keine; ELABS 7×1 + 4×keine.
+  ForPreset` = `locations.front()`); eingebettet sind 125 Factory-Kit-Presets: LXR02 Factory
+  31×1, 11×mehrere, 43×keine; LXR01 Factory (SDCARDIMAGE) 28 ohne Pattern, nur `Electro`
+  matcht per Name auf ELABS ELECTRO; ELABS 7×1 + 4×keine. Die Pattern-Sets nennen zusätzlich
+  Kit-Namen der User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER
+  6×keine), die nur matchen, wenn die passenden XMLs im User-Ordner liegen.
   SEQ-Seite hat einen `PRESET PATTERN`-Button (nur sichtbar bei >1 zugeordneten Patterns;
   `PatternPage::setPresetPatternChoices/clearPresetPatternChoices`, Text z. B.
   `FACTORY 3  P05  (1/3)`), Klick zyklisiert durch alle zugeordneten Patterns (lädt bei Bedarf
@@ -130,8 +129,8 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   u. a. TiltEq-DC-Clamp, `clockSync`-Division durch 0, Decay-EG-NaN bei Slope 127,
   Snare-/Compressor-Sättigung, Ringmod-Mono-Fix, MIDI-CC-Bounds (`[0x100]`), NRPN-Guard,
   Euklid-Guards und Länge 16 statt 0.
-- **Morph + Voice-Copy (Paket B.1/B.2, 21.12.2026):** `morphKitA/B` mit 167 eingebetteten
-  PresetManager-Kits; echte Firmware-Interpolation `morphedEngineValue` (nur bei `morphOn` ON und
+- **Morph + Voice-Copy (Paket B.1/B.2, 21.12.2026):** `morphKitA/B` mit 126 eingebetteten
+  PresetManager-Choices (Init Kit + 125 Factory-Kits); echte Firmware-Interpolation `morphedEngineValue` (nur bei `morphOn` ON und
   `morph > 0`, exkl. Mod-Targets/161–166/215–220); Kit-A-Auswahl lädt das Preset;
   **Voice-Solo für Morph:** `morphVoice1..6` (DR1/DR2/DR3/SNR/CYM/HAT, Default alle ON) – in der
   MORPH-Karte als Schalter `Only for selected Voice` (Klick = Solo, Ctrl/Shift-Klick =
@@ -303,7 +302,7 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
 - **Landing Page (22.12.2026):** `docs/index.html` neu (analog KLANG `docs/index.html`, gleiche
   Mid-Dark-Optik/Sections Header/Hero/Screenshot mit Theme-Switch/Features/Download & Install/Docs/
   Footer) mit SCHLAG-Inhalten (Version 0.2.0-alpha, Windows x64, VST3+CLAP+Standalone, 6 Voices/LXR-Firmware,
-  7×64 Sequencer, 167 Kits, 9 Pattern-Sets, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
+  7×64 Sequencer, 126 eingebettete Factory-Kits, 9 Pattern-Sets, Morph/I feel lucky, FX-Sends/Drive/Compressor/Multi-Out, KLANG-UI,
   Multi-Instanz); Screenshots `docs/screenshot-dark.png`, `docs/screenshot-middark.png`,
   `docs/screenshot-cream.png` (aus SCHLAGMockup Drum-1-Snapshot); `docs/.nojekyll`; Inline-Burst-SVG
   (28-Punkt-Polygon + Richtungs-Echo aus SchlagLogo) in Brand/H1/Favicon; Theme-Switch-JS Dark/Mid-Dark/Cream; Links
@@ -395,8 +394,8 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
 ## B. Morph & Voice-Funktionen (B.1/B.2/B.5/B.6 erledigt 21.12.2026; offen B.3/B.4)
 
 1. **Morph-Seite — erledigt**
-   - `morphKitA/B` sind `AudioParameterChoice` mit 167 eingebetteten PresetManager-Namen
-     (`morphPresetNames()`: Init Kit + `kKitName[0..165]`, Reihenfolge = `PresetManager::getPresets()`).
+   - `morphKitA/B` sind `AudioParameterChoice` mit 126 eingebetteten Factory-Namen
+     (`morphPresetNames()`: Init Kit + `kKitName[0..124]`, Reihenfolge = `PresetManager::getPresets()`).
    - `src/model/Morph.h`: `morphValue` (exakte Firmware-Formel `a + (b-a)*x/256` mit `frac<0x7f`),
      `morphAmount255`, `embeddedPresetKitData`, `morphsParam` (ohne Mod-Targets, 161–166, 215–220),
      `morphedEngineValue`; `PluginProcessor::syncParameters` wendet Morph nur bei `morphOn` ON und
@@ -435,7 +434,7 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
      Transaktionen + sofortiger Flush für `Morph On`, `Morph Voices`, `Select Kit A/B` und
      `Save Morph to Kit A`; `parameterChanged("morphKitA")` flusht Kit-Load + `morph=0` sofort;
      Preview bleibt UI-only ohne Undo.
-   - Test: `SCHLAGRender --morph` (167 Choices, Defaults 0/1; Render morph=0 rms 0.0807 vs.
+   - Test: `SCHLAGRender --morph` (126 Choices, Defaults 0/1; Render morph=0 rms 0.0807 vs.
      morph=100 rms 0.1164, diffRms 0.1305; morphOn OFF identisch zu 0; Save/Roundtrip + morph=0;
      Kit-A-Load; State-Restore ohne Reload; Voice-Solo: nur DR1 → Drum1 diffRms 0.1305, Snare
      identisch; alle aus = wie alle an; Save nur DR1 lässt Drum2 unverändert),
@@ -558,13 +557,12 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
      keine Location bei leerer Liste). ELABS-Kits TEKKNO..MINIMAL → ELABS Slots 0..5, NTRPBT1 →
      ENTROPIA Slot 0; CHAPA/CONCRETO/FERRUGEM/MADRUGA haben kein Pattern. Library-Kits mit
      passendem Kit-Namen werden ebenfalls gemappt (auch mehrfach).
-     **Statistik/Mehrfach-Presets:** 166 eingebettete Kit-Presets (11 ELABS + 155 Library):
-     71 Einträge → genau 1 Pattern, 11 Einträge (6 Kit-Namen: Badonka, Dubees, Faxmach, Loadin,
-     Robowasp, VHS; teils doppelte Preset-Namen) → 2–3 Patterns, 84 → keins. Badonka: 3 Patterns
-     (FACTORY 3 Slot 4, FACTORY 4 Slot 2, FACTORY 5 Slot 13); die anderen 5 je 2. LXR01 Factory
-     (SDCARDIMAGE): 28 ohne Pattern, nur `Electro` matcht per Name auf ELABS ELECTRO; LXR02
-     Factory: 31×1, 11×mehrere, 43×keine; HRTL DLC 16×1; UNTZKITS 16×1 + 3×
-     In??kit?-Platzhalter; USER 6×keine; ELABS 7×1 + 4×keine.
+     **Statistik/Mehrfach-Presets:** eingebettet sind 125 Factory-Kit-Presets (11 ELABS + 114
+     Library: LXR02 85 + LXR01 29): LXR02 Factory 31×1, 11×mehrere, 43×keine; LXR01 Factory
+     (SDCARDIMAGE) 28 ohne Pattern, nur `Electro` matcht per Name auf ELABS ELECTRO; ELABS
+     7×1 + 4×keine. Die Pattern-Sets nennen zusätzlich Kit-Namen der User-Bänke (HRTL DLC 16×1;
+     UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER 6×keine), die nur matchen, wenn die
+     passenden XMLs im User-Ordner liegen.
    - `SchlagEditorComponent::loadPresetAt()` (Header-Dropdown/Browser und `<`/`>`-Step) lädt bei
      Preset mit Pattern automatisch das zugehörige Projektset (falls `loadedProject()` abweicht;
      `loadProjectPatterns` setzt `loadedProject`, `beginEditAll` = undo-fähig inkl. `loadedProject`
@@ -607,10 +605,11 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
 
 ## D. Presets / Bibliothek
 
-1. **Factory-Presets kuratieren (zurückgestellt, User-Entscheidung):** aktuell sind die 155
-   importierten Kits *User Presets*; `ELABS` (11) und `Factory` (Init Kit) provisorisch. Später
-   festlegen, welche Kits echte Factory-Presets werden (Mapping in
-   `tools/gen_preset_data.py`/`PresetManager::buildList` über Bank-Metadaten).
+1. **Factory-Presets kuratieren (zurückgestellt, User-Entscheidung):** eingebettet sind
+   derzeit nur `ELABS` (11), `LXR01` (29) und `LXR02` (85); `USER`, `HRTL DLC` und `UNTZKITS`
+   sind reine User-Ordner-Presets in `Documents/SCHLAG/presets` und werden nur auf
+   ausdrückliche Ansage zur Factory übernommen (Mapping in `tools/gen_preset_data.py` /
+   `PresetManager::buildList` über Bank-Metadaten).
 2. **Preset-Umfang:** Presets speichern nur den Sound-State (APVTS, inkl. FX/Master); Patterns
    nicht. Bei KIT FOLLOW ON lädt der aus dem Haupt-Preset-Dropdown gewählte Kit-Preset über
    `PresetManager::getPatternLocationsForPreset` das zugehörige Projektset + Pattern

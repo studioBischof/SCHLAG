@@ -114,14 +114,14 @@ wins over the saved UI state.
 > continue from the last entry of a folder into the first entry of the next
 > folder (and backwards into the previous folder); Init Kit at the root is
 > included. The folder tree starts with the three installed factory banks
-> `ELABS`, `LXR01` and `LXR02`, followed by a divider line, then the user
-> folders under `Documents/SCHLAG/presets` (including the user-library banks
-> `USER`, `HRTL DLC` and `UNTZKITS`, which are exported there automatically on
-> first start), then presets without a folder (Init Kit last). Subfolder
+> `ELABS`, `LXR01` and `LXR02`, followed by a divider line, then every user
+> folder under `Documents/SCHLAG/presets`, then presets without a folder (Init
+> Kit last). `USER`, `HRTL DLC` and `UNTZKITS` are not embedded: they appear
+> only when those folders/files exist in `Documents/SCHLAG/presets`. Subfolder
 > columns may be taller than the root list (up to the available panel height).
 >
 > **Use:** Audition kits quickly across the whole library and your own presets,
-> or open the browser to reach the three factory banks and your user preset
+> or open the browser to reach the three factory banks and the user preset
 > folders (Pattern Sets are only listed in the sequencer's LOAD browser, not in
 > this preset dropdown).
 >
@@ -253,40 +253,38 @@ left, entries on the right, description side card, sorted folders and entries.
 
 ### Factory Kits and Pattern Sets
 
-> **What:** Only three factory banks are installed at the root:
+> **What:** Only three factory banks are embedded at the root:
 > **`ELABS`** (11 embedded ELABS kits), **`LXR01`** (29 kits) and **`LXR02`**
-> (85 kits). Below them a divider separates the user folders under
-> `Documents/SCHLAG/presets` (including **USER**, **HRTL DLC** and
-> **UNTZKITS**) and then the presets that live in no folder (including **Init
-> Kit** at the end); there is no extra My Presets wrapper folder. On first
-> start the embedded user-library banks **USER** (6), **HRTL DLC** (16) and
-> **UNTZKITS** (19) are exported once as normal XML preset files into
-> `Documents/SCHLAG/presets/<bank>/` (marker `.user_library_installed`), so
-> they become ordinary, editable user folders. **Pattern Sets** are the 9
-> built-in sets (7 imported ELABS RLX projects plus the built-in ELABS set
-> with 6 kits and the ENTROPIA set; imported LXR project folders and saved
-> user pattern sets add entries under `User Patterns`).
+> (85 kits) — 125 kits plus Init Kit. `USER`, `HRTL DLC` and `UNTZKITS` are
+> **not embedded**; they exist only as normal user preset files in
+> `Documents/SCHLAG/presets/<folder>/` when present. Below the factory
+> folders a divider separates every user folder under
+> `Documents/SCHLAG/presets` and then the presets that live in no folder
+> (including **Init Kit** at the end); there is no extra My Presets wrapper
+> folder. **Pattern Sets** are the 9 built-in sets (7 imported ELABS RLX
+> projects plus the built-in ELABS set with 6 kits and the ENTROPIA set;
+> imported LXR project folders and saved user pattern sets add entries under
+> `User Patterns`).
 >
 > **Effect:** Factory presets are read-only embedded sounds; user-folder
-> entries (including the exported user-library banks and every import) are
-> loaded from `Documents/SCHLAG/presets`, and each folder appears directly at
-> the top level of the preset browser. All imports land in that user preset
-> folder. Pattern sets replace all 64 pattern slots in the `PatternModel` and
-> mark them dirty for the engine. Pattern Sets are listed in the sequencer's
-> **LOAD** browser (`Pattern Sets` folder with `Factory` and `User Patterns`
-> subfolders), not in the normal preset dropdown; the normal dropdown lists
-> kits/presets, and selecting a preset loads the pattern set associated with
-> its kit when KIT FOLLOW is on. Loading a pattern set from the LOAD browser
-> never changes the current kit.
+> entries (including `USER`, `HRTL DLC`, `UNTZKITS` when present, and every
+> import) are loaded from `Documents/SCHLAG/presets`, and each folder appears
+> directly at the top level of the preset browser. All imports land in that
+> user preset folder. Pattern sets replace all 64 pattern slots in the
+> `PatternModel` and mark them dirty for the engine. Pattern Sets are listed
+> in the sequencer's **LOAD** browser (`Pattern Sets` folder with `Factory`
+> and `User Patterns` subfolders), not in the normal preset dropdown; the
+> normal dropdown lists kits/presets, and selecting a preset loads the pattern
+> set associated with its kit when KIT FOLLOW is on. Loading a pattern set from
+> the LOAD browser never changes the current kit.
 >
 > **Use:** Start from classic LXR/ELABS kits, use a full pattern set as a
 > starting point, or load a clean Init Kit and build a drum kit from scratch.
 >
-> **Details:** `kKitCount` embedded entries plus Init Kit give **167** presets
-> available to the Morph Kit A/B selectors (Init Kit + 166 embedded kits).
-> The exported user-library kits keep their original slots in the preset list
-> (so preset/Morph indices stay stable) and can be deleted or edited from the
-> user folder afterwards.
+> **Details:** 125 embedded factory kits plus Init Kit give **126** presets
+> available to the Morph Kit A/B selectors (Init Kit + 125 embedded kits).
+> User-folder presets (`USER`, `HRTL DLC`, `UNTZKITS` and your own presets) are
+> loaded from disk and are not part of the embedded kit table.
 > Pattern-set names carry their non-empty pattern count in the name (for
 > example `ELABS (6)`); no separate `N patterns` subtitle line is shown.
 > The 9 built-in sets are: 7 imported ELABS RLX projects, ELABS (`TEKKNO`,
@@ -305,8 +303,9 @@ left, entries on the right, description side card, sorted folders and entries.
 > `Documents/SCHLAG/presets` (with optional subfolders). Folder entries are
 > shown directly in the preset browser's user section after the divider; root
 > XML files are shown as presets without a folder. There is no extra
-> `My Presets` wrapper folder. On first start the embedded user-library banks
-> `USER`, `HRTL DLC` and `UNTZKITS` are placed there as normal XML files.
+> `My Presets` wrapper folder. `USER`, `HRTL DLC` and `UNTZKITS` are ordinary
+> user folders in this location and are never embedded or recreated by the
+> plugin.
 >
 > **Effect:** The user preset folder is scanned recursively and cached by
 > path + modification time + size; `Rescan Folder` or reopening the browser
@@ -317,9 +316,9 @@ left, entries on the right, description side card, sorted folders and entries.
 >
 > **Details:** Each preset XML carries its name, description, folder (`folderKey`)
 > and the complete parameter state. Save As creates subfolders when needed;
-> saving into an existing name in the same folder overwrites that preset. The
-> exported bank files are ordinary user presets: edits and deletions persist
-> (the first-run marker prevents recreating deleted kits).
+> saving into an existing name in the same folder overwrites that preset.
+> User folders that are removed or renamed on disk disappear/change in the
+> browser on the next rescan; deleting a user bank does not bring it back.
 
 <a id="Preset Context Menu"></a>
 
@@ -1878,7 +1877,8 @@ above the voice knobs are gone.
 ### Kit A and Kit B selectors
 
 > **What:** Each card has a drop-down, `<` / `>` buttons and a `Select` knob
-> listing the **167** embedded kits (Init Kit + 166 kits). The Kit A
+> listing the **126** embedded factory kits (Init Kit + 125 kits from ELABS,
+> LXR01 and LXR02). The Kit A
 > selector also has a status overlay that can show `RANDOM` or
 > `Saved Morph Kit`.
 >

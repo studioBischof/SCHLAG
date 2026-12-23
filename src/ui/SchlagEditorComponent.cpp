@@ -479,9 +479,9 @@ polyui::BrowserFolderNode buildPresetBrowserTree (schlag::PresetManager& pm,
                 addPresetEntry(elabs, i);
     }
 
-    // Factory banks LXR01 and LXR02 remain embedded at the root. The
-    // user-library banks (USER, HRTL DLC, UNTZKITS) live as XML files in the
-    // user preset folder and are added by the user-preset loop below.
+    // Factory banks ELABS, LXR01 and LXR02 are embedded at the root. Every
+    // other bank/folder (including USER, HRTL DLC, UNTZKITS) is user-folder
+    // content and added by the user-preset loop below.
     for (int i = 0; i < (int) list.size(); ++i)
     {
         if (list[(size_t) i].folder != "User Presets")
@@ -1628,10 +1628,10 @@ void SchlagEditorComponent::loadPresetAt(int index)
         updateCurrentPresetDescription();
 
         // A main preset change behaves like loading the preset into Kit A:
-        // embedded kits (and their migrated user-library copies) map 1:1 to
-        // the morphKitA choices (0 = Init Kit, kitIndex + 1 = embedded kit),
-        // so select that entry (the processor then reloads it and resets the
-        // morph amount) and always return the morph engine to its start state.
+        // embedded factory kits map 1:1 to the morphKitA choices (0 = Init
+        // Kit, kitIndex + 1 = embedded kit), so select that entry (the
+        // processor then reloads it and resets the morph amount) and always
+        // return the morph engine to its start state.
         if (auto* kitA = dynamic_cast<juce::AudioParameterChoice*> (
                 apvts.getParameter ("morphKitA")))
         {
@@ -1644,8 +1644,6 @@ void SchlagEditorComponent::loadPresetAt(int index)
                     morphChoice = 0;
                 else if (info.kitIndex >= 0)
                     morphChoice = info.kitIndex + 1;
-                else if (info.embeddedKitIndex >= 0)
-                    morphChoice = info.embeddedKitIndex + 1;
             }
             if (morphChoice >= 0 && morphChoice < kitA->choices.size()
                 && kitA->getIndex() != morphChoice)

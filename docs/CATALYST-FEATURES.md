@@ -5,7 +5,7 @@
 `brendanclarke/LXR`) gegenüber SCHLAG/LXR-02 und Backlog für die nächste Session,
 damit die importierten LXR-01/Catalyst-Presets vollständig wie im Original laufen.
 **Status:** Analyse + Priorisierung. **Umgesetzt am 23.12.2026:** User-Samples
-(9 Catalyst-WAVs eingebettet + eigener Settings-Import), Sample-Wiedergabe in der
+(9 Catalyst-WAVs eingebettet + automatischer Sample-Ordner/`SCAN SAMPLE FOLDER` statt Import), Sample-Wiedergabe in der
 Engine, eigene Morph-Ziele pro Preset (`.ALL`/`.PRF` v4/5; Block wird
 importiert/gespeichert), Per-Voice-Morph-Regler inkl. Master (zielt immer auf
 die gewählte embedded `KIT B`) inkl. Locks 230–235 und
@@ -47,7 +47,7 @@ aus `https://github.com/brendanclarke/LXR`; `docs/FIRMWARE-IDEAS.md` §1.1.
 | Sound-Parameter 1–220 | Kits/Sound-Params | identisch als `p1..p220` importiert | Basis funktioniert |
 | User-Samples | bis 248 Samples, 1-Shot (`SAMPLES/`) oder Loop (`LOOPS/`), Wellenwerte > 5, FM mit Samples, globale Osc-Wave-Interpolation | nicht vorhanden (`Oscillator.c` Sample-Wiedergabe `#if 0`) | nur `Ogit3` betroffen; die 9 WAVs sind nicht importiert |
 | **Morph-Endpunkte pro Preset** | zweiter 512-Byte-Block in `.ALL`/`.PRF` Version 4/5 (`parameters2[]`) | Import kopiert nur den Kit-Block (221 Bytes), verwirft den Morph-Block | **alle 6 importierten Kits** betroffen |
-| **Per-Voice-Morph** | eigener Morphwert 0..255 je Stimme (Params 230–235: `PAR_MORPH_DRUM1..HIHAT`), setzbar per PERF, Step-Lock, Velocity-Mod, LFO-Mod, CC1 | nur globaler Morph A→B über die 167 eingebetteten Kits | 3 Locks in `P003.ALL` betroffen |
+| **Per-Voice-Morph** | eigener Morphwert 0..255 je Stimme (Params 230–235: `PAR_MORPH_DRUM1..HIHAT`), setzbar per PERF, Step-Lock, Velocity-Mod, LFO-Mod, CC1 | nur globaler Morph A→B über die 126 eingebetteten Factory-Kits (Init + 125) | 3 Locks in `P003.ALL` betroffen |
 | One-Shot-LFOs | `si1`, `tr1`, `sq1`, `rmp1`, `rnd1`, `xtr`/`xt1`; Offset als Pre-Trigger-Delay; Rect invertiert; Noise hält Wert | 8 kontinuierliche Wellen (`sin, tri, sup, sdn, sqr, rnd, xup, xdn`) | in den vorhandenen Kits nicht genutzt (Werte ≤ 7) |
 | Track-Timing-Scale | 56-Byte-Scale-Block (8 Patterns × 7 Tracks) in `.ALL`/`.PRF`/`.PAT` | Offset wird gelesen, aber ignoriert | in den 9 Sets alles 0/Default |
 | Pattern-Chain | 16 Bytes `next/repeat` je Pattern | Import ignoriert Chain | in den 9 Sets Default (`(i, 0)`) |
@@ -125,7 +125,7 @@ Geprüft: 6 importierte User-XML-Kits, 9 importierte Pattern-Sets (Quellen
      Target“).
    - Akzeptanz: `Orgty`/`Ogit3`/`AutomAll` laden, `morph=100` liefert die Werte
      des Morph-Blocks (mindestens stichprobenartig p-Werte + klanglich); Save/
-     Load-Roundtrip erhält das Ziel; bestehende 167-Kit-Morph-Tests bleiben grün.
+     Load-Roundtrip erhält das Ziel; bestehende 126-Kit-Morph-Tests bleiben grün.
 2. **Per-Voice-Morph (Params 230–235)**
    - 6 neue Morphwerte je Stimme (0..255 bzw. APVTS-äquivalent) + Engine-Layer:
      jede Stimme interpoliert zwischen `p`-Wert und ihrem Morph-Endpunktwert mit

@@ -23,8 +23,8 @@ namespace
 {
 // Display names of the three installed factory banks. The raw library
 // folders keep their names: FACTORY = LXR-02 factory SD image, SDCARDIMAGE =
-// old LXR-01 SD card kits. The embedded user-library banks (USER, HRTL DLC,
-// UNTZKITS) are moved into the user preset folder as XML presets on first use.
+// old LXR-01 SD card kits. USER, HRTL DLC and UNTZKITS are user-folder
+// content only and are never embedded.
 juce::String bankDisplayName (const juce::String& bank)
 {
     if (bank == "FACTORY")
@@ -32,11 +32,6 @@ juce::String bankDisplayName (const juce::String& bank)
     if (bank == "SDCARDIMAGE")
         return "LXR01";
     return bank;
-}
-
-bool isEmbeddedUserBank (const juce::String& bank)
-{
-    return bank == "USER" || bank == "HRTL DLC" || bank == "UNTZKITS";
 }
 
 juce::String cleanPresetSegment (const juce::String& raw)
@@ -606,48 +601,6 @@ void PresetManager::revealUserFolder() const
     getUserFolder().revealToUser();
 }
 
-int PresetManager::installUserLibrary (juce::AudioProcessorValueTreeState& apvts)
-{
-    const auto root = getUserFolder();
-    root.createDirectory();
-    const auto marker = root.getChildFile (".user_library_installed");
-    if (marker.existsAsFile())
-        return 0;
-
-    int written = 0;
-    std::map<juce::String, int> occurrences;
-    for (int i = 0; i < schlagpreset::kKitCount; ++i)
-    {
-        const juce::String bank (schlagpreset::kKitBank[i]);
-        if (! isEmbeddedUserBank (bank))
-            continue;
-        const auto bankFolder = root.getChildFile (bank);
-        bankFolder.createDirectory();
-        const juce::String kitName (schlagpreset::kKitName[i]);
-        const auto base = sanitizeFileStem (kitName);
-        const int occurrence = occurrences[bank + "|" + base]++;
-        const auto stem = occurrence == 0
-                              ? base
-                              : base + " " + juce::String (occurrence + 1);
-        const auto target = bankFolder.getChildFile (stem + ".xml");
-        if (target.existsAsFile())
-            continue;
-
-        LxrKitFile kit;
-        kit.name = kitName;
-        std::memcpy (kit.data.data(),
-                     schlagpreset::kKitData
-                         + (size_t) i * (size_t) schlagpreset::kKitSize,
-                     kit.data.size());
-        auto xml = makePresetXmlFromLxrKit (kit, kitName, apvts);
-        if (xml != nullptr && target.replaceWithText (xml->toString()))
-            ++written;
-    }
-    marker.replaceWithText ("1");
-    rescan();
-    return written;
-}
-
 void PresetManager::rescan()
 {
     loadUserProjects();
@@ -770,56 +723,25 @@ void PresetManager::buildList()
     }
     userPresetCache = std::move (newCache);
 
-    // Init Kit + the embedded kKitData entries in their stable order (matches
-    // morphPresetNames()/embeddedPresetKitData()). The user-library banks
-    // (USER, HRTL DLC, UNTZKITS) live as XML files in the user preset folder
-    // after the first-run migration; their scanned files take the original
-    // embedded slots here, so morph/preset indices stay stable. Factory banks
-    // ELABS, LXR01 and LXR02 remain embedded.
+    // Init Kit + the embedded factory kits in their stable order (matches
+    // morphPresetNames()/embeddedPresetKitData()). Only ELABS, LXR01 and LXR02
+    // are embedded; USER, HRTL DLC and UNTZKITS are user-folder presets only
+    // and are appended with the scanned user preset files below.
     presets.push_back ({ PresetInfo::Kind::InitKit, -1, "Factory", {}, "Init Kit", {} });
-    std::vector<bool> usedUserEntry (scanned.size(), false);
     for (int i = 0; i < schlagpreset::kKitCount; ++i)
     {
         const bool elabs = i < schlagpreset::kElabsKitCount;
-        const juce::String rawBank (schlagpreset::kKitBank[i]);
-        if (! elabs && isEmbeddedUserBank (rawBank))
-        {
-            const juce::String bank = bankDisplayName (rawBank);
-            const juce::String kitName (schlagpreset::kKitName[i]);
-            int matched = -1;
-            for (int s = 0; s < (int) scanned.size(); ++s)
-            {
-                if (usedUserEntry[(size_t) s])
-                    continue;
-                const auto& candidate = scanned[(size_t) s];
-                if (candidate.folderKey != bank)
-                    continue;
-                if (! candidate.name.trim().equalsIgnoreCase (kitName.trim()))
-                    continue;
-                matched = s;
-                break;
-            }
-            if (matched < 0)
-                continue; // user deleted this bank kit from the preset folder
-            usedUserEntry[(size_t) matched] = true;
-            PresetInfo info = scanned[(size_t) matched];
-            info.embeddedKitIndex = i;
-            presets.push_back (std::move (info));
-            continue;
-        }
-
         PresetInfo info;
         info.kind = elabs ? PresetInfo::Kind::FactoryKit : PresetInfo::Kind::LibraryKit;
         info.kitIndex = i;
         info.folder = elabs ? juce::String ("ELABS") : juce::String ("User Presets");
         if (! elabs)
-            info.bank = bankDisplayName (rawBank);
+            info.bank = bankDisplayName (schlagpreset::kKitBank[i]);
         info.name = schlagpreset::kKitName[i];
         presets.push_back (std::move (info));
     }
-    for (int s = 0; s < (int) scanned.size(); ++s)
-        if (! usedUserEntry[(size_t) s])
-            presets.push_back (std::move (scanned[(size_t) s]));
+    for (auto& info : scanned)
+        presets.push_back (std::move (info));
 }
 
 bool PresetManager::applyKit (const unsigned char* kit, juce::AudioProcessorValueTreeState& apvts) const
@@ -1851,17 +1773,10 @@ int PresetManager::findPresetIndexForEmbeddedKit (int embeddedPresetIndex) const
     for (int i = 0; i < (int) presets.size(); ++i)
     {
         const auto& info = presets[(size_t) i];
-        if (info.kind == PresetInfo::Kind::FactoryKit
-            || info.kind == PresetInfo::Kind::LibraryKit)
-        {
-            if (info.kitIndex == kitIndex)
-                return i;
-        }
-        else if (info.kind == PresetInfo::Kind::UserPreset
-                 && info.embeddedKitIndex == kitIndex)
-        {
+        if ((info.kind == PresetInfo::Kind::FactoryKit
+             || info.kind == PresetInfo::Kind::LibraryKit)
+            && info.kitIndex == kitIndex)
             return i;
-        }
     }
     return -1;
 }

@@ -11,7 +11,8 @@ Mirrors LXR-02/src/library.rs:
     empty pattern; only folders with at least one non-empty pattern count.
 
 Outputs (presets/library/):
-  kits.bin        unique library kits, 247 bytes each
+  kits.bin        unique factory library kits, 247 bytes each (USER, HRTL DLC
+                  and UNTZKITS are user-folder content only and are NOT embedded)
   kits.tsv        bank<TAB>name per kit (same order)
   patterns.bin    64 slots x 3663 bytes per project
   projects.tsv    name<TAB>present<TAB>nonEmpty<TAB>kits
@@ -272,10 +273,13 @@ def main() -> None:
     out_dir = ROOT / "presets" / "library"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # ---- kits (dedupe against the embedded ELABS kits, like LXR-02/kits.rs)
+    # ---- kits (dedupe against the embedded ELABS kits, like LXR-02/kits.rs;
+    # USER, HRTL DLC and UNTZKITS stay user-folder content and are never embedded)
+    user_only_banks = {"USER", "HRTL DLC", "UNTZKITS"}
     builtin = (ROOT / "presets" / "lxr_kits.bin").read_bytes()
     builtin_data = {builtin[i * KIT_SIZE : (i + 1) * KIT_SIZE] for i in range(len(builtin) // KIT_SIZE)}
-    kits = [k for k in scan_kits(source) if k[2] not in builtin_data]
+    kits = [k for k in scan_kits(source)
+            if k[2] not in builtin_data and k[0] not in user_only_banks]
 
     (out_dir / "kits.bin").write_bytes(b"".join(k[2] for k in kits))
     (out_dir / "kits.tsv").write_text(

@@ -1,11 +1,11 @@
 #pragma once
 
 // Preset / kit browser model:
-//  - Init Kit and the 11 embedded ELABS kits (src/PresetData.h)
-//  - the kits imported from the ELABS RLX user library, listed as USER PRESETS
-//    for now (their original bank is kept in PresetInfo::bank); which kits
-//    become the final factory preset set is decided later
-//  - presets saved as XML in Documents/SCHLAG/presets ("My Presets")
+//  - Init Kit and the 125 embedded factory kits (src/PresetData.h):
+//    11 ELABS kits + 85 LXR02 (raw FACTORY) + 29 LXR01 (raw SDCARDIMAGE).
+//    USER, HRTL DLC and UNTZKITS are NOT embedded; they are user-folder
+//    presets only (XML under Documents/SCHLAG/presets/<folder>/).
+//  - presets saved as XML in Documents/SCHLAG/presets
 //  - pattern sets imported from the ELABS RLX projects (PatV03, embedded as
 //    SchlagPatterns binary data) that can be loaded into the PatternModel
 //
@@ -41,9 +41,6 @@ struct PresetInfo
     juce::File file; // UserPreset only
     juce::String folderKey; // UserPreset only: relative subfolder under the presets root ("" = root)
     juce::String description; // optional description shown in the preset browser / tooltip
-    // Embedded kit index (0..kKitCount-1) for UserPresets exported from the
-    // embedded user-library banks (USER, HRTL DLC, UNTZKITS); -1 otherwise.
-    int embeddedKitIndex = -1;
 };
 
 class PresetManager
@@ -62,13 +59,6 @@ public:
     juce::File getUserFolder() const;
     void ensureUserFolder() const;
     void revealUserFolder() const;
-
-    // First-run migration: exports the embedded user-library banks (USER,
-    // HRTL DLC, UNTZKITS) as normal user preset XML files below the user
-    // preset folder (<presets>/<bank>/<kit>.xml) once, then rescans. Existing
-    // files are never overwritten; a marker prevents re-creating deleted kits.
-    // Returns the number of XML files written.
-    int installUserLibrary (juce::AudioProcessorValueTreeState& apvts);
 
     // Rebuilds the preset list (factory kits + user preset files).
     void rescan();
@@ -142,7 +132,7 @@ public:
 
     // Resolves a morph-kit index (0 = Init Kit, 1..kKitCount = embedded kit
     // order of morphPresetNames()/embeddedPresetKitData()) to the current
-    // getPresets() index, even when the kit lives in a user preset file.
+    // getPresets() index.
     int findPresetIndexForEmbeddedKit (int embeddedPresetIndex) const;
 
     // Kit-follow: loads the kit mapped to a pattern slot (from the loaded
