@@ -203,8 +203,9 @@
 
   /* ---------- Screenshot ---------- */
   .shot {
+    width: fit-content;
+    max-width: calc(100% - 40px);
     margin: 0 auto;
-    max-width: 780px;
     padding: 12px;
     background: var(--panel);
     border: 1px solid var(--line);
@@ -214,7 +215,8 @@
 
   .shot img {
     display: block;
-    width: 100%;
+    width: auto;
+    max-width: 100%;
     height: auto;
     border-radius: var(--radius-control);
     border: 1px solid var(--line);
@@ -702,6 +704,35 @@
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
   }
+
+  // Show the screenshot at one image pixel per device pixel so the native
+  // editor capture stays razor sharp on HiDPI/zoomed displays and is never
+  // scaled up by the layout. Smaller viewports still cap it via max-width.
+  function syncShotSize() {
+    const naturalWidth = img.naturalWidth || Number(img.getAttribute('width'));
+    if (!naturalWidth) return;
+    const ratio = window.devicePixelRatio || 1;
+    img.style.width = `${naturalWidth / ratio}px`;
+  }
+
+  let dprQuery = null;
+  function onDprChange() {
+    syncShotSize();
+    watchDpr();
+  }
+  function watchDpr() {
+    if (dprQuery) {
+      if (dprQuery.removeEventListener) dprQuery.removeEventListener('change', onDprChange);
+      else if (dprQuery.removeListener) dprQuery.removeListener(onDprChange);
+    }
+    dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    if (dprQuery.addEventListener) dprQuery.addEventListener('change', onDprChange);
+    else if (dprQuery.addListener) dprQuery.addListener(onDprChange);
+  }
+
+  if (img.complete) syncShotSize();
+  img.addEventListener('load', syncShotSize);
+  watchDpr();
 
   buttons.forEach(button => {
     button.addEventListener('click', () => selectTheme(button.dataset.theme));
