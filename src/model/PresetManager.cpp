@@ -157,12 +157,26 @@ bool parseLxrKitFile (const juce::File& file, LxrKitFile& kit)
         return false;
     const auto* bytes = static_cast<const uint8_t*> (block.getData());
     juce::String raw;
+    bool lastWasSpace = true;
     for (int i = 0; i < 8 && i < size; ++i)
     {
         const uint8_t c = bytes[i];
         if (c == 0)
             break;
-        raw << (c >= 32 && c < 127 ? (char) c : '?');
+        // Drop '?' and non-ASCII/control leftovers from broken encodings.
+        if (c == '?' || c < 32 || c >= 127)
+            continue;
+        if (c == ' ')
+        {
+            if (lastWasSpace)
+                continue;
+            lastWasSpace = true;
+        }
+        else
+        {
+            lastWasSpace = false;
+        }
+        raw << (char) c;
     }
     kit.name = raw.trim();
     if (kit.name.isEmpty())

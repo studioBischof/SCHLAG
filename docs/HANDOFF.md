@@ -406,7 +406,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   FACTORY 4 Slot 2, FACTORY 5 Slot 13), die anderen 5 je 2; LXR01 Factory (SDCARDIMAGE):
   28 ohne Pattern, nur `Electro` matcht auf ELABS ELECTRO; LXR02 Factory: 31×1, 11×mehrere,
   43×keine; ELABS 7×1 + 4×keine. Die Pattern-Sets enthalten zusätzlich Kit-Namen der
-  User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER 6×keine);
+  User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× Inkit-Platzhalter; USER 6×keine);
   Pattern-Kit-Follow greift dafür nur, wenn die passenden XML-Presets im User-Ordner
   liegen. Innerhalb desselben Projekts wird nur der Slot gewechselt
   (Bearbeitungen bleiben erhalten); Set-Load und `loadedProject` sind undo-fähig.

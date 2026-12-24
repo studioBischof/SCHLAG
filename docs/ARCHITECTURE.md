@@ -303,7 +303,7 @@ darunter warnungsfrei bauen (Risiko 3).
   (SDCARDIMAGE): 28 ohne Pattern, nur `Electro` matcht per Name auf ELABS ELECTRO; ELABS 7×1 +
   4×keine. Badonka: 3 Patterns (FACTORY 3 Slot 4, FACTORY 4 Slot 2, FACTORY 5 Slot 13), die
   anderen 5 je 2. Die Pattern-Sets nennen zusätzlich Kit-Namen der User-Bänke (HRTL DLC 16×1;
-  UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER 6×keine), die nur matchen, wenn die passenden
+  UNTZKITS 16×1 + 3× Inkit-Platzhalter; USER 6×keine), die nur matchen, wenn die passenden
   XML-Presets im User-Ordner liegen.
   `SchlagEditorComponent::loadPresetAt()` lädt bei KIT FOLLOW ON und gültiger Location ggf. das
   Projektset (`loadedProject()` weicht ab → `loadProjectPatterns`, `beginEditAll` = ein
@@ -982,7 +982,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
     eingebettet sind 134 Kit-Presets (11 ELABS + 114 Factory: LXR02 85 + LXR01 29 + 9 TR-Patches): LXR02
     Factory 31×1, 11×mehrere, 43×keine; LXR01 Factory (SDCARDIMAGE) 28 ohne Pattern, nur
     `Electro` matcht auf ELABS ELECTRO; ELABS 7×1 + 4×keine. Die Pattern-Sets nennen zusätzlich
-    Kit-Namen der User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter;
+    Kit-Namen der User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× Inkit-Platzhalter;
     USER 6×keine), die nur matchen, wenn die XMLs im User-Ordner liegen.
     SEQ-Seite hat einen `PRESET PATTERN`-Button (nur sichtbar bei >1 zugeordneten Patterns;
     `PatternPage::setPresetPatternChoices/clearPresetPatternChoices`, Text z. B.

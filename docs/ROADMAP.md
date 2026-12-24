@@ -108,7 +108,7 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   114 Factory: LXR02 85 + LXR01 29 + 9 TR-Patches ohne Pattern-Set): LXR02 Factory
   31×1, 11×mehrere, 43×keine; LXR01 Factory (SDCARDIMAGE) 28 ohne Pattern, nur `Electro`
   matcht per Name auf ELABS ELECTRO; ELABS 7×1 + 4×keine. Die Pattern-Sets nennen zusätzlich
-  Kit-Namen der User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER
+  Kit-Namen der User-Bänke (HRTL DLC 16×1; UNTZKITS 16×1 + 3× Inkit-Platzhalter; USER
   6×keine), die nur matchen, wenn die passenden XMLs im User-Ordner liegen.
   SEQ-Seite hat einen `PRESET PATTERN`-Button (nur sichtbar bei >1 zugeordneten Patterns;
   `PatternPage::setPresetPatternChoices/clearPresetPatternChoices`, Text z. B.
@@ -575,7 +575,7 @@ powershell -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -
      Library: LXR02 85 + LXR01 29 + 9 TR-Patches): LXR02 Factory 31×1, 11×mehrere, 43×keine; LXR01 Factory
      (SDCARDIMAGE) 28 ohne Pattern, nur `Electro` matcht per Name auf ELABS ELECTRO; ELABS
      7×1 + 4×keine. Die Pattern-Sets nennen zusätzlich Kit-Namen der User-Bänke (HRTL DLC 16×1;
-     UNTZKITS 16×1 + 3× In??kit?-Platzhalter; USER 6×keine), die nur matchen, wenn die
+     UNTZKITS 16×1 + 3× Inkit-Platzhalter; USER 6×keine), die nur matchen, wenn die
      passenden XMLs im User-Ordner liegen.
    - `SchlagEditorComponent::loadPresetAt()` (Header-Dropdown/Browser und `<`/`>`-Step) lädt bei
      Preset mit Pattern automatisch das zugehörige Projektset (falls `loadedProject()` abweicht;

@@ -40,7 +40,11 @@ def default_source() -> Path:
 def parse_snd(b: bytes) -> tuple[str, bytes] | None:
     if len(b) < 24:
         return None
-    name = "".join(chr(c) if 32 <= c < 127 else "?" for c in b[:8]).split("\0")[0].strip()
+    raw = b[:8].split(b"\0", 1)[0]
+    # Drop non-ASCII/control bytes and question marks left over from broken
+    # encodings; collapse whitespace.
+    name = "".join(chr(c) for c in raw if 32 <= c < 127 and c != ord("?"))
+    name = " ".join(name.split())
     data = bytearray(b[8 : 8 + KIT_SIZE])
     data += bytes(KIT_SIZE - len(data))
     return name, bytes(data)
