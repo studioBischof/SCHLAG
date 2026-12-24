@@ -4121,6 +4121,60 @@ int runFxTest()
                    || std::abs (filterHigh - filterOpen) > 0.02 * filterOpen),
                "master filter changes the rendered sound");
 
+        // 2c) Sweeping/across-centre resetting the master filter must not
+        // click: no filter-state reset and no jump between LP/HP or dry.
+        {
+            auto processor = std::make_unique<SchlagAudioProcessor>();
+            auto setP = [&] (const juce::String& id, float value)
+            {
+                if (auto* p = processor->getAPVTS().getParameter (id))
+                    p->setValueNotifyingHost (p->convertTo0to1 (value));
+            };
+            setP ("fxOn", 1.0f);
+            setP ("p50", 127.0f); // long Drum 1 decay keeps the tail alive
+            setP ("fxFilter", 64.0f);
+            processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            processor->prepareToPlay (kSampleRate, kBlockSize);
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            processor->triggerVoice (0, 110);
+            const std::vector<float> sweep = {
+                64.0f, 0.0f, 30.0f, 55.0f, 62.0f, 63.0f, 64.0f, 65.0f,
+                66.0f, 70.0f, 90.0f, 127.0f, 127.0f, 90.0f, 70.0f, 66.0f,
+                64.0f, 63.0f, 55.0f, 30.0f, 0.0f, 64.0f, 127.0f, 64.0f,
+                0.0f, 127.0f, 64.0f, 64.0f, 64.0f, 64.0f, 64.0f, 64.0f
+            };
+            double peak = 0.0, maxDelta = 0.0;
+            float prev = 0.0f;
+            bool finite = true;
+            for (int b = 0; b < 48; ++b)
+            {
+                if (b < (int) sweep.size())
+                    setP ("fxFilter", sweep[(size_t) b]);
+                midi.clear();
+                buffer.clear();
+                processor->processBlock (buffer, midi);
+                const float* ch = buffer.getReadPointer (0);
+                for (int i = 0; i < kBlockSize; ++i)
+                {
+                    const float s = ch[i];
+                    if (! std::isfinite (s))
+                        finite = false;
+                    if (b >= 1) // skip the transient of the note onset
+                    {
+                        peak = std::max (peak, (double) std::abs (s));
+                        maxDelta = std::max (maxDelta, (double) std::abs (s - prev));
+                    }
+                    prev = s;
+                }
+            }
+            const double ratio = peak > 1e-9 ? maxDelta / peak : 1.0;
+            std::cout << "fx filter sweep: peak=" << peak << " maxDelta=" << maxDelta
+                      << " ratio=" << ratio << "\n";
+            check (finite && peak > 0.01 && ratio < 0.25,
+                   "master filter sweep across centre / LP-HP switch is click-free");
+        }
+
         auto renderDelayWindow = [&] (int syncIndex, double startSec, double endSec) -> double
         {
             auto processor = std::make_unique<SchlagAudioProcessor>();

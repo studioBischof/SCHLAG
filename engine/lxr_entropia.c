@@ -48,8 +48,15 @@ static float clock_bpm = 120.f;
 static uint8_t clock_fresh;
 static int delay_sync_bpm = -1;
 
-// master filter: a stereo state variable filter (TPT), low pass left of centre, high pass right
-static float svf_ic1[2], svf_ic2[2], svf_g;
+// Master filter: two stereo state variable filters (TPT) run continuously:
+// one low-pass (cutoff sweeps down left of centre) and one high-pass (cutoff
+// sweeps up right of centre). Their outputs are crossfaded smoothly around
+// the centre (which passes the dry signal) so sweeping the knob across the
+// centre, resetting it, or switching between LP and HP never resets filter
+// state or jumps between outputs.
+static float svf_lp_ic1[2], svf_lp_ic2[2], svf_lp_g;
+static float svf_hp_ic1[2], svf_hp_ic2[2], svf_hp_g;
+static float svf_lp_mix, svf_hp_mix, svf_k;
 
 static float sat16(float x)
 {
@@ -89,6 +96,13 @@ void lxr_voice_block(uint8_t voice, const int16_t *data)
 void lxr_fx_init(void)
 {
 	memset(ent_value, 0, sizeof ent_value);
+	for (int c = 0; c < 2; c++) {
+		svf_lp_ic1[c] = svf_lp_ic2[c] = 0.f;
+		svf_hp_ic1[c] = svf_hp_ic2[c] = 0.f;
+	}
+	svf_lp_g = svf_hp_g = 0.f;
+	svf_lp_mix = svf_hp_mix = 0.f;
+	svf_k = 2.f;
 	delay_sync_bpm = -1;
 	Delay_init(&delay);
 	Ringmod_init(&ring);
@@ -254,28 +268,66 @@ static void add_return(int b, float *master)
 static void filter(float *master)
 {
 	const float x = ent_value[LXR_FX_FILTER];
-	const float amount = fabsf(x - 0.5f) * 2.f;
-	if (amount < 0.01f) {
-		svf_ic1[0] = svf_ic1[1] = svf_ic2[0] = svf_ic2[1] = 0.f;
-		return;
-	}
-	const int highpass = x > 0.5f;
+	const float t = x - 0.5f;
+	const float fade = 0.02f;
+	float lpTarget = 0.f, hpTarget = 0.f;
+	if (t < 0.f)
+		lpTarget = fminf (1.f, -t / fade);
+	else if (t > 0.f)
+		hpTarget = fminf (1.f, t / fade);
+
+	const float lpAmount = fmaxf (0.f, -t) * 2.f;
+	const float hpAmount = fmaxf (0.f, t) * 2.f;
 	// low pass from 20 kHz down to 50 Hz, high pass from 20 Hz up to 8 kHz
-	const float cutoff = highpass ? 20.f * powf(400.f, amount) : 20000.f * powf(50.f / 20000.f, amount);
-	const float target = tanf((float)M_PI * fminf(cutoff, 0.45f * LXR_ENGINE_RATE) / LXR_ENGINE_RATE);
-	svf_g += (target - svf_g) * 0.3f;
-	const float k = 2.f - 1.85f * ent_value[LXR_FX_FILTER_RESO];
-	const float g = svf_g;
-	const float a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+	const float lpCutoff = 20000.f * powf (50.f / 20000.f, lpAmount);
+	const float hpCutoff = 20.f * powf (400.f, hpAmount);
+	const float nyqLimit = 0.45f * LXR_ENGINE_RATE;
+	const float lpTargetG = tanf ((float) M_PI * fminf (lpCutoff, nyqLimit) / LXR_ENGINE_RATE);
+	const float hpTargetG = tanf ((float) M_PI * fminf (hpCutoff, nyqLimit) / LXR_ENGINE_RATE);
+	const float kTarget = 2.f - 1.85f * ent_value[LXR_FX_FILTER_RESO];
+	const float smooth = 0.005f;
+
 	for (int i = 0; i < N; i++) {
+		svf_lp_mix += (lpTarget - svf_lp_mix) * smooth;
+		svf_hp_mix += (hpTarget - svf_hp_mix) * smooth;
+		svf_k += (kTarget - svf_k) * smooth;
+		svf_lp_g += (lpTargetG - svf_lp_g) * smooth;
+		svf_hp_g += (hpTargetG - svf_hp_g) * smooth;
+
+		const float k = svf_k;
+		const float glp = svf_lp_g;
+		const float ghp = svf_hp_g;
+		const float alp1 = 1.f / (1.f + glp * (glp + k));
+		const float alp2 = glp * alp1;
+		const float alp3 = glp * alp2;
+		const float ahp1 = 1.f / (1.f + ghp * (ghp + k));
+		const float ahp2 = ghp * ahp1;
+		const float ahp3 = ghp * ahp2;
+
+		const float lpW = svf_lp_mix;
+		const float hpW = svf_hp_mix;
+		const float weightSum = lpW + hpW;
+		const float norm = weightSum > 1.f ? weightSum : 1.f;
+		const float dryW = weightSum < 1.f ? 1.f - weightSum : 0.f;
+
 		for (int c = 0; c < 2; c++) {
 			const float v0 = master[2 * i + c] * (1.f / 32768.f);
-			const float v3 = v0 - svf_ic2[c];
-			const float v1 = a1 * svf_ic1[c] + a2 * v3;
-			const float v2 = svf_ic2[c] + a2 * svf_ic1[c] + a3 * v3;
-			svf_ic1[c] = 2.f * v1 - svf_ic1[c];
-			svf_ic2[c] = 2.f * v2 - svf_ic2[c];
-			const float out = highpass ? v0 - k * v1 - v2 : v2;
+
+			const float lpV3 = v0 - svf_lp_ic2[c];
+			const float lpV1 = alp1 * svf_lp_ic1[c] + alp2 * lpV3;
+			const float lpV2 = svf_lp_ic2[c] + alp2 * svf_lp_ic1[c] + alp3 * lpV3;
+			svf_lp_ic1[c] = 2.f * lpV1 - svf_lp_ic1[c];
+			svf_lp_ic2[c] = 2.f * lpV2 - svf_lp_ic2[c];
+
+			const float hpV3 = v0 - svf_hp_ic2[c];
+			const float hpV1 = ahp1 * svf_hp_ic1[c] + ahp2 * hpV3;
+			const float hpV2 = svf_hp_ic2[c] + ahp2 * svf_hp_ic1[c] + ahp3 * hpV3;
+			svf_hp_ic1[c] = 2.f * hpV1 - svf_hp_ic1[c];
+			svf_hp_ic2[c] = 2.f * hpV2 - svf_hp_ic2[c];
+
+			const float lpOut = lpV2;
+			const float hpOut = v0 - k * hpV1 - hpV2;
+			const float out = v0 * dryW + (lpOut * lpW + hpOut * hpW) / norm;
 			master[2 * i + c] = out * 32768.f;
 		}
 	}
