@@ -71,6 +71,9 @@ public:
 
     // Trigger: 0-2 Drum 1-3, 3 Snare, 4 Cymbal, 5 Hihat closed, 6 Hihat open.
     void noteOn (uint8_t voice, uint8_t note, uint8_t velocity);
+    // Master transpose in semitones (-24..24), applied to live notes and to
+    // notes triggered by the firmware sequencer.
+    void setMasterTune (int semitones);
 
     // User samples for oscillator waveforms >= 6 (in-memory per engine copy).
     // clearSamples() empties the pool; addSample() copies frames into it and

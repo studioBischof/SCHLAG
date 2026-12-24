@@ -2658,6 +2658,79 @@ int runSeqEditTest()
                "MIDI output switched off sends no notes");
     }
 
+    // ---- Master TUNE transposes sequenced notes (audio and MIDI output)
+    // while playing, without altering the stored step note.
+    {
+        auto renderSeq = [&] (int masterTune, int& midiNoteOut, int& storedNoteOut)
+            -> std::vector<float>
+        {
+            auto proc = std::make_unique<SchlagAudioProcessor>();
+            proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            proc->prepareToPlay (kSampleRate, kBlockSize);
+            auto& st = proc->getAPVTS();
+            if (auto* mt = st.getParameter ("masterTune"))
+                mt->setValueNotifyingHost (mt->convertTo0to1 ((float) masterTune));
+            if (auto* mo = st.getParameter ("midiOut"))
+                mo->setValueNotifyingHost (mo->convertTo0to1 (1.0f));
+            auto* m = proc->getPatternModel();
+            {
+                std::lock_guard<std::mutex> lock (m->getMutex());
+                auto& pat = m->pattern (0);
+                schlag::clearPattern (pat);
+                schlag::toggleStep (pat, 0, 0);
+                schlag::StepData d = schlag::getStep (pat, 0, 0);
+                d.velocity = 100;
+                d.note = 60;
+                schlag::setStep (pat, 0, 0, d);
+                m->markDirty (0);
+            }
+            proc->selectPattern (0);
+            proc->setTransportPlaying (true);
+            juce::AudioBuffer<float> buffer (2, kBlockSize);
+            juce::MidiBuffer midi;
+            std::vector<float> mono;
+            midiNoteOut = -1;
+            for (int b = 0; b < 32; ++b)
+            {
+                midi.clear();
+                buffer.clear();
+                proc->processBlock (buffer, midi);
+                for (const auto metadata : midi)
+                {
+                    const auto msg = metadata.getMessage();
+                    if (midiNoteOut < 0 && msg.isNoteOn())
+                        midiNoteOut = msg.getNoteNumber();
+                }
+                for (int i = 0; i < kBlockSize; ++i)
+                    mono.push_back (0.5f * (buffer.getSample (0, i) + buffer.getSample (1, i)));
+            }
+            std::lock_guard<std::mutex> lock (m->getMutex());
+            storedNoteOut = schlag::getStep (m->pattern (0), 0, 0).note;
+            return mono;
+        };
+        int note0 = -1, note12 = -1, stored0 = -1, stored12 = -1;
+        const auto a0 = renderSeq (0, note0, stored0);
+        const auto a12 = renderSeq (12, note12, stored12);
+        double rms0 = 0.0, rms12 = 0.0, maxDiff = 0.0;
+        for (size_t i = 0; i < std::min (a0.size(), a12.size()); ++i)
+        {
+            rms0 += (double) a0[i] * a0[i];
+            rms12 += (double) a12[i] * a12[i];
+            maxDiff = std::max (maxDiff, (double) std::abs (a0[i] - a12[i]));
+        }
+        rms0 = std::sqrt (rms0 / (double) std::max<size_t> (1, a0.size()));
+        rms12 = std::sqrt (rms12 / (double) std::max<size_t> (1, a12.size()));
+        std::cout << "seqedit: masterTune seq midiNote=" << note0 << "->" << note12
+                  << " storedNote=" << stored0 << "/" << stored12
+                  << " rms=" << rms0 << "/" << rms12 << " maxDiff=" << maxDiff << "\n";
+        check (note0 == 60 && note12 == 72,
+               "Master Tune transposes sequencer MIDI output notes (+12)");
+        check (stored0 == 60 && stored12 == 60,
+               "Master Tune leaves stored sequencer step notes unchanged");
+        check (rms0 > 0.001 && rms12 > 0.001 && maxDiff > 0.001,
+               "Master Tune changes sequenced audio while the sequence plays");
+    }
+
     // ---- SEQ pattern row alignment, SYNC button and DAW transport sync
     {
         auto syncProc = std::make_unique<SchlagAudioProcessor>();
@@ -2963,12 +3036,12 @@ int runPresetsTest()
               << " (LXR02=" << lxr02Factory << ", LXR01=" << lxr01Factory
               << ", TR-Patches=" << trPatchesFactory
               << ") user=" << userCount << "\n";
-    check (schlagpreset::kKitCount == 134
+    check (schlagpreset::kKitCount == 124
                && schlagpreset::kTrPatchesKitCount == 9,
-           "embedded kit count is 134 (125 factory/library + 9 TR-Patches)");
-    check (initCount == 1 && factoryCount == 11 && libraryCount == 123
+           "embedded kit count is 124 (115 factory/library + 9 TR-Patches)");
+    check (initCount == 1 && factoryCount == 11 && libraryCount == 113
            && userCount == 0, "preset counts on an empty user folder");
-    check (lxr02Factory == 85 && lxr01Factory == 29 && trPatchesFactory == 9,
+    check (lxr02Factory == 75 && lxr01Factory == 29 && trPatchesFactory == 9,
            "factory bank names LXR02/LXR01/TR-Patches");
     bool userBanksNotEmbedded = true;
     for (int i = 0; i < schlagpreset::kKitCount; ++i)
@@ -5526,9 +5599,12 @@ int runMidiInputTest()
     expectSoloVoice ("MIDI Solo leaves ch3 chromatic -> voice 1", 3, 60, 2, 1);
 
     // Keyboard pitch and velocity affect the soloed voice.
-    auto renderSolo = [&] (int note, uint8_t velocity, int soloVoice)
+    auto renderSolo = [&] (int note, uint8_t velocity, int soloVoice,
+                           int masterTune = 0)
     {
         auto processor = std::make_unique<SchlagAudioProcessor>();
+        if (auto* mt = processor->getAPVTS().getParameter ("masterTune"))
+            mt->setValueNotifyingHost (mt->convertTo0to1 ((float) masterTune));
         processor->setMidiSolo (true);
         processor->setMidiSoloVoice (soloVoice);
         processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
@@ -5573,6 +5649,16 @@ int runMidiInputTest()
     std::cout << "midiinput: MIDI Solo velocity 30/127 rms=" << rmsLow << "/" << rmsHigh << "\n";
     check (rmsHigh > rmsLow * 1.5 && rmsLow > 0.0002,
            "MIDI Solo keyboard velocity changes the selected voice loudness");
+
+    const auto tuneZero = renderSolo (48, 100, 0, 0);
+    const auto tuneUp = renderSolo (48, 100, 0, 12);
+    double maxTuneDiff = 0.0;
+    for (size_t i = 0; i < std::min (tuneZero.size(), tuneUp.size()); ++i)
+        maxTuneDiff = std::max (maxTuneDiff,
+                                (double) std::abs (tuneZero[i] - tuneUp[i]));
+    std::cout << "midiinput: MIDI Solo masterTune 0/12 maxDiff=" << maxTuneDiff << "\n";
+    check (rmsOf (tuneZero) > 0.001 && maxTuneDiff > 0.01,
+           "Master Tune transposes live MIDI notes");
 
     // Editor integration: MIDI SOLO button toggles + red highlight follows voice.
     {

@@ -256,6 +256,7 @@ void SchlagAudioProcessor::resetSentState()
     sentMutes = -1;
     sentRecord = -1;
     sentNoteLock = -1;
+    sentMasterTune = 999;
     sentVoiceMorphRaw.fill (-1);
 }
 
@@ -362,6 +363,15 @@ void SchlagAudioProcessor::syncParameters()
 {
     if (! engineReady.load (std::memory_order_acquire))
         return;
+
+    const int masterTune = masterTunePtr != nullptr
+                               ? (int) std::lround ((double) masterTunePtr->load())
+                               : 0;
+    if (sentMasterTune != masterTune)
+    {
+        sentMasterTune = masterTune;
+        engine.setMasterTune (masterTune);
+    }
 
     const int morphPercent = morphPtr != nullptr ? (int) std::lround ((double) morphPtr->load()) : 0;
 
@@ -511,9 +521,7 @@ void SchlagAudioProcessor::trigger (uint8_t voice, uint8_t note, uint8_t velocit
 {
     if (! engineReady.load (std::memory_order_acquire))
         return;
-    const int tune = masterTunePtr != nullptr ? (int) std::lround ((double) masterTunePtr->load()) : 0;
-    const int played = std::clamp ((int) note + tune, 0, 127);
-    engine.noteOn (voice, (uint8_t) played, velocity);
+    engine.noteOn (voice, note, velocity);
 
     if (clock.isRunning() && patternModel.record.load (std::memory_order_acquire))
     {

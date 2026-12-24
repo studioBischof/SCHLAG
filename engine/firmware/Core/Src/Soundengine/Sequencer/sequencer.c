@@ -488,6 +488,9 @@ static void seq_parseAutomationNodes(uint8_t track, Step* stepData)
 	autoNode_updateValue(&seq_automationNodes[track][0], stepData->param1Val);
 	autoNode_updateValue(&seq_automationNodes[track][1], stepData->param2Val);
 }
+// SCHLAG master transpose (engine/lxr_bridge.c, not on this compile's include path)
+extern uint8_t lxr_tuned_note(uint8_t note);
+
 //------------------------------------------------------------------------------
 void seq_triggerVoice(uint8_t voiceNr, uint8_t vol, uint8_t note)
 {
@@ -495,6 +498,9 @@ void seq_triggerVoice(uint8_t voiceNr, uint8_t vol, uint8_t note)
 	uint8_t midiNote; // which midi note to send
 
 	if(voiceNr > 6) return;
+
+	// Apply the live SCHLAG master tune without altering the stored step note.
+	note = lxr_tuned_note(note);
 
 
 #if USE_PATTERN_EDIT_BUFFER

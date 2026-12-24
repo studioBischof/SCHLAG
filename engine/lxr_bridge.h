@@ -31,8 +31,15 @@ uint8_t lxr_init_kit_value(uint16_t idx);
 void lxr_set_fader(uint8_t voice, float volume);
 
 // Trigger a voice: 0-2 Drum 1-3, 3 Snare, 4 Cymbal, 5 Hihat closed, 6 Hihat open.
-// note 60 plays the voice at its programmed pitch.
+// note 60 plays the voice at its programmed pitch. The SCHLAG master tune
+// (lxr_set_master_tune) is applied to every triggered note, including notes
+// clocked by the firmware sequencer.
 void lxr_note_on(uint8_t voice, uint8_t note, uint8_t velocity);
+// Master transpose in semitones (-24..24), clamped; 0 = no transpose.
+void lxr_set_master_tune(int semitones);
+// Applies the current master tune to note and clamps to 0..127. Used by both
+// lxr_note_on and the firmware sequencer trigger path.
+uint8_t lxr_tuned_note(uint8_t note);
 
 // ---- user samples (in-memory replacement for the firmware's flash sample ROM)
 // Samples live in the engine DLL copy, so every plugin instance has its own pool.

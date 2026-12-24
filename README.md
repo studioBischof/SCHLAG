@@ -82,7 +82,7 @@ MVP (Phase 1) implemented and verified:
 Since then: idle-noise fix (half-float ABI shim), metering hook + voice-mixer
 level meters (faders = kit voice volume p88..p93), voice-tab signal flashes,
 Hi-Hat CLOSED/OPEN toggle (title + rule line), preset library (Init Kit, 11
-ELABS kits + 114 factory library kits in LXR02/LXR01 + 9 TR-Patches kits
+ELABS kits + 104 factory library kits in LXR02/LXR01 + 9 TR-Patches kits
 embedded, **10 pattern sets**: 7 imported + ELABS + ENTROPIA + INIT (Init Kit
 pattern), KLANG
 BrowserPopup menu; `USER`, `HRTL DLC` and `UNTZKITS` are user-folder-only
@@ -218,7 +218,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
 - `tests/PatternModelTest.cpp` — unit tests for the sequencer model
 - `presets/` - embedded factory kit/pattern/sample data: `lxr_kits.bin`
   (11 ELABS kits), `library/` (factory library snapshot for LXR02 + LXR01:
-  114 kits + 7 pattern sets; USER, HRTL DLC and UNTZKITS are user-folder
+  104 kits + 7 pattern sets; USER, HRTL DLC and UNTZKITS are user-folder
   presets only and excluded; 10 sets total with ELABS + ENTROPIA + INIT;
   `patterns.bin` + `elabs_patterns.bin` embedded via `SchlagPatterns`),
   `TR-Patches/` (9 TR-707/808/909 `.SND` patches by Björn Fogelberg; user

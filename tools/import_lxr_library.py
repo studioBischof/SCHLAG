@@ -3,7 +3,8 @@
 
 Mirrors LXR-02/src/library.rs:
   - kits: every .SND file in the library (8 byte name + up to 247 values, zero
-    padded); kits named INIT*/EMPTY* and second copies (same values) are skipped;
+    padded); kits named INIT*/EMPTY*, second copies (same values) and later
+    same-name duplicates within one bank (keep the first/original) are skipped;
     bank = USER for the top-level/Kits folder, otherwise the first folder under
     Imported (FACTORY, HRTL DLC, UNTZKITS, SDCARDIMAGE, ...).
   - projects: folders with NN-*.PAT / NN-*.SND files; .PAT of any version is
@@ -111,6 +112,7 @@ def sorted_entries(d: Path) -> list[Path]:
 def scan_kits(root: Path) -> list[tuple[str, str, bytes, Path]]:
     kits: list[tuple[str, str, bytes, Path]] = []
     seen: set[bytes] = set()
+    seen_names: set[tuple[str, str]] = set()
     import_root = root / "Imported"
 
     def imported_as(d: Path) -> str | None:
@@ -156,13 +158,18 @@ def scan_kits(root: Path) -> list[tuple[str, str, bytes, Path]]:
                 upper = name.upper()
                 if upper.startswith("INIT") or upper.startswith("EMPTY") or data in seen:
                     continue
-                seen.add(data)
                 if d == root or d.name == "Kits":
                     bank = "USER"
                 else:
                     imp = imported_as(d)
                     bank = imp if imp else folder_name(d)
-                kits.append((bank, name or path.stem, data, path))
+                kit_name = name or path.stem
+                name_key = (bank, kit_name.strip().lower())
+                if name_key in seen_names:
+                    continue
+                seen.add(data)
+                seen_names.add(name_key)
+                kits.append((bank, kit_name, data, path))
 
     if root.is_dir():
         walk(root)

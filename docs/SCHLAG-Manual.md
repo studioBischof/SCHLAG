@@ -192,7 +192,7 @@ wins over the saved UI state.
 > values:
 >
 > - **TUNE** (`masterTune`, -24 .. +24 semitones, shown with sign): master
->   transpose applied to played MIDI/keyboard notes.
+>   transpose applied to played MIDI/keyboard notes and sequenced notes.
 > - **SMP RATE** (`p114`, Master Sample Rate, 1 .. 127): global sample-rate
 >   reduction of the LXR engine.
 > - **FILTER** (`fxFilter`, 0 .. 127, default 64): master filter of the
@@ -201,8 +201,8 @@ wins over the saved UI state.
 > - **MASTER** (`masterVolume`, 0 .. 100): output volume after the engine.
 >
 > **Effect:** TUNE shifts the pitch of notes played into the plugin (MIDI
-> notes and keyboard/MIDI Solo) without changing stored step notes or kit
-> tuning. SMP RATE reduces the
+> notes, keyboard/MIDI Solo and sequencer notes) without changing stored step
+> notes or kit tuning. SMP RATE reduces the
 > internal sample rate of all six voices for lo-fi grit; value 1 is the extreme
 > left setting and remains audible, and 0 is clamped to 1. FILTER sweeps the
 > whole kit through the ENTROPIA master filter (LP left, HP right); its
@@ -216,7 +216,8 @@ wins over the saved UI state.
 >
 > **Details:** Values appear in place of the captions while dragging; double-
 > clicking a knob resets it to its parameter default. TUNE is applied when a
-> note is triggered (`note + tune`, clamped to 0..127). The header output
+> note is triggered (`note + tune`, clamped to 0..127), for live notes and
+> every sequenced step. The header output
 > meter sits to the right of MASTER and shows the master output peak after
 > volume with a short release. The same filter and its resonance also sit in
 > the FX page's MASTER INSERTS frame (`fxFilter`, `fxFilterReso`).
@@ -288,8 +289,8 @@ left, entries on the right, description side card, sorted folders and entries.
 
 > **What:** Four factory banks are embedded at the root:
 > **`ELABS`** (11 embedded ELABS kits), **`LXR01`** (29 kits), **`LXR02`**
-> (85 kits) and **`TR-Patches`** (9 TR-707/808/909 patches by Björn Fogelberg,
-> with their 16 embedded TR-Patches samples) — 134 kits plus Init Kit.
+> (75 kits) and **`TR-Patches`** (9 TR-707/808/909 patches by Björn Fogelberg,
+> with their 16 embedded TR-Patches samples) — 124 kits plus Init Kit.
 > `USER`, `HRTL DLC` and `UNTZKITS` are
 > **not embedded**; they exist only as normal user preset files in
 > `Documents/SCHLAG/presets/<folder>/` when present. Below the factory
@@ -323,8 +324,8 @@ left, entries on the right, description side card, sorted folders and entries.
 > **Use:** Start from classic LXR/ELABS kits, use a full pattern set as a
 > starting point, or load a clean Init Kit and build a drum kit from scratch.
 >
-> **Details:** 134 embedded factory kits plus Init Kit give **135** presets
-> available to the Morph Kit A/B selectors (Init Kit + 134 embedded kits).
+> **Details:** 124 embedded factory kits plus Init Kit give **125** presets
+> available to the Morph Kit A/B selectors (Init Kit + 124 embedded kits).
 > The TR-Patches patches play their 16 embedded TR-Patches samples through the
 > oscillator/FM sample waveforms (after the Catalyst samples in the wave menu).
 > User-folder presets (`USER`, `HRTL DLC`, `UNTZKITS` and your own presets) are
@@ -1961,7 +1962,7 @@ embedded **Kit B** selected in the KIT B card; the old per-voice `KIT B` /
 ### Kit A and Kit B selectors
 
 > **What:** Each card has a drop-down, `<` / `>` buttons and a `Select` knob
-> listing the **135** embedded factory kits (Init Kit + 134 kits from ELABS,
+> listing the **125** embedded factory kits (Init Kit + 124 kits from ELABS,
 > LXR01, LXR02 and TR-Patches). The Kit A
 > selector also has a status overlay that can show `RANDOM` or
 > `Saved Morph Kit`.

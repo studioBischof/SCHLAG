@@ -271,6 +271,7 @@ private:
     int sentMutes = -1;
     int sentRecord = -1;
     int sentNoteLock = -1;
+    int sentMasterTune = 999;
     bool recorded = false;
 
     juce::SmoothedValue<float> volumeSmoothed;

@@ -105,6 +105,7 @@ struct LxrEngine::Impl
     decltype (&::lxr_get_voice_gain) lxr_get_voice_gain = nullptr;
     decltype (&::lxr_get_voice_envelope) lxr_get_voice_envelope = nullptr;
     decltype (&::lxr_note_on) lxr_note_on = nullptr;
+    decltype (&::lxr_set_master_tune) lxr_set_master_tune = nullptr;
     decltype (&::lxr_samples_clear) lxr_samples_clear = nullptr;
     decltype (&::lxr_samples_add) lxr_samples_add = nullptr;
     decltype (&::lxr_set_voice_morph_base) lxr_set_voice_morph_base = nullptr;
@@ -207,6 +208,7 @@ bool LxrEngine::load()
     LXR_LOAD_PROC (lxr_get_voice_gain)
     LXR_LOAD_PROC (lxr_get_voice_envelope)
     LXR_LOAD_PROC (lxr_note_on)
+    LXR_LOAD_PROC (lxr_set_master_tune)
     LXR_LOAD_PROC (lxr_samples_clear)
     LXR_LOAD_PROC (lxr_samples_add)
     LXR_LOAD_PROC (lxr_set_voice_morph_base)
@@ -358,6 +360,12 @@ void LxrEngine::noteOn (uint8_t voice, uint8_t note, uint8_t velocity)
 {
     if (impl != nullptr)
         impl->lxr_note_on (voice, note, velocity);
+}
+
+void LxrEngine::setMasterTune (int semitones)
+{
+    if (impl != nullptr)
+        impl->lxr_set_master_tune (semitones);
 }
 
 void LxrEngine::clearSamples()

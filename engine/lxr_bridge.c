@@ -38,6 +38,18 @@ static LxrMidiOutEvent lxr_midi_out_queue[LXR_MIDI_OUT_QUEUE_SIZE];
 static uint32_t lxr_midi_out_head = 0;
 static uint32_t lxr_midi_out_tail = 0;
 static uint8_t lxr_seq_midi_capture = 0;
+static int lxr_master_tune_semitones = 0;
+
+void lxr_set_master_tune(int semitones)
+{
+	lxr_master_tune_semitones = semitones < -24 ? -24 : (semitones > 24 ? 24 : semitones);
+}
+
+uint8_t lxr_tuned_note(uint8_t note)
+{
+	const int tuned = (int) note + lxr_master_tune_semitones;
+	return (uint8_t) (tuned < 0 ? 0 : (tuned > 127 ? 127 : tuned));
+}
 
 void lxr_midi_out_reset(void)
 {
@@ -317,6 +329,7 @@ void lxr_init(void)
 	memset(lxr_direct_block, 0, sizeof lxr_direct_block);
 	memset(lxr_pre_block, 0, sizeof lxr_pre_block);
 	lxr_direct_mask = 0;
+	lxr_master_tune_semitones = 0;
 	lxr_midi_out_reset();
 	lxr_seq_midi_capture = 0;
 	mixer_init();
@@ -372,7 +385,7 @@ void lxr_set_fader(uint8_t voice, float volume)
 void lxr_note_on(uint8_t voice, uint8_t note, uint8_t velocity)
 {
 	if (voice < 7)
-		voiceControl_noteOn(voice, note, velocity);
+		voiceControl_noteOn(voice, lxr_tuned_note(note), velocity);
 }
 
 void lxr_render(float *out1_l, float *out1_r, float *out2_l, float *out2_r)
