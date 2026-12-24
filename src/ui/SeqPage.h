@@ -57,7 +57,7 @@ public:
     juce::Component& getLoadPatternButton() { return loadPatternButton; }
 
 private:
-    enum class DragMode { None, Step, Detail, Length };
+    enum class DragMode { None, Step, StepInvert, Detail, Length };
 
     static constexpr int gridX = 112;
     static constexpr int gridW = 588;
@@ -71,7 +71,7 @@ private:
     static constexpr int detailH = 168;
 
     static constexpr const char* trackNames[7] = {
-        "DRUM1", "DRUM2", "DRUM3", "SNARE", "CLP/CYM", "CL HH", "OP HH"
+        "DRUM1", "DRUM2", "DRUM3", "SNARE", "CYM", "CL HH", "OP HH"
     };
 
     int trackAt(int y) const;
@@ -143,6 +143,10 @@ private:
     int lengthDragStartValue = 16;
     int detailDragTrack = -1;
     int detailDragLastStep = -1;
+    int invertDragTrack = -1;
+    bool invertFromRight = false;
+    int invertDragLastStep = -1;
+    uint64_t invertDragVisited = 0;
 
     schlag::PatternBytes cached {};
 

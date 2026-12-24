@@ -2051,7 +2051,7 @@ int runSeqEditTest()
         page.patternSetLoaded();
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
-        const juce::Point<float> at (95.0f, 98.0f + 12.0f);
+        const juce::Point<float> at (87.0f, 98.0f + 12.0f);
         const juce::MouseEvent dbl (source, at, juce::ModifierKeys(), 1.0f,
                                     0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                     now, at, now, 2, false);
@@ -2072,6 +2072,71 @@ int runSeqEditTest()
             check ((int) schlag::trackLength (lenModel->pattern (0), 0) == 37,
                    "undo restores the edited track length");
         }
+    }
+
+    // ---- drags started in the gap left of the grid or from an inactive
+    // right block paint/invert the touched active steps.
+    {
+        auto invertProcessor = std::make_unique<SchlagAudioProcessor>();
+        auto* invertModel = invertProcessor->getPatternModel();
+        PatternPage page (invertProcessor->getAPVTS(), invertProcessor.get());
+        page.setSize (720, 560);
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const float cellW = 588.0f / 32.0f;
+        const float rowY = 108.0f + 12.0f;
+        auto dragTo = [&] (float startX, float endX)
+        {
+            const juce::Point<float> start (startX, rowY);
+            const juce::Point<float> end (endX, rowY);
+            const juce::MouseEvent down (source, start, juce::ModifierKeys(), 1.0f,
+                                         0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                         now, start, now, 1, false);
+            const juce::MouseEvent drag (source, end, juce::ModifierKeys(), 1.0f,
+                                         0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
+                                         now, start, now, 1, true);
+            page.mouseDown (down);
+            page.mouseDrag (drag);
+            page.mouseUp (drag);
+        };
+        auto patternOn = [&] (int track, int step)
+        {
+            std::lock_guard<std::mutex> lock (invertModel->getMutex());
+            return schlag::stepOn (invertModel->pattern (0), track, step);
+        };
+        auto clearForDrag = [&] (std::initializer_list<int> onSteps)
+        {
+            std::lock_guard<std::mutex> lock (invertModel->getMutex());
+            auto& pat = invertModel->pattern (0);
+            schlag::clearPattern (pat);
+            for (int t = 0; t < schlag::kNumTracks; ++t)
+                schlag::setTrackLength (pat, t, 16);
+            for (int s : onSteps)
+                schlag::toggleStep (pat, 0, s);
+        };
+        // Empty lane from left gap -> steps 0..3 become active.
+        clearForDrag ({});
+        page.patternSetLoaded();
+        dragTo (104.0f, 112.0f + 3.5f * cellW);
+        check (patternOn (0, 0) && patternOn (0, 1) && patternOn (0, 2)
+                   && patternOn (0, 3) && ! patternOn (0, 4),
+               "left-gap drag paints empty lane steps from the edge");
+        // Existing steps are inverted by the left-gap drag.
+        clearForDrag ({ 1, 2 });
+        page.patternSetLoaded();
+        dragTo (104.0f, 112.0f + 3.5f * cellW);
+        check (patternOn (0, 0) && ! patternOn (0, 1) && ! patternOn (0, 2)
+                   && patternOn (0, 3) && ! patternOn (0, 4),
+               "left-gap drag inverts existing steps 0..3");
+        // From an inactive right block (step 20, length 16) drag left into lane.
+        clearForDrag ({ 14 });
+        page.patternSetLoaded();
+        dragTo (112.0f + 20.5f * cellW, 112.0f + 12.5f * cellW);
+        bool rightInverted = patternOn (0, 12) && patternOn (0, 13)
+                             && ! patternOn (0, 14) && patternOn (0, 15)
+                             && ! patternOn (0, 11);
+        check (rightInverted,
+               "right inactive-block drag inverts active steps 12..15");
     }
 
     // ---- per-track lengths: a shorter lane wraps on its own and must not

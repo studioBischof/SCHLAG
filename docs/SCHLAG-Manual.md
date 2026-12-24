@@ -1687,7 +1687,7 @@ state; pattern edits are mirrored to the engine on the audio thread.
 ### Pattern Grid and Tracks
 
 > **What:** Seven horizontal tracks: `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`,
-> `CLP/CYM`, `CL HH`, `OP HH`. Each track has 64 step columns (shown as 32
+> `CYM`, `CL HH`, `OP HH`. Each track has 64 step columns (shown as 32
 > columns when all track lengths are <= 32, otherwise 64 columns in 4 bars),
 > with `BAR 1..4` headings, bar separators, a playhead outline, and per-track
 > controls at the left: `S` (solo), `M` (mute), and a Length box (`1..64`).
@@ -1706,9 +1706,12 @@ state; pattern edits are mirrored to the engine on the audio thread.
 > adaptive 32/64 column display to keep 1-2 bar patterns readable.
 >
 > **Details:** Steps only toggle inside the track's current length (clicking
-> beyond the length does nothing). Track solo is a UI state combined with
+> beyond the length does nothing). Starting a drag in the gap between the
+> Length box and the grid, or from an inactive block/right edge and dragging
+> into the lane, inverts each touched active step once (empty steps become
+> active, existing steps are toggled off). Track solo is a UI state combined with
 > user mutes into the engine's mute mask; mute bits are stored in the project
-> state (`mutes`). `CLP/CYM` is the Cymbal track; `CL HH` and `OP HH` both
+> state (`mutes`). `CYM` is the Cymbal track; `CL HH` and `OP HH` both
 > trigger the single Hi-Hat voice and the closed hat chokes the open hat.
 > There is currently no pattern-level Rate/Division, shuffle, song mode or
 > Euclidean/PERF page in the SCHLAG UI (these are deferred; the engine has

@@ -16,6 +16,16 @@ using namespace schlagui;
 
 namespace
 {
+// Track-row controls: keep a clear 16 px gap between the length box and the
+// step grid so length drags can be started safely.
+constexpr int kTrackLabelX = 2;
+constexpr int kTrackLabelW = 38;
+constexpr int kTrackSoloX = 42;
+constexpr int kTrackMuteX = 60;
+constexpr int kTrackLengthX = 78;
+constexpr int kTrackLengthW = 18;
+constexpr int kTrackToggleW = 16;
+
 struct LockSection
 {
     const char* name;
@@ -768,12 +778,12 @@ void PatternPage::paint(Graphics& g)
         g.setColour(t == selectedTrack ? color::accent::red
                                        : (silenced ? color::text::mutedGray
                                                    : color::text::labelGray));
-        g.drawText(trackNames[t], 2, y, 52, laneH,
+        g.drawText(trackNames[t], kTrackLabelX, y, kTrackLabelW, laneH,
                    Justification::centredLeft, false);
 
         auto drawSmallToggle = [&](int x, const String& text, bool active)
         {
-            const auto r = Rectangle<int>(x, y + 4, 16, 16);
+            const auto r = Rectangle<int>(x, y + 4, kTrackToggleW, 16);
             g.setColour(active ? color::indicator::ink
                                : color::surface::controlWell);
             g.fillRoundedRectangle(r.toFloat(), 3.0f);
@@ -787,11 +797,11 @@ void PatternPage::paint(Graphics& g)
         };
 
         // Solo and mute buttons.
-        drawSmallToggle(54, "S", soloed);
-        drawSmallToggle(72, "M", muted);
+        drawSmallToggle(kTrackSoloX, "S", soloed);
+        drawSmallToggle(kTrackMuteX, "M", muted);
 
         // Length box.
-        const auto lenRect = Rectangle<int>(90, y + 4, 18, 16);
+        const auto lenRect = Rectangle<int>(kTrackLengthX, y + 4, kTrackLengthW, 16);
         g.setColour(color::surface::controlWell);
         g.fillRoundedRectangle(lenRect.toFloat(), 3.0f);
         g.setColour(color::border::hairline);
@@ -919,25 +929,29 @@ void PatternPage::mouseDown(const MouseEvent& e)
     paintValue = -1;
     detailDragTrack = -1;
     detailDragLastStep = -1;
+    invertDragTrack = -1;
+    invertFromRight = false;
+    invertDragLastStep = -1;
+    invertDragVisited = 0;
 
     const int track = trackAt(e.y);
     if (track >= 0)
     {
-        if (e.x >= 54 && e.x < 70)
+        if (e.x >= kTrackSoloX && e.x < kTrackSoloX + kTrackToggleW)
         {
             solos[(size_t) track] = ! solos[(size_t) track];
             updateModelMutes();
             repaint();
             return;
         }
-        if (e.x >= 72 && e.x < 88)
+        if (e.x >= kTrackMuteX && e.x < kTrackMuteX + kTrackToggleW)
         {
             mutes[(size_t) track] = ! mutes[(size_t) track];
             updateModelMutes();
             repaint();
             return;
         }
-        if (e.x >= 90 && e.x < 110)
+        if (e.x >= kTrackLengthX && e.x < kTrackLengthX + kTrackLengthW + 2)
         {
             selectedTrack = track;
             if (e.getNumberOfClicks() >= 2)
@@ -975,6 +989,20 @@ void PatternPage::mouseDown(const MouseEvent& e)
             repaint();
             return;
         }
+        const int lengthHitEnd = kTrackLengthX + kTrackLengthW + 2;
+        if (e.x >= lengthHitEnd && e.x < gridX)
+        {
+            // Start a paint drag from the gap between the Length box and the
+            // grid: entering the lane toggles (inverts) every touched step.
+            selectedTrack = track;
+            dragMode = DragMode::StepInvert;
+            invertDragTrack = track;
+            invertFromRight = false;
+            invertDragLastStep = -1;
+            invertDragVisited = 0;
+            repaint();
+            return;
+        }
         if (e.x < gridX)
         {
             selectedTrack = track;
@@ -988,6 +1016,19 @@ void PatternPage::mouseDown(const MouseEvent& e)
             dragMode = DragMode::Step;
             paintValue = isOn(track, step) ? 0 : 1;
             applyStep(track, step);
+            repaint();
+            return;
+        }
+        if (e.x >= gridX + gridW || step >= lengthAt(track))
+        {
+            // Start from the right side / an inactive block and drag left
+            // into the lane: likewise invert every touched active step.
+            selectedTrack = track;
+            dragMode = DragMode::StepInvert;
+            invertDragTrack = track;
+            invertFromRight = true;
+            invertDragLastStep = lengthAt(track);
+            invertDragVisited = 0;
             repaint();
             return;
         }
@@ -1039,6 +1080,56 @@ void PatternPage::mouseDrag(const MouseEvent& e)
         return;
     }
 
+    if (dragMode == DragMode::StepInvert)
+    {
+        const int track = invertDragTrack;
+        if (track < 0)
+            return;
+        const int length = lengthAt(track);
+        int target = -1;
+        if (invertFromRight)
+        {
+            if (e.x >= gridX + gridW)
+                return;
+            if (e.x < gridX)
+                target = 0;
+            else
+            {
+                target = stepAt(e.x);
+                if (target >= length)
+                    return;
+                target = jlimit(0, length - 1, target);
+            }
+        }
+        else
+        {
+            if (e.x < gridX)
+                return;
+            if (e.x >= gridX + gridW)
+                target = length - 1;
+            else
+                target = jlimit(0, length - 1, stepAt(e.x));
+        }
+
+        const int first = jlimit(0, length - 1, jmin(invertDragLastStep, target));
+        const int last = jlimit(0, length - 1, jmax(invertDragLastStep, target));
+        bool changed = false;
+        for (int s = first; s <= last; ++s)
+        {
+            const uint64_t bit = 1ULL << s;
+            if ((invertDragVisited & bit) != 0)
+                continue;
+            invertDragVisited |= bit;
+            paintValue = isOn(track, s) ? 0 : 1;
+            applyStep(track, s);
+            changed = true;
+        }
+        invertDragLastStep = target;
+        if (changed)
+            repaint();
+        return;
+    }
+
     if (dragMode == DragMode::Step)
     {
         if (paintValue < 0)
@@ -1084,6 +1175,10 @@ void PatternPage::mouseUp(const MouseEvent&)
     lengthDragTrack = -1;
     detailDragTrack = -1;
     detailDragLastStep = -1;
+    invertDragTrack = -1;
+    invertFromRight = false;
+    invertDragLastStep = -1;
+    invertDragVisited = 0;
 }
 
 int PatternPage::trackAt(int y) const

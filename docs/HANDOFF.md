@@ -270,7 +270,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 ## 6. Sequencer / Pattern-Seite (`SEQ`)
 
-- 7 Tracks × 64 Steps: `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`, `CLP/CYM`, `CL HH`, `OP HH`
+- 7 Tracks × 64 Steps: `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`, `CYM`, `CL HH`, `OP HH`
 - **Dynamische Spaltenbreite** (`PatternPage::visibleSteps()`): 32 Steps (BAR 1/2) solange alle
   Track-Längen ≤ 32, sonst 64 Steps (BAR 1..4); gilt für Grid, Detail-Lane, `stepAt` und
   Bar-Separatoren
