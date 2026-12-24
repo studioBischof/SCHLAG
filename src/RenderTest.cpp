@@ -4874,7 +4874,7 @@ int runMorphTest()
         bool finite = true;
     };
     auto renderMorphWith = [&] (int globalPercent, const std::array<int, 6>& voicePercents,
-                                bool morphOn, int kitBIndex, int midiNote = 36,
+                                int kitBIndex, int midiNote = 36,
                                 bool snareNoiseOff = false,
                                 uint8_t randomSelectionMask = 0x3f) -> MorphRender
     {
@@ -4882,8 +4882,6 @@ int runMorphTest()
         auto& st = processor->getAPVTS();
         pm.loadPreset (0, st); // Init Kit as base
         setChoice (st, "morphKitB", kitBIndex);
-        if (auto* on = st.getParameter ("morphOn"))
-            on->setValueNotifyingHost (morphOn ? 1.0f : 0.0f);
         setInt (st, "morph", globalPercent);
         for (int i = 0; i < 6; ++i)
         {
@@ -4928,7 +4926,7 @@ int runMorphTest()
         out.rms = std::sqrt (sumSq / (double) std::max<size_t> (1, out.samples.size()));
         return out;
     };
-    auto renderMorph = [&] (int morphPercent, bool morphOn, int kitBIndex,
+    auto renderMorph = [&] (int morphPercent, int kitBIndex,
                             int midiNote = 36,
                             uint8_t voiceMask = 0x3f,
                             bool snareNoiseOff = false) -> MorphRender
@@ -4947,7 +4945,7 @@ int runMorphTest()
         {
             amounts.fill (morphPercent);
         }
-        return renderMorphWith (global, amounts, morphOn, kitBIndex, midiNote,
+        return renderMorphWith (global, amounts, kitBIndex, midiNote,
                                 snareNoiseOff, voiceMask);
     };
     auto diffStats = [] (const MorphRender& x, const MorphRender& y, double& rmsDiff, double& maxDiff)
@@ -4967,25 +4965,20 @@ int runMorphTest()
         rmsDiff = std::sqrt (sumSq / (double) n);
     };
 
-    const MorphRender m0 = renderMorph (0, true, 1);
-    const MorphRender m100 = renderMorph (100, true, 1);
-    const MorphRender mOff = renderMorph (100, false, 1);
-    double rmsDiff0100 = 0.0, maxDiff0100 = 0.0, rmsDiff0off = 0.0, maxDiff0off = 0.0;
+    const MorphRender m0 = renderMorph (0, 1);
+    const MorphRender m100 = renderMorph (100, 1);
+    double rmsDiff0100 = 0.0, maxDiff0100 = 0.0;
     diffStats (m0, m100, rmsDiff0100, maxDiff0100);
-    diffStats (m0, mOff, rmsDiff0off, maxDiff0off);
     std::cout << "morph: render morph=0 rms=" << m0.rms << " morph=100 rms=" << m100.rms
               << " diffRms=" << rmsDiff0100 << " diffMax=" << maxDiff0100 << "\n";
-    std::cout << "morph: render morphOn=OFF+morph=100 vs morph=0 diffRms=" << rmsDiff0off
-              << " diffMax=" << maxDiff0off << "\n";
-    check (m0.finite && m100.finite && mOff.finite, "morph output finite");
+    check (m0.finite && m100.finite, "morph output finite");
     check (m0.rms > 0.001 && m100.rms > 0.001, "morph output audible");
     check (rmsDiff0100 > 0.002, "morph 0 -> 100 changes the sound measurably");
-    check (rmsDiff0off < 0.0001 && maxDiff0off < 0.0001, "morphOn OFF + morph=100 equals morph=0");
 
     // b2) Selective morph: only voice 1 (Drum 1) selected.
     {
-        const MorphRender d0 = renderMorph (0, true, 1, 36, 0x01);
-        const MorphRender d100 = renderMorph (100, true, 1, 36, 0x01);
+        const MorphRender d0 = renderMorph (0, 1, 36, 0x01);
+        const MorphRender d100 = renderMorph (100, 1, 36, 0x01);
         double rmsDiff = 0.0, maxDiff = 0.0;
         diffStats (d0, d100, rmsDiff, maxDiff);
         std::cout << "morph: voice1-only note 36 (Drum 1): diffRms=" << rmsDiff
@@ -4993,8 +4986,8 @@ int runMorphTest()
         check (d0.finite && d100.finite, "voice1-only Drum 1 output finite");
         check (rmsDiff > 0.001, "voice1-only: morph 0 -> 100 changes Drum 1");
 
-        const MorphRender s0 = renderMorph (0, true, 1, 39, 0x01, true);
-        const MorphRender s100 = renderMorph (100, true, 1, 39, 0x01, true);
+        const MorphRender s0 = renderMorph (0, 1, 39, 0x01, true);
+        const MorphRender s100 = renderMorph (100, 1, 39, 0x01, true);
         double rmsSnare = 0.0, maxSnare = 0.0;
         diffStats (s0, s100, rmsSnare, maxSnare);
         std::cout << "morph: voice1-only note 39 (Snare, noise off): diffRms=" << rmsSnare
@@ -5002,8 +4995,8 @@ int runMorphTest()
         check (s0.finite && s100.finite && maxSnare < 1e-6,
                "voice1-only: Snare unchanged by morph (and p114 not morphed)");
 
-        const MorphRender a0 = renderMorph (0, true, 1, 39, 0x3f, true);
-        const MorphRender a100 = renderMorph (100, true, 1, 39, 0x3f, true);
+        const MorphRender a0 = renderMorph (0, 1, 39, 0x3f, true);
+        const MorphRender a100 = renderMorph (100, 1, 39, 0x3f, true);
         double rmsAll = 0.0, maxAll = 0.0;
         diffStats (a0, a100, rmsAll, maxAll);
         std::cout << "morph: all voices ON note 39 (Snare, noise off): diffRms=" << rmsAll
@@ -5011,9 +5004,9 @@ int runMorphTest()
         check (rmsAll > 0.001, "all voices ON: morph changes Snare");
 
         // All six switches OFF behave like all ON.
-        const MorphRender off0 = renderMorph (0, true, 1, 36, 0x00);
-        const MorphRender off100 = renderMorph (100, true, 1, 36, 0x00);
-        const MorphRender all100 = renderMorph (100, true, 1, 36, 0x3f);
+        const MorphRender off0 = renderMorph (0, 1, 36, 0x00);
+        const MorphRender off100 = renderMorph (100, 1, 36, 0x00);
+        const MorphRender all100 = renderMorph (100, 1, 36, 0x3f);
         double rmsOff = 0.0, maxOff = 0.0, rmsSame = 0.0, maxSame = 0.0;
         diffStats (off0, off100, rmsOff, maxOff);
         diffStats (off100, all100, rmsSame, maxSame);
@@ -5022,8 +5015,8 @@ int runMorphTest()
         check (rmsOff > 0.001, "all voices OFF: morph 0 -> 100 changes Drum 1");
         check (maxSame < 1e-6, "all voices OFF behaves like all ON (morph=100)");
 
-        const MorphRender offSn0 = renderMorph (0, true, 1, 39, 0x00, true);
-        const MorphRender offSn100 = renderMorph (100, true, 1, 39, 0x00, true);
+        const MorphRender offSn0 = renderMorph (0, 1, 39, 0x00, true);
+        const MorphRender offSn100 = renderMorph (100, 1, 39, 0x00, true);
         double rmsOffSn = 0.0, maxOffSn = 0.0;
         diffStats (offSn0, offSn100, rmsOffSn, maxOffSn);
         std::cout << "morph: all voices OFF note 39 (Snare, noise off): diffRms=" << rmsOffSn
@@ -5038,8 +5031,6 @@ int runMorphTest()
         auto& st = processor->getAPVTS();
         pm.loadPreset (0, st);
         setChoice (st, "morphKitB", 1);
-        if (auto* on = st.getParameter ("morphOn"))
-            on->setValueNotifyingHost (1.0f);
         setInt (st, "morph", 100);
         for (int i = 1; i <= 6; ++i)
             setInt (st, ("voiceMorph" + juce::String (i)).toRawUTF8(), 100);
@@ -5108,8 +5099,6 @@ int runMorphTest()
         auto& st = processor->getAPVTS();
         pm.loadPreset (0, st);
         setChoice (st, "morphKitB", 1);
-        if (auto* on = st.getParameter ("morphOn"))
-            on->setValueNotifyingHost (1.0f);
         setInt (st, "morph", 0);
         for (int i = 1; i <= 6; ++i)
             setInt (st, ("voiceMorph" + juce::String (i)).toRawUTF8(), i == 1 ? 100 : 0);
@@ -5142,8 +5131,6 @@ int runMorphTest()
         auto& st = processor->getAPVTS();
         pm.loadPreset (0, st);
         setChoice (st, "morphKitB", 1);
-        if (auto* on = st.getParameter ("morphOn"))
-            on->setValueNotifyingHost (1.0f);
         setInt (st, "morph", 100);
         for (int i = 1; i <= 6; ++i)
         {
@@ -5643,7 +5630,7 @@ int runMidiInputTest()
 
 // ---------------------------------------------------------------------------
 // Morph preview in the voice page: controls display morphed values while
-// morphOn && morph > 0, without changing any APVTS base value.
+// a morph amount is > 0, without changing any APVTS base value.
 int runMorphDisplayTest()
 {
     int failures = 0;
@@ -5690,7 +5677,6 @@ int runMorphDisplayTest()
     // (Drum 1) = 100 %. The RANDOM voice switches are all OFF and must not
     // affect the morph preview (they only filter the dice).
     setChoice ("morphKitB", 1);
-    setChoice ("morphOn", 1);
     for (int i = 1; i <= 6; ++i)
     {
         setChoice (("morphVoice" + juce::String (i)).toRawUTF8(), 0);
@@ -5826,7 +5812,7 @@ int runMorphDisplayTest()
                "p56 APVTS base value unchanged");
     }
 
-    // 3) Back on Drum 1: voiceMorph1=0 and morphOn OFF both show the base value again.
+    // 3) Back on Drum 1: voiceMorph1=0 shows the base value again.
     component.setVoice (0);
     setInt ("voiceMorph1", 0);
     component.refreshMorphPreview();
@@ -5837,18 +5823,9 @@ int runMorphDisplayTest()
                "voiceMorph1=0 restores p50 base display (21)");
     }
     setInt ("voiceMorph1", 100);
-    setChoice ("morphOn", 0);
     component.refreshMorphPreview();
-    {
-        const double displayed = sliderValueOf (findKnob ("p50"));
-        std::cout << "morphdisplay: morphOn=OFF p50 displayed=" << displayed << "\n";
-        check (std::abs (displayed - (double) base50) < 0.01,
-               "morphOn OFF restores p50 base display (21)");
-    }
 
     // 4) Choice control (p203 Drum 1 Click Wave, 14 choices: base 0 -> 5).
-    setChoice ("morphOn", 1);
-    component.refreshMorphPreview();
     {
         auto* choice = findChoice ("p203");
         auto* combo = choice != nullptr
@@ -5939,7 +5916,6 @@ int runMorphDisplayTest()
             check (targetButton == nullptr,
                    "voice morph target buttons KIT B/PRESET are removed");
 
-            setChoice ("morphOn", 0);
             for (int i = 1; i <= 6; ++i)
                 setInt (("voiceMorph" + juce::String (i)).toRawUTF8(), 0);
             if (master != nullptr && master->onUserValueChange != nullptr)
@@ -5949,7 +5925,6 @@ int runMorphDisplayTest()
                 if (std::abs (rawOf (("voiceMorph" + juce::String (i)).toRawUTF8()) - 42.0f) > 0.01f)
                     all42 = false;
             check (all42, "Master knob moves all voiceMorph knobs together (42)");
-            check (rawOf ("morphOn") > 0.5f, "Master gesture switches morphOn ON");
 
             setInt ("voiceMorph2", 7);
             if (master != nullptr && master->onUserValueChange != nullptr)
@@ -6330,7 +6305,6 @@ int runAudioSafetyTest (bool quickMode)
         for (const auto& def : mockParams())
             if (def.index < 234 || def.index > 245)
                 setN (p, "p" + juce::String (def.index), 1.0f);
-        setN (p, "morphOn", 0.0f);
         setN (p, "morph", 0.0f);
         setN (p, "masterVolume", 1.0f);
         setN (p, "masterTune", sampleRateMin ? 0.0f : 1.0f);
@@ -6356,7 +6330,6 @@ int runAudioSafetyTest (bool quickMode)
                 v = std::sin (twoPi * 0.5 * t) >= 0.0 ? 1.0f : 0.0f;
             setN (p, "p" + juce::String (def.index), v);
         }
-        setN (p, "morphOn", 0.0f);
         setN (p, "morph", 0.0f);
         setN (p, "masterVolume", 0.75f + 0.25f * u1);
         setN (p, "masterTune", u2);
@@ -6912,7 +6885,6 @@ static int runCatalystTest()
             if (auto* p = apvts.getParameter (id))
                 p->setValueNotifyingHost (p->convertTo0to1 (v));
         };
-        setParam ("morphOn", 1.0f);
         setParam ("morph", 0.0f);
         setParam ("morphKitB", 1.0f);
         setParam ("p37", 20.0f);

@@ -167,7 +167,6 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     seqOnPtr = apvts.getRawParameterValue ("seqOn");
     seqSyncPtr = apvts.getRawParameterValue ("seqSync");
     noteLockPtr = apvts.getRawParameterValue ("noteLock");
-    morphOnPtr = apvts.getRawParameterValue ("morphOn");
     morphKitBPtr = apvts.getRawParameterValue ("morphKitB");
     for (int i = 0; i < 6; ++i)
         voiceMorphPtrs[(size_t) i] = apvts.getRawParameterValue ("voiceMorph" + juce::String (i + 1));
@@ -364,7 +363,6 @@ void SchlagAudioProcessor::syncParameters()
     if (! engineReady.load (std::memory_order_acquire))
         return;
 
-    const bool morphOn = morphOnPtr != nullptr && morphOnPtr->load() > 0.5f;
     const int morphPercent = morphPtr != nullptr ? (int) std::lround ((double) morphPtr->load()) : 0;
 
     // Per-voice morph amount: voiceMorphN (0..100 %) sets the engine baseline
@@ -376,7 +374,7 @@ void SchlagAudioProcessor::syncParameters()
     ctx.voiceMask = 0x3f;
     const int global255 = schlag::morphAmount255 (morphPercent);
     ctx.globalAmount = (uint8_t) global255;
-    if (morphOn && morphKitBPtr != nullptr)
+    if (morphKitBPtr != nullptr)
         ctx.kitB = schlag::embeddedPresetKitData ((int) std::lround ((double) morphKitBPtr->load()));
     for (int i = 0; i < 6; ++i)
     {
@@ -1296,7 +1294,7 @@ void SchlagAudioProcessor::applyMorphKitA (int index)
     if (! presetManager.loadPreset (presetIndex, apvts))
         return;
     // Loading a new Kit A starts a fresh morph: Master and voice knobs back to 0.
-    schlag::resetMorphAmounts (apvts, false);
+    schlag::resetMorphAmounts (apvts);
     // Flush the loaded kit immediately into the current undo transaction.
     apvts.copyState();
 }

@@ -142,8 +142,8 @@ public:
     // (PresetManager::getProjectCount() + user index) or -1 on failure/empty.
     int saveUserPatternSet (const juce::String& name, PatternModel& model);
 
-    // "Save what you hear": bakes the active morph (morphOn + morph > 0, kit B
-    // from morphKitB) into the p<idx> parameters, resets morph to 0 and saves
+    // "Save what you hear": bakes the active morph (morph > 0 or any voiceMorphN > 0, kit B
+    // from morphKitB) into the p<idx> parameters, resets the morph amounts to 0 and saves
     // the result as a user preset. Returns the new preset index or -1.
     int saveMorphPreset (const juce::String& name, juce::AudioProcessorValueTreeState& apvts);
 

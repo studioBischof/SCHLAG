@@ -215,10 +215,6 @@ inline MorphContext morphContextFromApvts (juce::AudioProcessorValueTreeState& a
         return v != nullptr ? v->load() : 0.0f;
     };
 
-    const bool morphOn = raw ("morphOn") > 0.5f;
-    if (! morphOn)
-        return ctx;
-
     ctx.kitB = embeddedPresetKitData ((int) std::lround ((double) raw ("morphKitB")));
 
     const int morphPercent = (int) std::lround ((double) raw ("morph"));
@@ -240,23 +236,19 @@ inline MorphContext morphContextFromApvts (juce::AudioProcessorValueTreeState& a
 }
 
 // Resets the Morph page amounts to their fresh start (Master and all voice
-// amounts to 0); optionally switches morphOn off as well.
-inline void resetMorphAmounts (juce::AudioProcessorValueTreeState& apvts,
-                               bool switchOff)
+// amounts to 0).
+inline void resetMorphAmounts (juce::AudioProcessorValueTreeState& apvts)
 {
     if (auto* morphParam = apvts.getParameter ("morph"))
         morphParam->setValueNotifyingHost (morphParam->convertTo0to1 (0.0f));
     for (int i = 1; i <= 6; ++i)
         if (auto* voiceParam = apvts.getParameter ("voiceMorph" + juce::String (i)))
             voiceParam->setValueNotifyingHost (voiceParam->convertTo0to1 (0.0f));
-    if (switchOff)
-        if (auto* morphOnParam = apvts.getParameter ("morphOn"))
-            morphOnParam->setValueNotifyingHost (morphOnParam->convertTo0to1 (0.0f));
 }
 
 // "Save Morph to Kit A": bake the currently heard morph (Kit A -> Kit B at
-// the per-voice/global Morph amounts) into the base p<idx> parameters (Kit A),
-// reset all Morph amounts to 0 and switch Morph off.
+// the per-voice/global Morph amounts) into the base p<idx> parameters (Kit A)
+// and reset all Morph amounts to 0.
 inline void bakeMorphIntoKitA (juce::AudioProcessorValueTreeState& apvts)
 {
     const auto ctx = morphContextFromApvts (apvts);
@@ -278,6 +270,6 @@ inline void bakeMorphIntoKitA (juce::AudioProcessorValueTreeState& apvts)
         }
     }
 
-    resetMorphAmounts (apvts, true);
+    resetMorphAmounts (apvts);
 }
 } // namespace schlag

@@ -247,17 +247,18 @@ wins over the saved UI state.
 
 > **What:** The second header row holds the voice tabs `DRUM 1` .. `HIHAT`,
 > then `SOLO KEYS`, followed by the page tabs `FX`, `SEQ`, `MORPH`,
-> `SETTINGS`, and a small bar-style power toggle in front of `FX`, `SEQ` and
-> `MORPH`.
+> `SETTINGS`, and a small bar-style power toggle in front of `FX` and `SEQ`.
 >
-> **Effect:** The power toggles are the APVTS parameters `fxOn`, `seqOn` and
-> `morphOn` and are mirrored by an OFF/ON toggle on each page. `fxOn` selects
+> **Effect:** The power toggles are the APVTS parameters `fxOn` and `seqOn`
+> and are mirrored by an OFF/ON toggle on their pages. `fxOn` selects
 > the ENTROPIA MOD FX chain (ON) or the classic single LXR FX bus (OFF) and
 > also serves as the FX page enable; `seqOn` gates the internal sequencer's
-> transport output; `morphOn` enables A/B morphing.
+> transport output. Morph has no on/off switch: it simply follows the Morph
+> amounts (all amounts at 0 = un-morphed).
 >
 > **Use:** Compare a dry/classic FX sound, stop the sequencer without leaving
-> the page, or hear a kit without morph interpolation.
+> the page, or leave all Morph amounts at 0 to hear a kit without morph
+> interpolation.
 >
 > **Details:** Voice tabs briefly glow when their voice produces signal. The
 > active page tab is highlighted. Voice tabs 0..5 map to Drum 1..3, Snare,
@@ -1916,18 +1917,20 @@ state; pattern edits are mirrored to the engine on the audio thread.
 
 Morph blends the current sound (Kit A) toward a second embedded kit (Kit B).
 The Morph page holds the `KIT A`, `KIT B` and `RANDOM` cards plus the
-full-width `VOICE MORPH` card. All morph controls target the embedded **Kit B**
-selected in the KIT B card; the old per-voice `KIT B` / `PRESET` target buttons
-above the voice knobs are gone.
+full-width `VOICE MORPH` card. Its cards start directly at the top of the
+page (no separate page title or on/off switch). All morph controls target the
+embedded **Kit B** selected in the KIT B card; the old per-voice `KIT B` /
+`PRESET` target buttons above the voice knobs are gone.
 
-<a id="Morph Knob and Morph On"></a>
+<a id="Morph Knob and Voice Morph"></a>
 
-### Master Morph, Voice Morph and Morph ON/OFF
+### Master Morph and Voice Morph
 
 > **What:** The `VOICE MORPH` card has a leftmost **Master** rotary with a red
 > `Master` caption, followed by six per-voice rotaries `DR1`, `DR2`, `DR3`,
-> `SNR`, `CYM`, `HAT`. Master also drives the global `morph` parameter; the
-> **Morph** toggle (header/page `morphOn`) enables or disables morphing.
+> `SNR`, `CYM`, `HAT`. Master also drives the global `morph` parameter. There
+> is no separate Morph on/off switch: morphing is simply active whenever any
+> Morph amount is above 0.
 >
 > **Effect:** All amounts are `0..100` and default to **0** (Master and every
 > voice). Turning Master moves all six voice amounts together from 0 to 100;
@@ -1938,9 +1941,9 @@ above the voice knobs are gone.
 > follow their `voiceMorphN` amount; non-voice/shared parameters follow Master
 > (`morph`). Morphing applies to morph-eligible sound parameters, not
 > modulation destination choices, the old LFO destination-voice helper values
-> or legacy output parameters. With Morph OFF the engine uses the un-morphed
-> parameters regardless of knob values. Moving Master or any voice knob after
-> `Save Morph to Kit A` automatically switches Morph back ON.
+> or legacy output parameters. With every Morph amount at 0 the engine uses
+> the un-morphed parameters. After `Save Morph to Kit A`, moving Master or any
+> voice knob starts morphing again from the newly baked base.
 >
 > **Use:** Move Master for a full kit blend, then pull individual voices back
 > for a partial hybrid, or raise just one voice knob to morph only that drum.
@@ -1949,9 +1952,9 @@ above the voice knobs are gone.
 > **Details:** Morph is applied in `syncParameters` on the audio thread by
 > computing each engine value from the base parameter and Kit B bytes; it
 > does not alter the stored parameters themselves until `Save Morph to Kit A`.
-> Defaults: `morph` 0, `voiceMorph1..6` 0, `morphOn` ON. Loading a new Kit A
-> via the Morph Kit A card or circulating a header preset resets Master and
-> all voice amounts to 0. The RANDOM voice switches never filter morphing.
+> Defaults: `morph` 0, `voiceMorph1..6` 0. Loading a new Kit A via the Morph
+> Kit A card or circulating a header preset resets Master and all voice
+> amounts to 0. The RANDOM voice switches never filter morphing.
 
 <a id="Kit A and Kit B"></a>
 
@@ -2015,7 +2018,7 @@ above the voice knobs are gone.
 > mix so results stay usable: calibrated decay ranges, moderate volumes,
 > Velocity > Volume, `morph=0` and all voice-morph amounts reset to 0. It only
 > randomises the selected voices (none when all six are OFF). The Kit A status
-> overlay shows `RANDOM` after a roll. Disabled/dimmed while Morph is OFF.
+> overlay shows `RANDOM` after a roll.
 >
 > **Use:** Quickly explore new kits or generate a variation of a single drum;
 > roll repeatedly and keep the best result with normal preset save.
@@ -2035,10 +2038,9 @@ above the voice knobs are gone.
 >
 > **Effect:** The current interpolated values (using Master and the individual
 > per-voice amounts, all toward Kit B) are written into the `p<idx>` base
-> parameters (Kit A); Master and all voice amounts reset to 0 and Morph is
-> switched OFF. No new user preset is created; the header preset name stays
-> unchanged. The Kit A status overlay shows `Saved Morph Kit`. The action is
-> its own undo transaction.
+> parameters (Kit A); Master and all voice amounts reset to 0. No new user
+> preset is created; the header preset name stays unchanged. The Kit A status
+> overlay shows `Saved Morph Kit`. The action is its own undo transaction.
 >
 > **Use:** When a morph blend sounds right, freeze it as the new kit sound
 > and continue editing from there; then save the kit normally with Save/Save
@@ -2046,10 +2048,10 @@ above the voice knobs are gone.
 >
 > **Details:** "Save Morph as New Preset" from older prototypes is replaced by
 > this in-place Save Morph to Kit A; create a new preset file with the
-> header's **Save As** instead. After saving, the first movement of Master or
-> any voice-morph knob switches Morph back ON. Because the baked values become
-> normal parameters, they are covered by the APVTS undo manager and saved with
-> the preset.
+> header's **Save As** instead. After saving, moving Master or any voice-morph
+> knob starts a fresh morph from the baked base. Because the baked values
+> become normal parameters, they are covered by the APVTS undo manager and
+> saved with the preset.
 
 <a id="Settings"></a>
 

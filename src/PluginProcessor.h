@@ -191,7 +191,6 @@ private:
     std::atomic<float>* seqOnPtr = nullptr;
     std::atomic<float>* seqSyncPtr = nullptr;
     std::atomic<float>* noteLockPtr = nullptr;
-    std::atomic<float>* morphOnPtr = nullptr;
     std::atomic<float>* morphKitBPtr = nullptr;
     std::array<std::atomic<float>*, 6> voiceMorphPtrs {};
     // Own Catalyst morph target of the loaded preset (audio-thread snapshot).

@@ -3,7 +3,6 @@
 #include "SchlagController.h"
 #include "SchlagParameters.h"
 #include "model/Morph.h"
-#include "model/PresetManager.h"
 #include "model/RandomKit.h"
 
 using namespace juce;
@@ -22,27 +21,6 @@ inline void beginUndoTransaction (juce::AudioProcessorValueTreeState& apvts,
     if (apvts.undoManager != nullptr)
         apvts.undoManager->beginNewTransaction (name);
 }
-
-// Morph ON/OFF toggle: the shared MacroSixToggle attachment has no undo
-// manager, so wrap its click into its own transaction (and flush at once).
-class MorphOnToggle : public MacroSixToggle
-{
-public:
-    explicit MorphOnToggle (juce::AudioProcessorValueTreeState& state)
-        : MacroSixToggle (state, "morphOn", ""), apvts (state)
-    {
-    }
-
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        beginUndoTransaction (apvts, "Morph On");
-        MacroSixToggle::mouseDown (e);
-        apvts.copyState();
-    }
-
-private:
-    juce::AudioProcessorValueTreeState& apvts;
-};
 
 // Selected-Voices button on the RANDOM card: click toggles it immediately,
 // and dragging across the row paints the same target state (ON or OFF) onto
@@ -125,14 +103,6 @@ public:
         g.drawText ("Master", getLocalBounds(), Justification::centred, false);
     }
 };
-
-inline void ensureMorphOnForLocalGesture (juce::AudioProcessorValueTreeState& apvts)
-{
-    const auto* morphOn = apvts.getRawParameterValue ("morphOn");
-    if (morphOn != nullptr && morphOn->load() <= 0.5f)
-        if (auto* on = apvts.getParameter ("morphOn"))
-            on->setValueNotifyingHost (on->convertTo0to1 (1.0f));
-}
 
 // Vector dice button for "I feel lucky": KLANG rounded button look with a
 // drawn die (rounded square outline, four white corner pips, red centre pip).
@@ -245,13 +215,6 @@ MorphPage::MorphPage(AudioProcessorValueTreeState& state,
       onPresetsChanged(std::move(onPresetsChangedIn)),
       onRandomPreset(std::move(onRandomPresetIn))
 {
-    onToggle = std::make_unique<MorphOnToggle>(apvts);
-    onToggle->setLabelVisible(false);
-    addAndMakeVisible(*onToggle);
-    const float titleW = GlyphArrangement::getStringWidth(
-        klangSectionTitleFont(), "MORPH");
-    onToggle->setBounds(roundToInt(titleW) + 14, 2, 90, 28);
-
     const auto presets = schlag::morphPresetNames();
     addKitCard(0, "KIT A", "morphKitA", presets);
     addKitCard(1, "KIT B", "morphKitB", presets);
@@ -268,36 +231,14 @@ MorphPage::MorphPage(AudioProcessorValueTreeState& state,
         morphKitAAttachment->sendInitialUpdate();
     }
 
-    // "I feel lucky" belongs to the Morph section: while Morph is switched
-    // off the dice is disabled too.
-    if (auto* param = apvts.getParameter("morphOn"))
-    {
-        morphOnAttachment = std::make_unique<ParameterAttachment>(
-            *param,
-            [this](float v)
-            {
-                if (diceButton != nullptr)
-                {
-                    const bool enabled = v > 0.5f;
-                    if (diceButton->isEnabled() != enabled)
-                    {
-                        diceButton->setEnabled (enabled);
-                        diceButton->repaint();
-                    }
-                }
-            },
-            nullptr);
-        morphOnAttachment->sendInitialUpdate();
-    }
-
     saveMorphButton.setButtonText("Save Morph to Kit A");
     saveMorphButton.setDrawsBox(true);
     saveMorphButton.setCalmText(false);
     saveMorphButton.setV05MaxFontHeight(9.5f);
     saveMorphButton.onClick = [this]
     {
-        // Bake the morphed sound into the base parameters (Kit A), reset the
-        // morph amount and switch Morph off; the current preset name stays.
+        // Bake the morphed sound into the base parameters (Kit A) and reset the
+        // morph amount; the current preset name stays.
         // One complete user action = one undo step.
         beginUndoTransaction (apvts, "Save Morph to Kit A");
         schlag::bakeMorphIntoKitA (apvts);
@@ -310,11 +251,6 @@ MorphPage::MorphPage(AudioProcessorValueTreeState& state,
 void MorphPage::paint(Graphics& g)
 {
     g.fillAll(color::bg::saturnBlack);
-    g.setFont(klangSectionTitleFont());
-    g.setColour(color::text::primaryWhite);
-    g.drawText("MORPH", 0, designtokens::titleInsetY, 220,
-               designtokens::titleTextHeight,
-               Justification::centredLeft, false);
 }
 
 MacroSixSectionFrame* MorphPage::addCard(const String& title, int x)
@@ -322,7 +258,7 @@ MacroSixSectionFrame* MorphPage::addCard(const String& title, int x)
     auto frame = std::make_unique<MacroSixSectionFrame>(title);
     frame->setInterceptsMouseClicks(false, true);
     addAndMakeVisible(*frame);
-    frame->setBounds(x, 48, 224, 190);
+    frame->setBounds(x, 0, 224, 190);
     auto* raw = frame.get();
     cards.push_back(std::move(frame));
     return raw;
@@ -413,16 +349,10 @@ void MorphPage::addRandomCard()
     // below only filter this random function.
     auto dice = std::make_unique<LuckyDiceButton>();
     auto* diceRaw = dice.get();
-    diceButton = diceRaw;
     card->addAndMakeVisible(*diceRaw);
     diceRaw->setBounds(83, 32, 58, 58);
     diceRaw->onClick = [this, diceRaw]
     {
-        // Morph section off -> the random effect is off too.
-        const auto* morphOn = apvts.getRawParameterValue ("morphOn");
-        if (morphOn != nullptr && morphOn->load() <= 0.5f)
-            return;
-
         const uint32_t seed = (uint32_t) juce::Random::getSystemRandom().nextInt()
                               ^ (uint32_t) juce::Time::getMillisecondCounter();
         if (controller != nullptr)
@@ -546,7 +476,7 @@ void MorphPage::endRandomVoiceGesture()
 void MorphPage::addVoiceMorphCard()
 {
     auto* card = addCard("VOICE MORPH", 0);
-    card->setBounds(0, 252, 704, 190);
+    card->setBounds(0, 204, 704, 190);
 
     // Master morph knob on the left moves all six voice amounts together
     // (0..100 %); individual voice knobs can still deviate afterwards.
@@ -566,7 +496,6 @@ void MorphPage::addVoiceMorphCard()
             if (auto* param = apvts.getParameter(paramId))
                 param->setValueNotifyingHost(param->convertTo0to1((float) percent));
         }
-        ensureMorphOnForLocalGesture(apvts);
     };
     card->addAndMakeVisible(*masterKnob);
     masterKnob->setBounds(20, 60, 76, 68);
@@ -587,10 +516,6 @@ void MorphPage::addVoiceMorphCard()
         auto knob = std::make_unique<MacroSixKnob>(
             apvts, "voiceMorph" + String(i + 1), voiceLabels[i],
             MacroSixKnobStyle::Rotary);
-        knob->onUserValueChange = [this](double, double)
-        {
-            ensureMorphOnForLocalGesture(apvts);
-        };
         knob->setBounds(x, 60, 76, 82);
         card->addAndMakeVisible(*knob);
         controls.push_back(std::move(knob));

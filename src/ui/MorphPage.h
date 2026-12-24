@@ -46,14 +46,11 @@ private:
     SchlagController* controller = nullptr;
     std::function<void()> onPresetsChanged;
     std::function<void()> onRandomPreset;
-    std::unique_ptr<polyui::MacroSixToggle> onToggle;
     polyui::MacroSixPushButton saveMorphButton { "SAVE MORPH TO KIT A" };
     std::vector<std::unique_ptr<polyui::MacroSixSectionFrame>> cards;
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::array<std::unique_ptr<juce::ParameterAttachment>, 6> voiceAttachments;
     std::unique_ptr<juce::ParameterAttachment> morphKitAAttachment;
-    std::unique_ptr<juce::ParameterAttachment> morphOnAttachment;
     juce::Component* kitAOverlay = nullptr;
-    juce::Button* diceButton = nullptr;
     bool randomVoiceGestureActive = false;
 };

@@ -1578,10 +1578,6 @@ void SchlagEditorComponent::exitMorphForManualEdit()
     if (morphEditGuard)
         return;
 
-    const auto* morphOn = apvts.getRawParameterValue ("morphOn");
-    if (morphOn == nullptr || morphOn->load() <= 0.5f)
-        return;
-
     const auto ctx = schlag::morphContextFromApvts (apvts);
     if (! schlag::morphContextActive (ctx))
         return;
@@ -1590,7 +1586,7 @@ void SchlagEditorComponent::exitMorphForManualEdit()
     if (apvts.undoManager != nullptr)
         apvts.undoManager->beginNewTransaction ("Edit from Morph");
     // The currently heard (morphed) sound becomes the new base state; the
-    // morph amount jumps back to zero and morph mode switches off.
+    // morph amounts jump back to zero.
     schlag::bakeMorphIntoKitA (apvts);
     apvts.copyState();
     morphEditGuard = false;
@@ -1765,7 +1761,7 @@ void SchlagEditorComponent::loadPresetAt(int index)
                 && kitA->getIndex() != morphChoice)
                 kitA->setValueNotifyingHost (kitA->convertTo0to1 ((float) morphChoice));
         }
-        schlag::resetMorphAmounts (apvts, false);
+        schlag::resetMorphAmounts (apvts);
 
         // Preset -> pattern: only the main preset dropdown applies KIT
         // FOLLOW. With KIT FOLLOW ON, selecting a preset also loads its
@@ -3388,7 +3384,7 @@ void SchlagEditorComponent::paint(Graphics& g)
             continue;
         const float x1 = tabTextBounds(a).second + 5.0f;
         float x2;
-        if (i + 1 >= 6 && i + 1 <= 8)
+        if (i + 1 >= 6 && i + 1 < 6 + (int) pageToggles.size())
         {
             auto* toggle = pageToggles[(size_t) (i + 1 - 6)].get();
             x2 = toggle != nullptr ? (float) toggle->getX() + 1.0f
@@ -3426,7 +3422,7 @@ void SchlagEditorComponent::toggleTheme()
 void SchlagEditorComponent::resized()
 {
     // Second header row: voice tabs, then FX/MASTER, SEQ and MORPH with a
-    // small power toggle directly in front of each page title.
+    // small power toggle directly in front of the FX and SEQ page titles.
     const auto boldTabFont = Font(klangfont::options(12.5f)).boldened();
     float totalTextW = 0.0f;
     for (int i = 0; i < 10; ++i)
@@ -3436,7 +3432,8 @@ void SchlagEditorComponent::resized()
     const float toggleWidth = 10.0f;
     const float toggleGap = 0.0f;
     const float available = (float) kContentRight - (float) designtokens::edgeMargin
-                            - totalTextW - soloButtonW - 3.0f * toggleWidth;
+                            - totalTextW - soloButtonW
+                            - (float) pageToggles.size() * toggleWidth;
     const float tabGap = jlimit(10.0f, 22.0f, available / 11.0f);
     constexpr int soloButtonH = 18;
     float cursorX = (float) designtokens::edgeMargin;
@@ -3451,7 +3448,7 @@ void SchlagEditorComponent::resized()
                 roundToInt(soloButtonW), soloButtonH);
             cursorX += soloButtonW + tabGap;
         }
-        if (i >= 6 && i <= 8)
+        if (i >= 6 && i < 6 + (int) pageToggles.size())
         {
             if (auto* toggle = pageToggles[(size_t) (i - 6)].get())
             {
@@ -3652,7 +3649,6 @@ void SchlagEditorComponent::buildHeader()
 
     pageToggles[0] = std::make_unique<PowerToggle>(apvts, "fxOn");
     pageToggles[1] = std::make_unique<PowerToggle>(apvts, "seqOn");
-    pageToggles[2] = std::make_unique<PowerToggle>(apvts, "morphOn");
     for (auto& t : pageToggles)
         addAndMakeVisible(*t);
 

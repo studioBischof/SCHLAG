@@ -156,8 +156,6 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     // DAW timeline/PPQ; OFF ignores host transport and runs only from SEQ PLAY.
     addChoiceParam (layout, "seqSync", "Sync to Host",
                     { "OFF", "ON" }, 1);
-    addChoiceParam (layout, "morphOn", "Morph On",
-                    { "OFF", "ON" }, 1);
 
     addChoiceParam (layout, "fxDelayType", "Delay Type",
                     { "DELAY", "PING-PONG" }, 0);

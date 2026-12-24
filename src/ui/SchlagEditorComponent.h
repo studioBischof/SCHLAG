@@ -366,7 +366,7 @@ private:
     polyui::MacroSixPushButton* seqTab = nullptr;
     polyui::MacroSixPushButton* morphTab = nullptr;
     polyui::MacroSixPushButton* settingsTab = nullptr;
-    std::array<std::unique_ptr<PowerToggle>, 3> pageToggles;
+    std::array<std::unique_ptr<PowerToggle>, 2> pageToggles;
 
     polyui::MacroSixPushButton undoButton { "<" };
     polyui::MacroSixPushButton redoButton { ">" };
