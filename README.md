@@ -41,12 +41,17 @@ MVP (Phase 1) implemented and verified:
   traced from `preview/logo_vector/Schlag_Logo_Vorlage.png`; design and
   geometry in [`docs/LOGO.md`](docs/LOGO.md)).
   Voice pages include the **AEG envelope graphic** (firmware `slopeEg2`
-  simulation on a 1 ms–30 s logarithmic time axis, explicit Repeat cycles,
+  simulation on a 1 ms-30 s logarithmic time axis, explicit Repeat cycles,
   Attack 0 handled correctly; Hi-Hat shows the white Decay Closed curve with
   the red Decay Open curve below it), the **filter frequency-response
   graphic**, and the **SCOPE section** below CLICK with a PRE/POST/LFO switch
-  (PRE amp-EG-gated, POST voice block, LFO live; VBlank-paced at ~60 fps,
-  background AEG/filter graphs paused in LFO mode). **MIDI Solo** (red dot on
+  (PRE amp-EG-gated, POST voice block, LFO live; VBlank-paced at ~60 fps; only
+  live graph animations pause in LFO mode, static curves still follow edits).
+  Both graphs support live
+  animations: a white AEG playhead dot following the real firmware envelope
+  and a subtle live post-filter spectrum behind the filter curve. Settings →
+  `GENERAL` → `ANIMATIONS` selects `Off | On | Icon`; in `Icon` mode each graph
+  shows a hover toggle in its top-right corner. **MIDI Solo** (red dot on
   the active button; channel-1 keyboard plays the selected voice with keyboard
   pitch + velocity; the active voice tab is highlighted red). The Hi-Hat page
   uses the two-column HI-HAT card again (shared OSC + one AEG with
@@ -96,6 +101,8 @@ selection** (user presets grouped in folders under `Documents/SCHLAG/presets`,
 no separate My Presets wrapper; description shown in browser side-card and
 as preset-dropdown tooltip; `description` stored as XML attribute), Settings
 rescan, theme persistence, KLANG theme update (Dark, Mid-Dark default, Cream),
+graph animations (Settings ANIMATIONS Off/On/Icon with per-graph hover toggles,
+live AEG playhead and filter spectrum; persisted in `gui-state.json`),
 FX sends matrix + dead FX knobs removed, Morph page (I feel lucky / selected
 voices / Save Morph to Kit A), Copy/Paste voice, sequencer detail lanes/locks/
 undo/detail lanes/locks/note-lock (10 factory pattern sets plus imported and

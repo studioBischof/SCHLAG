@@ -41,6 +41,17 @@ public:
     virtual double getScopeSampleRate() const { return 0.0; }
     virtual int readScopeSamples (float* /*dest*/, int /*maxSamples*/) const { return 0; }
 
+    // Live AEG graph playhead of one voice: time since trigger in seconds and
+    // current envelope level 0..1. Returns false while the envelope is idle.
+    virtual bool getVoiceAegDisplay (int /*voice*/, float& /*timeSeconds*/,
+                                     float& /*level*/) const { return false; }
+    // Live post-voice signal ring for the filter graph's spectrum animation.
+    virtual std::uint64_t getVoiceSpectrumRevision() const { return 0; }
+    virtual int readVoiceSpectrumSamples (int /*voice*/, float* /*dest*/,
+                                          int /*maxSamples*/) const { return 0; }
+    virtual float getVoiceSpectrumPeak (int /*voice*/) const { return 0.0f; }
+    virtual double getVoiceSpectrumSampleRate() const { return 0.0; }
+
     // MIDI Solo: channel-1 keyboard notes play the selected voice with the
     // keyboard's pitch and velocity. The editor keeps the processor's selected
     // engine voice (0..6, Hi-Hat open = 6) and the Solo toggle in sync.

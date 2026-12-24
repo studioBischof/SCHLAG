@@ -123,6 +123,7 @@ target_link_libraries(SCHLAGMockup PRIVATE
     SchlagPatterns
     SchlagSamples
     juce::juce_audio_processors
+    juce::juce_dsp
     juce::juce_gui_basics
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
@@ -363,6 +364,7 @@ target_link_libraries(SCHLAG PRIVATE
     SchlagSamples
     juce::juce_audio_processors
     juce::juce_audio_utils
+    juce::juce_dsp
     juce::juce_gui_basics
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
@@ -459,6 +461,7 @@ target_link_libraries(SCHLAGRender PRIVATE
     SchlagSamples
     juce::juce_audio_processors
     juce::juce_audio_formats
+    juce::juce_dsp
     juce::juce_gui_basics
     juce::juce_gui_extra
     juce::juce_recommended_config_flags

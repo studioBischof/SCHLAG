@@ -311,6 +311,15 @@ int runGraphsTest()
         for (size_t i = 1; i < repeatGraph.points.size() && sorted; ++i)
             sorted = repeatGraph.points[i].x >= repeatGraph.points[i - 1].x - 1.0e-5f;
         check (sorted, "AEG repeat graph adds cycle samples on a sorted log axis");
+
+        const float xStart = schlag::visualcurves::aegLogX (0.0);
+        const float xShort = schlag::visualcurves::aegLogX (0.001);
+        const float xMid = schlag::visualcurves::aegLogX (0.1);
+        const float xEnd = schlag::visualcurves::aegLogX (30.0);
+        check (std::abs (xStart) < 1.0e-6f && xShort > 0.0f
+               && xShort < xMid && xMid < xEnd
+               && std::abs (xEnd - 1.0f) < 1.0e-4f,
+               "AEG log-time playhead axis matches the drawn curve");
     }
 
     // ---- Filter magnitude math
@@ -442,6 +451,59 @@ int runGraphsTest()
                "scope LFO source tag and block-rate sample rate");
     }
 
+    // ---- Live graph animation sources: AEG playhead + voice spectrum ring
+    {
+        auto processor = std::make_unique<SchlagAudioProcessor>();
+        if (auto* decay = processor->getAPVTS().getParameter ("p50"))
+            decay->setValueNotifyingHost (decay->convertTo0to1 (126.0f));
+        processor->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        processor->prepareToPlay (kSampleRate, kBlockSize);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+
+        float idleTime = 0.0f, idleLevel = 0.0f;
+        check (! processor->getVoiceAegDisplay (0, idleTime, idleLevel),
+               "AEG display stays idle before a trigger");
+        for (int b = 0; b < 2; ++b)
+        {
+            midi.clear();
+            buffer.clear();
+            processor->processBlock (buffer, midi);
+        }
+        check (! processor->getVoiceAegDisplay (0, idleTime, idleLevel),
+               "AEG display stays idle on silent blocks");
+        check (processor->getVoiceSpectrumRevision() > 0,
+               "audio thread publishes the voice spectrum ring revision");
+
+        midi.clear();
+        buffer.clear();
+        midi.addEvent (juce::MidiMessage::noteOn (2, 36, (juce::uint8) 100), 0);
+        processor->processBlock (buffer, midi);
+        float t1 = 0.0f, l1 = 0.0f;
+        const bool active1 = processor->getVoiceAegDisplay (0, t1, l1);
+        midi.clear();
+        buffer.clear();
+        processor->processBlock (buffer, midi);
+        float t2 = 0.0f, l2 = 0.0f;
+        const bool active2 = processor->getVoiceAegDisplay (0, t2, l2);
+        check (active1 && active2 && t1 >= 0.0f && t2 > t1
+               && l1 >= 0.0f && l1 <= 1.0f && l2 >= 0.0f && l2 <= 1.0f,
+               "AEG display publishes a live playhead that advances");
+
+        std::vector<float> samples (2048, 0.0f);
+        const int count = processor->readVoiceSpectrumSamples (
+            0, samples.data(), (int) samples.size());
+        float peak = 0.0f;
+        for (float v : samples)
+            peak = std::max (peak, std::abs (v));
+        check (count == (int) samples.size() && peak > 1.0e-3f,
+               "voice spectrum ring captures the post-voice signal");
+        check (processor->getVoiceSpectrumPeak (0) > 1.0e-3f,
+               "voice spectrum block peak feeds the fast idle path");
+        check (std::abs (processor->getVoiceSpectrumSampleRate() - 44140.0) < 1e-6,
+               "voice spectrum sample rate matches the engine rate");
+    }
+
     // ---- Editor wiring: scope section + curves exist and follow selection/mode
     {
         auto proc = std::make_unique<SchlagAudioProcessor>();
@@ -494,6 +556,194 @@ int runGraphsTest()
             check (proc->getScopeSource() == 2 * 6 + 4,
                    "scope follows voice tab switches");
         }
+    }
+
+    // ---- Graph animation wiring: Settings ANIMATIONS modes, hover icons,
+    // live AEG playhead and filter spectrum
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        if (auto* decay = proc->getAPVTS().getParameter ("p50"))
+            decay->setValueNotifyingHost (decay->convertTo0to1 (126.0f));
+        proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        proc->prepareToPlay (kSampleRate, kBlockSize);
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        editor.setVoice (0);
+
+        std::vector<schlagui::CurvePlot*> plots;
+        std::function<void (juce::Component&)> collectPlots =
+            [&] (juce::Component& parent)
+        {
+            for (auto* child : parent.getChildren())
+            {
+                if (auto* plot = dynamic_cast<schlagui::CurvePlot*> (child))
+                    plots.push_back (plot);
+                collectPlots (*child);
+            }
+        };
+        collectPlots (editor);
+
+        schlagui::CurvePlot* aeg = nullptr;
+        schlagui::CurvePlot* filter = nullptr;
+        for (auto* plot : plots)
+            if (plot->isSpectrumGraph())
+                filter = plot;
+            else
+                aeg = plot;
+        check (aeg != nullptr && filter != nullptr,
+               "voice page has AEG and filter curve plots");
+        check (aeg != nullptr && filter != nullptr
+               && ! aeg->isAnimationEnabled() && ! filter->isAnimationEnabled()
+               && aeg->isIconModeEnabled() && filter->isIconModeEnabled(),
+               "graph animations default to Icon mode with animations off");
+
+        auto* settings = findComponentIf<SettingsPage> (
+            editor, [] (SettingsPage*) { return true; });
+        check (settings != nullptr, "Settings page present");
+        auto findButton = [&] (const juce::String& text) -> polyui::MacroSixPushButton*
+        {
+            if (settings == nullptr)
+                return nullptr;
+            return findComponentIf<polyui::MacroSixPushButton> (
+                *settings,
+                [text] (polyui::MacroSixPushButton* b)
+                {
+                    return b->getButtonText() == text;
+                });
+        };
+        auto* animOn = findButton ("On");
+        auto* animOff = findButton ("Off");
+        auto* animIcon = findButton ("Icon");
+        check (animOn != nullptr && animOff != nullptr && animIcon != nullptr,
+               "Settings ANIMATIONS Off/On/Icon buttons present");
+
+        if (animOn != nullptr)
+            animOn->onClick();
+        check (aeg != nullptr && filter != nullptr
+               && aeg->isAnimationEnabled() && filter->isAnimationEnabled()
+               && ! aeg->isIconModeEnabled() && ! filter->isIconModeEnabled(),
+               "Settings ANIMATIONS On enables both graphs and hides hover icons");
+
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (2, 36, (juce::uint8) 100), 0);
+        buffer.clear();
+        proc->processBlock (buffer, midi);
+        midi.clear();
+        buffer.clear();
+        proc->processBlock (buffer, midi);
+        editor.refreshGraphAnimations();
+        check (aeg != nullptr && filter != nullptr
+               && aeg->hasLivePlayhead() && filter->hasLiveSpectrum(),
+               "enabled animations feed the AEG playhead and filter spectrum");
+
+        if (animOff != nullptr)
+            animOff->onClick();
+        check (aeg != nullptr && filter != nullptr
+               && ! aeg->isAnimationEnabled() && ! filter->isAnimationEnabled()
+               && ! aeg->hasLivePlayhead() && ! filter->hasLiveSpectrum(),
+               "Settings ANIMATIONS Off hides and clears both graphs");
+
+        if (animIcon != nullptr)
+            animIcon->onClick();
+        check (aeg != nullptr && filter != nullptr
+               && aeg->isIconModeEnabled() && filter->isIconModeEnabled()
+               && ! aeg->isAnimationEnabled() && ! filter->isAnimationEnabled(),
+               "Settings ANIMATIONS Icon restores per-graph hover icons");
+
+        if (filter != nullptr)
+        {
+            const auto plotBounds = filter->getLocalBounds().toFloat();
+            const juce::Point<float> overIcon (
+                plotBounds.getRight() - 6.0f - 19.0f + 9.5f,
+                plotBounds.getY() + 6.0f + 9.5f);
+            const juce::MouseEvent iconClick (
+                juce::Desktop::getInstance().getMainMouseSource(),
+                overIcon, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f,
+                0.0f, filter, filter, juce::Time::getCurrentTime(), overIcon,
+                juce::Time::getCurrentTime(), 1, false);
+            filter->mouseEnter (iconClick);
+            filter->mouseUp (iconClick);
+            check (filter->isAnimationEnabled()
+                   && aeg != nullptr && ! aeg->isAnimationEnabled(),
+                   "hover icon toggles only its own graph animation");
+        }
+    }
+
+    // ---- Regression: envelope/filter curves must still update while the
+    // SCOPE is in LFO mode (the former background-pause gate froze them).
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        proc->prepareToPlay (kSampleRate, kBlockSize);
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        editor.setVoice (0);
+
+        auto* scope = findComponentIf<schlagui::ScopeSection> (
+            editor, [] (schlagui::ScopeSection*) { return true; });
+        if (scope != nullptr)
+        {
+            scope->setVisible (true);
+            scope->setMode (2);
+        }
+        check (scope != nullptr && scope->isLfoModeActive(),
+               "SCOPE LFO mode is active for the curve-freeze regression");
+
+        std::vector<schlagui::CurvePlot*> plots;
+        std::function<void (juce::Component&)> collectPlots =
+            [&] (juce::Component& parent)
+        {
+            for (auto* child : parent.getChildren())
+            {
+                if (auto* plot = dynamic_cast<schlagui::CurvePlot*> (child))
+                    plots.push_back (plot);
+                collectPlots (*child);
+            }
+        };
+        collectPlots (editor);
+        schlagui::CurvePlot* aeg = nullptr;
+        schlagui::CurvePlot* filter = nullptr;
+        for (auto* plot : plots)
+            if (plot->isSpectrumGraph())
+                filter = plot;
+            else
+                aeg = plot;
+        check (aeg != nullptr && filter != nullptr,
+               "AEG and filter plots found for the LFO-freeze regression");
+
+        auto imagesDiffer = [] (const juce::Image& a, const juce::Image& b)
+        {
+            if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight())
+                return true;
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                    if (a.getPixelAt (x, y) != b.getPixelAt (x, y))
+                        return true;
+            return false;
+        };
+
+        const auto aegBefore = aeg != nullptr
+                                   ? aeg->createComponentSnapshot (aeg->getLocalBounds())
+                                   : juce::Image();
+        const auto filterBefore = filter != nullptr
+                                      ? filter->createComponentSnapshot (filter->getLocalBounds())
+                                      : juce::Image();
+        if (auto* attack = proc->getAPVTS().getParameter ("p49"))
+            attack->setValueNotifyingHost (attack->convertTo0to1 (90.0f));
+        if (auto* cutoff = proc->getAPVTS().getParameter ("p37"))
+            cutoff->setValueNotifyingHost (cutoff->convertTo0to1 (24.0f));
+        editor.refreshGraphAnimations();
+        const auto aegAfter = aeg != nullptr
+                                  ? aeg->createComponentSnapshot (aeg->getLocalBounds())
+                                  : juce::Image();
+        const auto filterAfter = filter != nullptr
+                                     ? filter->createComponentSnapshot (filter->getLocalBounds())
+                                     : juce::Image();
+        check (aeg != nullptr && imagesDiffer (aegBefore, aegAfter),
+               "AEG curve follows envelope edits while SCOPE is in LFO mode");
+        check (filter != nullptr && imagesDiffer (filterBefore, filterAfter),
+               "filter curve follows filter edits while SCOPE is in LFO mode");
     }
 
     // ---- Coarse knob: value range stays -60..+67 (MIDI note 0..127 around
@@ -5517,6 +5767,8 @@ int runMorphDisplayTest()
             check (downHandled && combo->getSelectedItemIndex() == 0
                        && (int) std::lround (rawOf ("p1")) == 0,
                    "Osc Wave arrow down wraps from the last sample to the first wave");
+            check (! combo->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)),
+                   "Osc Wave dropdown does not consume Space (reaches the DAW)");
         }
     }
     {
@@ -5536,6 +5788,10 @@ int runMorphDisplayTest()
         const bool wrapOk = standalone.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
         check (wrapOk && standalone.getSelectedId() == 3 && changes == 3,
                "shared PresetComboBox arrow keys wrap around");
+        const bool spaceHandled = standalone.keyPressed (
+            juce::KeyPress (juce::KeyPress::spaceKey));
+        check (! spaceHandled,
+               "shared PresetComboBox does not consume Space (reaches the DAW)");
     }
     const uint8_t* kitB = schlag::embeddedPresetKitData (1);
     const int base50 = (int) std::lround ((double) rawOf ("p50"));

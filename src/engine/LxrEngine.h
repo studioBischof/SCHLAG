@@ -49,6 +49,20 @@ public:
     float getLfoValue (uint8_t voice) const;
     float getVoiceGain (uint8_t voice) const;
 
+    // Live amp envelope (firmware SlopeEg2) of a voice for the AEG graph
+    // playhead. Returns false when the engine is not ready or the voice is
+    // invalid.
+    struct EnvelopeInfo
+    {
+        uint8_t state = 0;      // 0 stopped, 1 attack, 2 decay, 3 repeat
+        uint8_t repeat = 0;
+        uint8_t repeatCnt = 0;
+        double value = 0.0;
+        double attack = 0.0;
+        double decay = 0.0;
+    };
+    bool getEnvelopeInfo (uint8_t voice, EnvelopeInfo& out) const;
+
     // Per-voice morph depth baseline (0..127 raw). Step locks on the
     // voice-morph destinations override it until released to this baseline;
     // voiceMorph() reads the effective value (host baseline or active lock).

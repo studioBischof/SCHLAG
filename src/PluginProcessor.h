@@ -92,6 +92,15 @@ public:
     double getScopeSampleRate() const override;
     int readScopeSamples (float* dest, int maxSamples) const override;
 
+    // Live AEG playhead + filter graph spectrum ring (captured on the audio
+    // thread after each engine block; lock-free atomics for the editor).
+    static constexpr int kVoiceSpectrumRingSize = 4096; // power of two
+    bool getVoiceAegDisplay (int voice, float& timeSeconds, float& level) const override;
+    std::uint64_t getVoiceSpectrumRevision() const override;
+    int readVoiceSpectrumSamples (int voice, float* dest, int maxSamples) const override;
+    float getVoiceSpectrumPeak (int voice) const override;
+    double getVoiceSpectrumSampleRate() const override;
+
     // Dispatches queued message-thread work (morphKitA / kit-follow) now.
     // Used by offline tests/harnesses that do not run a message loop.
     void flushPendingAsyncUpdates() { juce::AsyncUpdater::handleUpdateNowIfNeeded(); }
@@ -150,6 +159,7 @@ private:
     void updatePresetMorphTargetFromState();
     void uploadSamplesToEngine();
     void captureScopeBlock();
+    void captureVoiceAnimations();
     void pushScopeSamples (const float* samples, int count);
     void handleAsyncUpdate() override;
 
@@ -233,6 +243,19 @@ private:
     std::atomic<int> scopeSelectedVoice { 0 };
     std::atomic<int> scopeSelectedMode { 0 };
     std::atomic<std::uint64_t> scopeRevision { 0 };
+
+    // Live AEG graph playhead: time since trigger (seconds, negative = idle)
+    // and current envelope output level 0..1 per voice.
+    std::array<std::atomic<float>, 6> aegDisplayTime {};
+    std::array<std::atomic<float>, 6> aegDisplayLevel {};
+    // Last post-voice (pre-routing) blocks per voice for the filter graph's
+    // live spectrum background.
+    std::array<std::array<std::atomic<float>, kVoiceSpectrumRingSize>, 6>
+        voiceSpectrumRing {};
+    std::array<std::atomic<int>, 6> voiceSpectrumWritePos {};
+    // Peak of the latest engine block per voice (fast idle path for the UI FFT).
+    std::array<std::atomic<float>, 6> voiceSpectrumPeak {};
+    std::atomic<std::uint64_t> voiceSpectrumRevision { 0 };
 
     struct VoiceClip
     {

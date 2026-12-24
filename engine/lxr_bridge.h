@@ -79,6 +79,19 @@ float lxr_get_lfo_value(uint8_t voice);
 // Current amp envelope gain of one voice (0..1, read-only). Gates the PRE scope.
 float lxr_get_voice_gain(uint8_t voice);
 
+// Live amplitude-envelope state of one voice for the editor's AEG playhead
+// (read-only, zero-initialised for invalid voices).
+typedef struct {
+	uint8_t state;      // 0 stopped, 1 attack, 2 decay, 3 repeat
+	uint8_t repeat;     // configured repeat count
+	uint8_t repeatCnt;  // remaining repeat cycles
+	double value;       // internal linear envelope value
+	double attack;      // attack increment per 64-frame block
+	double decay;       // decay increment per 64-frame block
+} LxrEnvelopeState;
+// Fills out for voice 0-5 (Hi-Hat closed/open share voice 5). Returns 1 on success.
+int lxr_get_voice_envelope(uint8_t voice, LxrEnvelopeState *out);
+
 // ---- ENTROPIA MOD FX (lxr_entropia.c): per-voice sends to delay, ring and reverb, then a master
 // filter, drive and compressor, all at once. Off = the LXR's own single FX bus (CLASSIC).
 enum {

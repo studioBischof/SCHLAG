@@ -189,6 +189,30 @@ float lxr_get_voice_gain(uint8_t voice)
 	}
 }
 
+int lxr_get_voice_envelope(uint8_t voice, LxrEnvelopeState *out)
+{
+	if (out == NULL)
+		return 0;
+	const SlopeEg2 *eg = NULL;
+	switch (voice) {
+	case 0:
+	case 1:
+	case 2: eg = &voiceArray[voice].oscVolEg; break;
+	case 3: eg = &snareVoice.oscVolEg; break;
+	case 4: eg = &cymbalVoice.oscVolEg; break;
+	case 5:
+	case 6: eg = &hatVoice.oscVolEg; break;
+	default: return 0;
+	}
+	out->state = eg->state;
+	out->repeat = eg->repeat;
+	out->repeatCnt = eg->repeatCnt;
+	out->value = eg->value;
+	out->attack = eg->attack;
+	out->decay = eg->decay;
+	return 1;
+}
+
 void lxr_get_voice_levels(uint8_t *out6)
 {
 	for (int i = 0; i < 6; i++) {

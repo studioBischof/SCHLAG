@@ -30,8 +30,10 @@ Abschnitt 9).
 | `PatternModel` | `src/model/PatternModel.h/.cpp` | 64 Patterns × 7 Tracks × 64 Steps, PatV03 (3663 B); Step-Daten, Locks, Längen, Kit-Nr. (Port von `seq.rs`); Pattern-Undo/Redo-Historie (max. 32 `PatternBytes`-Kopien als `std::deque` inkl. 64-Slot-Snapshot + Kit-Map + `loadedProjectIndex`), `kitPresets`, `loadedProjectIndex` (Projekt des zuletzt geladenen Pattern-Sets, Reset -1 bei State-Restore); Pattern-Wechsel-Request `requestPattern(nr, immediate=false)` (Immediate = Bit 7 im `select`-Atomic), `takeRequestWithMode(bool& immediate)`, `takeRequest()` (kompatibel) |
 | `LockTargets` | `src/model/LockTargets.h` | generierte volle Mod-Target-Liste `schlag::kLockTargets` (221 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c`) für `lock1Dest`/`lock2Dest`; Mapping Choice → Firmware-Paramnummer |
 | `PresetManager` / `Morph` | `src/model/PresetManager.*`, `src/model/Morph.*` | Factory-/User-Presets (`PresetInfo` mit `folderKey` + `description`; User-Preset-Scan rekursiv via `RangedDirectoryIterator` recursive mit mtime/size-Cache; `description` als XML-Attribut am `<SCHLAGPRESET>`-Root; `saveUserPreset(name, apvts, description={}, folderKey={})` + `saveUserPresetToFile(file, name, apvts, description)`; `sanitizeFileStem` erlaubt `+` und `&`, Folder-Key-Sanitizing), KIT A/B, Morph-Interpolation, `bakeMorphIntoKitA` (Save Morph to Kit A); `saveMorphPreset` bleibt für Tests; `applyKit` mit Parameter-Pointer-Cache; `loadProjectPatterns` (mit `beginEditAll()`, setzt `loadedProject`, mappt `kProjectKitNames` → `PatternModel::kitPresets`), `saveUserPatternSet(name, model)` (aktuelle 64 Slots + Kit-Map als User Pattern Set unter `.pattern_sets/<Name>/`; gleicher Name überschreibt, leeres Set abgelehnt), `importPresetFile`/`importFolder`/`importLxr01Folder` (LXR-01/Catalyst `.ALL`/`.PRF`/`.PAT`/`.SND`), `makeImportedPresetXmlFromLxrKit` (User-Sample-Wave-Fallback auf Sine + Description-Warnung), `loadPatternKit`, `findPresetIndexByName`, `getProjectTrackLength(project, slot, track)`, `getPatternLocationsForPreset` (ALLE nicht-leeren passenden Slots) / `getPatternLocationForPreset` (`locations.front()`) / `PatternLocation` (Preset → Pattern: 10 Factory-Projektsets aus `patterns_bin` + `elabs_patterns_bin` (inkl. INIT für Init Kit) sowie User-Pattern-Sets) |
-| `Routing` / `GuiState` / `RandomKit` | `src/model/Routing.h`, `src/model/GuiState.h`, `src/model/RandomKit.h` | Header-only: Legacy-Output-Normalisierung (`p215..p220` → Stereo 1) + Routing-Helfer; persistente Settings (`gui-state.json`: Theme, `midiStartNote`, `midiPadKeyLayout`, `midiOut`, `voiceOut1..6`; unbekannte Properties bleiben; GuiState-Cache); CLATTER-basierter Zufallsgenerator `I feel lucky` |
-| `VisualCurves` | `src/model/VisualCurves.h` | Header-only, reine Mathematik für die UI: exakte Firmware-`slopeEg2`-Simulation (`aegCurve`/`aegGraph`, log-Zeitachse 1 ms–30 s, Repeat-Zyklen, Attack 0) und Filter-Betragsfrequenzgang (`filterMagnitude`) |
+| `Routing` / `GuiState` / `RandomKit` | `src/model/Routing.h`, `src/model/GuiState.h`, `src/model/RandomKit.h` | Header-only: Legacy-Output-Normalisierung (`p215..p220` → Stereo 1) + Routing-Helfer; persistente Settings (`gui-state.json`: Theme, `midiStartNote`, `midiPadKeyLayout`, `midiOut`, `voiceOut1..6`, `animationMode`, `aegAnim`, `filterAnim`; unbekannte Properties bleiben; GuiState-Cache); CLATTER-basierter Zufallsgenerator `I feel lucky` |
+| `VisualCurves` | `src/model/VisualCurves.h` | Header-only, reine Mathematik für die UI: exakte Firmware-`slopeEg2`-Simulation (`aegCurve`/`aegGraph`, log-Zeitachse 1 ms–30 s, Repeat-Zyklen, Attack 0) + `aegLogX` für den Live-Playhead und Filter-Betragsfrequenzgang (`filterMagnitude`) |
+| `GraphToggleButton` | `src/ui/GraphToggleButton.h` | Kleiner Hover-Schalter oben rechts in den AEG-/FILTER-Graphen (Playhead-/Spektrum-Icon, wie KLANG) |
+| `EnvelopeDisplay` (Engine/Processor) | `engine/lxr_bridge.c/.h`, `src/engine/LxrEngine.*`, `src/PluginProcessor.*`, `src/ui/SchlagController.h` | Audio-Thread veröffentlicht pro 64-Frame-Engine-Block den realen `SlopeEg2`-Zustand (`lxr_get_voice_envelope`) als AEG-Playhead-Zeit/Level und den Post-Voice-Block (decimated mono) in einen Lock-free-Spektrumsring für die Filter-Spektrumanimation; Editor liest per `getVoiceAegDisplay`/`readVoiceSpectrumSamples` |
 | `SchlagAudioProcessorEditor : AudioProcessorEditor` | `src/PluginEditor.h/.cpp` | Hostet die UI; delegiert an `SchlagEditorComponent`; 740×776, skalierbar 555×582..1480×1552, festes Seitenverhältnis `kEditorW/kEditorH` |
 | Catalyst-Edition (Samples, eigene Morph-Ziele, Per-Voice-Morph) | `src/model/SampleLibrary.*`, `src/model/SampleRefs.h`, `src/model/OscWaveParams.h`, `src/model/Morph.h`, `engine/firmware/Core/.../Oscillator.c`, `engine/lxr_bridge.c`, `src/PluginProcessor.*`, `src/ui/MorphPage.*`, `src/ui/SettingsPage.*` | 9 Catalyst-WAVs + 16 TR-Patches-WAVs eingebettet (`SchlagSamples`), `Documents/SCHLAG/samples` wird automatisch angelegt/beim Start gescannt, Settings-`SCAN SAMPLE FOLDER`, Engine-Sample-Pool + Wiedergabe (waves 6..253); Sample-Speed: `SampleInfo.sampleRate` (aus WAV), `osc_calcUserSampleFreq` spielt bei Coarse/Fine-Mitte (Note 60) mit Originalgeschwindigkeit, Coarse/Fine skalieren 2^(Halbtöne/12) (12 = 2x/0.5x); Sample-Dropdowns zeigen nur den Namen ohne `sN`-Slot-Präfix und ohne führende Laufnummer samt Bindestrich (`00-cut.wav` → `cut`, empfohlene Ordnerbenennung `NN-name.wav`); zu lange Dropdown-Werte zeigen den vollen Text als Hover-Tooltip, der aktive Listenplatz hat einen roten Balken und fetten Text in normaler Schriftfarbe (keine rote Schrift); Pfeiltasten in allen Dropdowns/Preset-Browser (shared `PresetComboBox`/`ModelComboBox`/`BrowserPopup`, `onStepByKey` für SCHLAGs Browser-Reihenfolge, Home/End, Return/Leertaste öffnet, Browser gibt Fokus an das Dropdown zurück); Sample-Referenzen in Presets/State zusätzlich per Dateiname (`sampleRefs`), fehlende Samples → Sine + `MISSING SAMPLE`-Overlay (Ersatzsample/Cancel); `<PARAMETERS morphTarget="...">` wird importiert/gespeichert; Voice-Morph auf der `VOICE MORPH`-Karte: Master (`morph`, Default 0) + `voiceMorph1..6` (0–100 %, Default 0), immer Ziel `KIT B`, `morphVoice1..6` nur Würfel-Auswahl; `MorphContext`/`morphContextValue`; Locks 230–235 → Slots 221–226 → `lxr_voice_morph` (Details `docs/CATALYST-FEATURES.md` §4a) |
 | `SchlagEditorComponent` (+ Seiten) | `src/ui/*` | Port von `SchlagMockupComponent`; HeaderBar (inkl. MIDI SOLO), VoicePage, FxPage, SeqPage (LOAD/SAVE/COPY/PASTE, Pattern-Ablage, LOAD-Browser mit `Pattern Sets` → `Factory`/`User Patterns`), MorphPage, SettingsPage (IMPORT-Zeile, MIDI-Karte mit MIDI OUTPUT, klickbarer GitHub-Link), Theme; `SchlagGraphWidgets.*` mit `CurvePlot` (AEG/Filter), `ScopeSection` (PRE/POST/LFO, VBlank-Pacing ~60 fps, Hintergrundkurven im LFO-Modus pausiert); Hi-Hat zweispaltige HI-HAT-Karte (OSC + AEG mit Dec OP rot, Spalte 3 FILTER/MIX/VOICE MIXER); Save/Save As über KLANG-`polyui::PresetNameDialog` (`showSavePresetDialog`), Preset-Tooltip über `polyui::HoverExplanationTipController` (`currentPresetDescription`), My-Presets-Gruppierung nach `folderKey`, Browser-Side-Card (`onEntryExplanation`, `dimBehind`, `explanationSectionWidth=260`); `loadPresetAt` wertet `kitFollow` aus (ON → Pattern laden, OFF → Pattern stehen lassen) |
@@ -92,8 +94,10 @@ thread-safe noch reentrant; Zustand liegt in C-Globals (`lxr_bridge.h:2`, `engin
   Zielbus im Host aktiv ist; sonst fällt sie in den Stereomix zurück. Kein 7.1-/8-Kanal-Bus.
 - **Settings-Persistenz:** `gui-state.json` unter `Documents/SCHLAG/ui` speichert Theme (über
   `PluginEditor`) sowie `midiStartNote`, `midiPadKeyLayout`, `midiOut`, `voiceOut1..6` (über
-  `GuiState.h::saveSetting`/`writeGuiStateProperty`); unbekannte JSON-Properties bleiben erhalten.
-  `loadSavedSettings(apvts)` im Processor-Konstruktor; Host-Projektstate gewinnt danach.
+  `GuiState.h::saveSetting`/`writeGuiStateProperty`) und die Graph-Animationen (`animationMode`,
+  `aegAnim`, `filterAnim`, direkt über `GuiState.h` im Editor); unbekannte JSON-Properties
+  bleiben erhalten. `loadSavedSettings(apvts)` im Processor-Konstruktor; Host-Projektstate
+  gewinnt danach.
 - **Host-Metadaten, MIDI-Output & Kit Follow:** `kTailLengthSeconds = 8.0`,
   `setLatencySamples(1)` (Resampler-Zuordnung n → n·step − 1 Sample). `producesMidi() == true`;
   `midiOut` (Default OFF) sendet Sequencer-Note-On/Off aus der Engine-Queue (`lxr_midi_out_*`,
@@ -108,6 +112,19 @@ thread-safe noch reentrant; Zustand liegt in C-Globals (`lxr_bridge.h:2`, `engin
 - **Scope & MIDI Solo:** Audio-Thread schreibt den Scope-Ringpuffer (`scopeRing`,
   `scopeRevision`, `scopeSource = mode*6 + voice`) für PRE/POST/LFO; MIDI Solo (`channel 1`)
   spielt die gewählte Engine-Voice mit Keyboard-Note und Velocity.
+- **Graph-Animationen (AEG-/Filter-Darstellung):** Der Audio-Thread veröffentlicht pro
+  Engine-Block (64 Frames) den realen `SlopeEg2`-Zustand über `lxr_get_voice_envelope` als
+  Playhead-Zeit/Level (`aegDisplayTime`/`aegDisplayLevel`) und schreibt die Post-Voice-Blocks
+  (decimated mono, vor Routing) aller sechs Voices in den Lock-free-Ring
+  `voiceSpectrumRing` (`voiceSpectrumRevision`, `voiceSpectrumPeak`). Der Editor liest diese
+  Daten über `SchlagController::getVoiceAegDisplay`/`readVoiceSpectrumSamples` mit einem nur
+  bei aktiver Animation laufenden 60-Hz-Timer und aktualisiert `CurvePlot`: Live-Playhead-Punkt
+  auf der AEG-Kurve, FFT-Spektrum (2048 Punkte, 20 Hz–20 kHz log; Peak-Fast-Idle-Pfad wie
+  KLANG, Fenster vorberechnet) hinter der Filterkurve, Hover-Icon (Playhead/Spektrum) in
+  `GraphToggleButton.h`; Settings ANIMATIONS (`Off`/`On`/`Icon`) steuert beide Graphen.
+  Kurven-Pfade werden gecacht und nur bei Parameter-/Plot-Änderungen neu gebaut. Statische
+  Kurven folgen Parameteränderungen auch im SCOPE-LFO-Modus; nur die Live-Animationen pausieren
+  dort. Cream nutzt für Graph-Rahmen und 0-dB-Linie kontrastreichere Linien (`lightSurface`).
 
 ---
 
@@ -387,13 +404,18 @@ darunter warnungsfrei bauen (Risiko 3).
 
 ### Settings
 
-- Theme (Dark / **Mid-Dark Default** / Cream), User-Folder + Rescan + Import
-  (`IMPORT PRESET`/`IMPORT FOLDER`/`IMPORT LXR-01`), MIDI-Karte
-  (`midiStartNote`, `midiPadKeyLayout`, `midiOut`), OUTPUT ROUTING (`voiceOut1..6`: `Stereo` oder
-  `Ch3..Ch8`). Persistiert in `Documents/SCHLAG/ui/gui-state.json` (Theme + 9 Settings-IDs;
-  unbekannte JSON-Properties bleiben erhalten). `loadSavedSettings(apvts)` läuft im
-  Processor-Konstruktor (Host-Projektstate gewinnt danach); Settings-Klicks schreiben per
-  `writeGuiStateProperty`, Theme über `PluginEditor`.
+- Theme (Dark / **Mid-Dark Default** / Cream), ANIMATIONS (`animationMode`
+  Off/On/Icon; per-graph `aegAnim`/`filterAnim` über Hover-Icon), User-Folder +
+  Rescan + Import (`IMPORT PRESET`/`IMPORT FOLDER`/`IMPORT LXR-01`), OUTPUT
+  ROUTING (`voiceOut1..6`: `Stereo` oder `Ch3..Ch8`) oben rechts, darunter die
+  einspaltige MIDI-Karte (`midiStartNote`, `midiPadKeyLayout`, `midiOut` als
+  kompakter ON-Latch neben dem Start-Note-Toggle); GENERAL füllt die linke
+  Spalte, CREDITS steht vollbreit unten. Persistiert in
+  `Documents/SCHLAG/ui/gui-state.json` (Theme + 9 Settings-IDs + drei
+  Animations-Keys; unbekannte JSON-Properties bleiben erhalten).
+  `loadSavedSettings(apvts)` läuft im Processor-Konstruktor (Host-Projektstate
+  gewinnt danach); Settings-Klicks schreiben per `writeGuiStateProperty`,
+  Theme über `PluginEditor`.
 
 ---
 

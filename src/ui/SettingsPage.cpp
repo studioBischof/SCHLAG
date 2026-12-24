@@ -9,28 +9,51 @@ using namespace schlagui;
 
 namespace
 {
-// Public toggle that also remembers its value in gui-state.json (like the
-// other Settings-page choices).
-class SettingToggle : public polyui::MacroSixToggle
+// Single "ON" latch for the MIDI Output switch. The explicit ON label keeps
+// the control compact in the single-column MIDI card; the active look shows
+// the current state. Clicks remember the value in gui-state.json.
+class SettingOnButton : public polyui::MacroSixPushButton
 {
 public:
-    SettingToggle (juce::AudioProcessorValueTreeState& state,
-                   const juce::String& paramId)
-        : polyui::MacroSixToggle (state, paramId, ""),
+    SettingOnButton (juce::AudioProcessorValueTreeState& state,
+                     const juce::String& paramId)
+        : polyui::MacroSixPushButton ("ON"),
           apvts (state), id (paramId)
     {
-    }
+        setClickingTogglesState (false);
+        setDrawsBox (true);
+        setCalmText (false);
+        setV05MaxFontHeight (10.0f);
+        setTooltip ("Send sequencer notes as host MIDI output");
 
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        polyui::MacroSixToggle::mouseDown (e);
-        if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (id)))
-            schlag::writeGuiStateProperty (id, p->getIndex());
+        if (auto* param = apvts.getParameter (id))
+        {
+            attachment = std::make_unique<juce::ParameterAttachment> (
+                *param,
+                [this] (float value)
+                {
+                    setToggleState (value > 0.5f, juce::dontSendNotification);
+                    repaint();
+                },
+                nullptr);
+            attachment->sendInitialUpdate();
+        }
+
+        onClick = [this]
+        {
+            if (auto* param = apvts.getParameter (id))
+            {
+                const int next = getToggleState() ? 0 : 1;
+                param->setValueNotifyingHost (param->convertTo0to1 ((float) next));
+                schlag::writeGuiStateProperty (id, next);
+            }
+        };
     }
 
 private:
     juce::AudioProcessorValueTreeState& apvts;
     juce::String id;
+    std::unique_ptr<juce::ParameterAttachment> attachment;
 };
 } // namespace
 
@@ -106,6 +129,8 @@ void CreditsText::paint(Graphics& g)
 SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
                            std::function<void(int)> onThemeSelected,
                            int initialTheme,
+                           int initialAnimationMode,
+                           std::function<void(int)> onAnimationModeSelected,
                            std::function<void()> onRescanFolder,
                            std::function<void()> onImportPresetIn,
                            std::function<void()> onImportFolderIn,
@@ -113,18 +138,21 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
                            std::function<void()> onScanSamplesIn)
     : apvts(state),
       onTheme(std::move(onThemeSelected)),
+      onAnimation(std::move(onAnimationModeSelected)),
       onRescan(std::move(onRescanFolder)),
       onImportPreset(std::move(onImportPresetIn)),
       onImportFolder(std::move(onImportFolderIn)),
       onImportLxr01(std::move(onImportLxr01In)),
       onScanSamples(std::move(onScanSamplesIn))
 {
-    // General card: theme, user folder actions and the two import blocks.
-    auto* general = addCard("GENERAL", 0, 0, 344, 280);
+    // GENERAL runs the full left column so the new ANIMATIONS switch and the
+    // import blocks have breathing room. OUTPUT ROUTING and the single-column
+    // MIDI card stack in the right column; CREDITS stays full width below.
+    auto* general = addCard("GENERAL", 0, 0, 344, 476);
 
     setupSectionLabel(themeLabel, "THEME");
     general->addAndMakeVisible(themeLabel);
-    themeLabel.setBounds(12, 38, 230, 16);
+    themeLabel.setBounds(12, 38, 230, 14);
 
     // Display order like KLANG: Dark, Mid-Dark, Cream (slots 0, 2, 1).
     setupSegment(darkButton, "DARK", 0);
@@ -140,9 +168,45 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     midDarkButton.onClick = [this] { if (onTheme) onTheme(2); };
     creamButton.onClick = [this] { if (onTheme) onTheme(1); };
 
+    // Live graph animations (AEG playhead + filter spectrum): Off hides them,
+    // On always shows them, Icon reveals the per-graph hover toggle.
+    setupSectionLabel(animationsLabel, "ANIMATIONS");
+    general->addAndMakeVisible(animationsLabel);
+    animationsLabel.setBounds(12, 112, 240, 14);
+
+    setupSegment(animOffButton, "Off", 0, 3, 10.0f);
+    setupSegment(animOnButton, "On", 1, 3, 10.0f);
+    setupSegment(animIconButton, "Icon", 2, 3, 10.0f);
+    general->addAndMakeVisible(animOffButton);
+    general->addAndMakeVisible(animOnButton);
+    general->addAndMakeVisible(animIconButton);
+    animOffButton.setBounds(12, 130, 76, 28);
+    animOnButton.setBounds(88, 130, 76, 28);
+    animIconButton.setBounds(164, 130, 76, 28);
+    animOffButton.setTooltip("Hide live graph animations completely");
+    animOnButton.setTooltip(
+        "Always show live graph animations (learning aid for beginners)");
+    animIconButton.setTooltip(
+        "Show a hover icon in each graph to toggle its animation");
+    animOffButton.onClick = [this]
+    {
+        setAnimationMode(0);
+        if (onAnimation) onAnimation(0);
+    };
+    animOnButton.onClick = [this]
+    {
+        setAnimationMode(1);
+        if (onAnimation) onAnimation(1);
+    };
+    animIconButton.onClick = [this]
+    {
+        setAnimationMode(2);
+        if (onAnimation) onAnimation(2);
+    };
+
     setupSectionLabel(folderLabel, "USER FOLDER");
     general->addAndMakeVisible(folderLabel);
-    folderLabel.setBounds(12, 94, 240, 16);
+    folderLabel.setBounds(12, 188, 240, 14);
 
     const auto folder = File::getSpecialLocation(
         File::userDocumentsDirectory).getChildFile("SCHLAG");
@@ -151,8 +215,8 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     setupSmall(rescanButton, "RESCAN FOLDER");
     general->addAndMakeVisible(rescanButton);
     general->addAndMakeVisible(openFolderButton);
-    rescanButton.setBounds(12, 112, 154, 28);
-    openFolderButton.setBounds(178, 112, 154, 28);
+    rescanButton.setBounds(12, 206, 154, 28);
+    openFolderButton.setBounds(178, 206, 154, 28);
     openFolderButton.onClick = [this, folder]
     {
         openFolderButton.flashFor(120);
@@ -171,11 +235,11 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     // height (no extra SETTINGS heading above the cards).
     setupSectionLabel(importPresetsLabel, "IMPORT PRESETS");
     general->addAndMakeVisible(importPresetsLabel);
-    importPresetsLabel.setBounds(12, 146, 240, 14);
+    importPresetsLabel.setBounds(12, 264, 240, 14);
 
     setupSectionLabel(sampleImportLabel, "SAMPLE IMPORT");
     general->addAndMakeVisible(sampleImportLabel);
-    sampleImportLabel.setBounds(12, 198, 240, 14);
+    sampleImportLabel.setBounds(12, 336, 240, 14);
 
     setupSmall(importPresetButton, "IMPORT PRESET");
     setupSmall(importFolderButton, "IMPORT FOLDER");
@@ -183,9 +247,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     general->addAndMakeVisible(importPresetButton);
     general->addAndMakeVisible(importFolderButton);
     general->addAndMakeVisible(importLxr01Button);
-    importPresetButton.setBounds(12, 162, 102, 26);
-    importFolderButton.setBounds(121, 162, 102, 26);
-    importLxr01Button.setBounds(230, 162, 102, 26);
+    importPresetButton.setBounds(12, 282, 102, 28);
+    importFolderButton.setBounds(121, 282, 102, 28);
+    importLxr01Button.setBounds(230, 282, 102, 28);
     importPresetButton.onClick = [this]
     {
         importPresetButton.flashFor(120);
@@ -210,7 +274,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     setupSmall(scanSamplesButton, "SCAN SAMPLE FOLDER");
     scanSamplesButton.setTooltip("Rescan Documents/SCHLAG/samples for WAV files.");
     general->addAndMakeVisible(scanSamplesButton);
-    scanSamplesButton.setBounds(12, 216, 154, 26);
+    scanSamplesButton.setBounds(12, 354, 154, 28);
     scanSamplesButton.onClick = [this]
     {
         scanSamplesButton.flashFor(120);
@@ -224,11 +288,11 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     importNote.setJustificationType(Justification::centredLeft);
     importNote.setInterceptsMouseClicks(false, false);
     general->addAndMakeVisible(importNote);
-    importNote.setBounds(12, 252, 320, 14);
+    importNote.setBounds(12, 394, 320, 14);
 
     // Output routing card: each voice goes to Stereo or its own output
     // channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).
-    auto* routing = addCard("OUTPUT ROUTING", 360, 0, 344, 280);
+    auto* routing = addCard("OUTPUT ROUTING", 360, 0, 344, 220);
     for (int voice = 0; voice < 6; ++voice)
     {
         const String id = "voiceOut" + String(voice + 1);
@@ -285,12 +349,15 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         voiceAltButtons[(size_t) voice] = std::move(alt);
     }
 
-    // MIDI card: both input options on the left, MIDI output on the right.
-    auto* midiCard = addCard("MIDI", 0, 296, 704, 180);
+    // MIDI card: single column in the right stack, directly under OUTPUT
+    // ROUTING. MIDI OUTPUT sits in the top-right corner beside the start-note
+    // selector (which is narrower to make room); the freed height makes the
+    // card roomy without cramping the rows.
+    auto* midiCard = addCard("MIDI", 360, 236, 344, 240);
 
     setupSectionLabel(midiStartLabel, "INPUT START NOTE");
     midiCard->addAndMakeVisible(midiStartLabel);
-    midiStartLabel.setBounds(12, 34, 240, 16);
+    midiStartLabel.setBounds(12, 36, 150, 14);
 
     std::array<MacroSixPushButton*, 4> startButtons {
         &startC1Button, &startC2Button, &startC3Button, &startC4Button
@@ -298,50 +365,50 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     for (int i = 0; i < 4; ++i)
     {
         setupSegment(*startButtons[(size_t) i], startButtons[(size_t) i]->getButtonText(),
-                     i, 4);
+                     i, 4, 10.0f);
+        startButtons[(size_t) i]->setV05MaxFontHeight(10.0f);
         midiCard->addAndMakeVisible(*startButtons[(size_t) i]);
-        startButtons[(size_t) i]->setBounds(12 + i * 46, 50, 46, 28);
+        startButtons[(size_t) i]->setBounds(12 + i * 38, 56, 38, 28);
     }
+
+    // MIDI output latch in the top-right corner next to the start-note toggle.
+    setupSectionLabel(midiOutLabel, "MIDI OUTPUT");
+    midiCard->addAndMakeVisible(midiOutLabel);
+    midiOutLabel.setBounds(216, 36, 116, 14);
+
+    midiOutToggle = std::make_unique<SettingOnButton>(apvts, "midiOut");
+    midiCard->addAndMakeVisible(*midiOutToggle);
+    midiOutToggle->setBounds(216, 56, 116, 28);
 
     midiNote.setText("Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP",
                      dontSendNotification);
-    midiNote.setFont(Font(klangfont::options(9.5f)));
+    midiNote.setFont(Font(klangfont::options(9.0f)));
     midiNote.setColour(Label::textColourId, color::text::mutedGray);
     midiNote.setJustificationType(Justification::centredLeft);
     midiNote.setInterceptsMouseClicks(false, false);
     midiCard->addAndMakeVisible(midiNote);
-    midiNote.setBounds(12, 82, 336, 16);
+    midiNote.setBounds(12, 96, 320, 14);
 
     setupSectionLabel(midiLayoutLabel, "INPUT PAD LAYOUT");
     midiCard->addAndMakeVisible(midiLayoutLabel);
-    midiLayoutLabel.setBounds(12, 102, 300, 16);
+    midiLayoutLabel.setBounds(12, 128, 300, 14);
 
     setupSegment(whiteBlackButton, "White + Black", 0, 2, 10.0f);
     setupSegment(whiteOnlyButton, "White only", 1, 2, 10.0f);
     midiCard->addAndMakeVisible(whiteBlackButton);
     midiCard->addAndMakeVisible(whiteOnlyButton);
     // One contiguous two-cell segment toggle (no gap between the halves).
-    whiteBlackButton.setBounds(12, 122, 112, 28);
-    whiteOnlyButton.setBounds(124, 122, 112, 28);
+    whiteBlackButton.setBounds(12, 148, 112, 28);
+    whiteOnlyButton.setBounds(124, 148, 112, 28);
 
     // White-key note mapping belongs directly under the pad key layout toggle.
     midiLayoutNote.setText("White only: C D E F G A B", dontSendNotification);
-    midiLayoutNote.setFont(Font(klangfont::options(9.5f)));
+    midiLayoutNote.setFont(Font(klangfont::options(9.0f)));
     midiLayoutNote.setColour(Label::textColourId, color::text::mutedGray);
     midiLayoutNote.setJustificationType(Justification::centredLeft);
     midiLayoutNote.setInterceptsMouseClicks(false, false);
     midiCard->addAndMakeVisible(midiLayoutNote);
-    midiLayoutNote.setBounds(12, 154, 336, 16);
-
-    // MIDI output switch: sends sequencer notes to the host as MIDI out.
-    setupSectionLabel(midiOutLabel, "MIDI OUTPUT");
-    midiCard->addAndMakeVisible(midiOutLabel);
-    midiOutLabel.setBounds(360, 34, 240, 16);
-
-    midiOutToggle = std::make_unique<SettingToggle>(apvts, "midiOut");
-    midiOutToggle->setLabelVisible(false);
-    midiCard->addAndMakeVisible(*midiOutToggle);
-    midiOutToggle->setBounds(360, 50, 120, 28);
+    midiLayoutNote.setBounds(12, 188, 320, 14);
 
     if (auto* param = apvts.getParameter("midiStartNote"))
     {
@@ -398,6 +465,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     credits.setBounds(12, 36, 680, 132);
 
     setThemeIndex(initialTheme);
+    setAnimationMode(initialAnimationMode);
 }
 
 void SettingsPage::setThemeIndex(int index)
@@ -409,6 +477,17 @@ void SettingsPage::setThemeIndex(int index)
     darkButton.repaint();
     midDarkButton.repaint();
     creamButton.repaint();
+}
+
+void SettingsPage::setAnimationMode(int mode)
+{
+    mode = juce::jlimit(0, 2, mode);
+    animOffButton.setToggleState(mode == 0, dontSendNotification);
+    animOnButton.setToggleState(mode == 1, dontSendNotification);
+    animIconButton.setToggleState(mode == 2, dontSendNotification);
+    animOffButton.repaint();
+    animOnButton.repaint();
+    animIconButton.repaint();
 }
 
 void SettingsPage::paint(Graphics& g)

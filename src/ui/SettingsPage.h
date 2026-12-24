@@ -31,6 +31,8 @@ class SettingsPage : public juce::Component
 public:
     SettingsPage(juce::AudioProcessorValueTreeState& apvts,
                  std::function<void(int)> onThemeSelected, int initialTheme,
+                 int initialAnimationMode,
+                 std::function<void(int)> onAnimationModeSelected,
                  std::function<void()> onRescanFolder = {},
                  std::function<void()> onImportPresetIn = {},
                  std::function<void()> onImportFolderIn = {},
@@ -38,6 +40,7 @@ public:
                  std::function<void()> onScanSamplesIn = {});
 
     void setThemeIndex(int index);
+    void setAnimationMode(int mode);
     void paint(juce::Graphics& g) override;
 
 private:
@@ -50,6 +53,7 @@ private:
 
     juce::AudioProcessorValueTreeState& apvts;
     std::function<void(int)> onTheme;
+    std::function<void(int)> onAnimation;
     std::function<void()> onRescan;
     std::function<void()> onImportPreset;
     std::function<void()> onImportFolder;
@@ -58,6 +62,9 @@ private:
     polyui::MacroSixPushButton darkButton { "DARK" };
     polyui::MacroSixPushButton midDarkButton { "MID-DARK" };
     polyui::MacroSixPushButton creamButton { "CREAM" };
+    polyui::MacroSixPushButton animOffButton { "Off" };
+    polyui::MacroSixPushButton animOnButton { "On" };
+    polyui::MacroSixPushButton animIconButton { "Icon" };
     polyui::MacroSixPushButton openFolderButton { "OPEN FOLDER" };
     polyui::MacroSixPushButton rescanButton { "RESCAN FOLDER" };
     polyui::MacroSixPushButton importPresetButton { "IMPORT PRESET" };
@@ -74,10 +81,11 @@ private:
     polyui::MacroSixPushButton startC4Button { "C4" };
     polyui::MacroSixPushButton whiteBlackButton { "White + Black" };
     polyui::MacroSixPushButton whiteOnlyButton { "White Notes Only" };
-    juce::Label themeLabel, folderLabel, importPresetsLabel, sampleImportLabel;
+    juce::Label themeLabel, animationsLabel, folderLabel, importPresetsLabel,
+        sampleImportLabel;
     juce::Label midiStartLabel, midiLayoutLabel, midiNote, midiLayoutNote;
     juce::Label midiOutLabel;
-    std::unique_ptr<polyui::MacroSixToggle> midiOutToggle;
+    std::unique_ptr<polyui::MacroSixPushButton> midiOutToggle;
     juce::Label importNote;
     std::unique_ptr<juce::ParameterAttachment> startNoteAttachment;
     std::unique_ptr<juce::ParameterAttachment> padLayoutAttachment;

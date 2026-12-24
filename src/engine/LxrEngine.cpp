@@ -103,6 +103,7 @@ struct LxrEngine::Impl
     decltype (&::lxr_get_pre_block) lxr_get_pre_block = nullptr;
     decltype (&::lxr_get_lfo_value) lxr_get_lfo_value = nullptr;
     decltype (&::lxr_get_voice_gain) lxr_get_voice_gain = nullptr;
+    decltype (&::lxr_get_voice_envelope) lxr_get_voice_envelope = nullptr;
     decltype (&::lxr_note_on) lxr_note_on = nullptr;
     decltype (&::lxr_samples_clear) lxr_samples_clear = nullptr;
     decltype (&::lxr_samples_add) lxr_samples_add = nullptr;
@@ -204,6 +205,7 @@ bool LxrEngine::load()
     LXR_LOAD_PROC (lxr_get_pre_block)
     LXR_LOAD_PROC (lxr_get_lfo_value)
     LXR_LOAD_PROC (lxr_get_voice_gain)
+    LXR_LOAD_PROC (lxr_get_voice_envelope)
     LXR_LOAD_PROC (lxr_note_on)
     LXR_LOAD_PROC (lxr_samples_clear)
     LXR_LOAD_PROC (lxr_samples_add)
@@ -334,6 +336,22 @@ float LxrEngine::getVoiceGain (uint8_t voice) const
     if (impl != nullptr && impl->lxr_get_voice_gain != nullptr)
         return impl->lxr_get_voice_gain (voice);
     return 0.0f;
+}
+
+bool LxrEngine::getEnvelopeInfo (uint8_t voice, EnvelopeInfo& out) const
+{
+    if (impl == nullptr || impl->lxr_get_voice_envelope == nullptr)
+        return false;
+    LxrEnvelopeState raw {};
+    if (impl->lxr_get_voice_envelope (voice, &raw) == 0)
+        return false;
+    out.state = raw.state;
+    out.repeat = raw.repeat;
+    out.repeatCnt = raw.repeatCnt;
+    out.value = raw.value;
+    out.attack = raw.attack;
+    out.decay = raw.decay;
+    return true;
 }
 
 void LxrEngine::noteOn (uint8_t voice, uint8_t note, uint8_t velocity)

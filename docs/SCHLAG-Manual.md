@@ -720,6 +720,16 @@ are drawn explicitly, and Attack 0 starts at zero and reaches full level
 immediately. On the Hi-Hat page the white Decay Closed curve is drawn with the
 red Decay Open curve beneath it.
 
+The AEG graph can also show a live **playhead dot** for the current voice's
+envelope while it sounds (see **ANIMATIONS** in Settings): the dot follows the
+real firmware envelope stage and sits on the drawn curve. The filter graph can
+show the voice's live post-filter spectrum softly behind the response curve.
+Both live animations are controlled globally by Settings → ANIMATIONS (Off /
+On / Icon). In `Icon` mode each graph reveals a small hover icon in its top
+right corner (playhead icon on AEG, bar-spectrum icon on FILTER); clicking it
+toggles that graph's animation. The per-graph state is remembered in
+`gui-state.json` (`aegAnim`, `filterAnim`).
+
 <a id="Attack and Decay"></a>
 
 ### Attack and Decay
@@ -1030,9 +1040,12 @@ zero-delay-feedback model. The FILTER card contains **Filter Type**,
 > **Details:** Filter Type is displayed as a stepped selector (steps/buttons
 > let you move through the types without opening a long list); the list is
 > sorted alphabetically in the drop-down. The filter graph is computed from
-> 128 points on a logarithmic 20 Hz - 20 kHz axis. Filter Type is part of the
-> voice group and is copied by Copy/Paste Voice. On the Snare only the noise
-> source is filtered.
+> 128 points on a logarithmic 20 Hz - 20 kHz axis. With graph animations
+> enabled (Settings → ANIMATIONS: On, or Icon after clicking the graph's
+> spectrum icon) the live post-filter spectrum of the selected voice is drawn
+> as a subtle filled backdrop behind the white response curve. Filter Type
+> is part of the voice group and is copied by Copy/Paste Voice. On the Snare
+> only the noise source is filtered.
 
 <a id="Cutoff, Resonance and Drive"></a>
 
@@ -2043,12 +2056,13 @@ above the voice knobs are gone.
 ## Settings
 
 The Settings page holds the global appearance and I/O configuration.
-`GENERAL` and `OUTPUT ROUTING` sit side by side in the top row, with the
-`MIDI` card below and the `CREDITS` card at the bottom. The `GENERAL` card
-contains THEME, USER FOLDER (Rescan/Open), the `IMPORT PRESETS` block
-(`IMPORT PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01`) and the `SAMPLE IMPORT`
-block (`SCAN SAMPLE FOLDER`). Settings values are stored in
-`Documents/SCHLAG/ui/gui-state.json` as user-global preferences.
+`GENERAL` runs down the full left column; `OUTPUT ROUTING` sits top right with
+the single-column `MIDI` card directly below it, and the `CREDITS` card spans
+the bottom. The `GENERAL` card contains THEME, ANIMATIONS, USER FOLDER
+(Rescan/Open), the `IMPORT PRESETS` block (`IMPORT PRESET` / `IMPORT FOLDER` /
+`IMPORT LXR-01`) and the `SAMPLE IMPORT` block (`SCAN SAMPLE FOLDER`). Settings
+values are stored in `Documents/SCHLAG/ui/gui-state.json` as user-global
+preferences.
 
 <a id="Theme"></a>
 
@@ -2064,6 +2078,29 @@ block (`SCAN SAMPLE FOLDER`). Settings values are stored in
 >
 > **Details:** Default is Mid-Dark. Theme is saved per user, not per preset;
 > loading a preset or DAW project state never changes the theme.
+
+<a id="Animations"></a>
+
+### ANIMATIONS (Off / On / Icon)
+
+> **What:** Segmented toggle `Off | On | Icon` controlling the live animations
+> of the AEG and filter graphs.
+>
+> **Effect:** `Off` hides all graph animations completely (no live playheads,
+> no spectrum, no hover icons). `On` always shows them. `Icon` keeps them off
+> until you hover a graph and click its small top-right toggle icon (playhead
+> icon on AEG, bar-spectrum icon on FILTER); each graph remembers its own
+> on/off state.
+>
+> **Use:** `On` is a learning aid for seeing how the AEG playhead moves and
+> how the filter shapes the live spectrum; `Icon` keeps the graphs clean and
+> lets you switch an animation on only when needed; `Off` gives static graphs.
+>
+> **Details:** Default is `Icon` with both graph animations off. The mode is
+> saved in `gui-state.json` (`animationMode`), the per-graph icon state in
+> `aegAnim` and `filterAnim`. While the SCOPE shows LFO mode only the live
+> graph animations pause; the static AEG/filter curves still follow every
+> parameter edit.
 
 <a id="User Folder Settings"></a>
 
@@ -2177,21 +2214,22 @@ block (`SCAN SAMPLE FOLDER`). Settings values are stored in
 
 ### MIDI (INPUT START NOTE, INPUT PAD LAYOUT, MIDI OUTPUT)
 
-> **What:** The **MIDI** card contains:
+> **What:** The **MIDI** card is a single-column card in the right stack
+> directly under OUTPUT ROUTING and contains:
 >
 > - **INPUT START NOTE** (`C1`, `C2`, `C3`, `C4`): base note for channel-1
 >   pad mapping, corresponding to MIDI notes 36, 48, 60 and 72 (default
->   C1/36).
+>   C1/36). The compact four-cell toggle sits at the top left.
 > - **INPUT PAD LAYOUT**: `White + Black` or `White only`:
 >   - `White + Black`: seven chromatic notes from Start Note trigger
 >     `DR1, DR2, DR3, SNR, CYM, HH CL, HH OP` (offsets 0..6).
 >   - `White only`: white-key offsets 0,2,4,5,7,9,11 (C D E F G A B) trigger
 >     the same seven voices; non-white notes do nothing.
-> - **MIDI OUTPUT** (`Off` / `On`, default **Off**): an `Off | On` switch on
->   the right side of the card, beside the two input options. When ON, the plugin
->   sends the sequencer's notes as plugin MIDI output to the host: Note On and
->   Note Off messages with the step's note number and step velocity. When
->   OFF, no MIDI is sent to the host.
+> - **MIDI OUTPUT** (`Off` / `On`, default **Off**): a compact single `ON`
+>   latch at the top right beside the start-note toggle (lit when active).
+>   When ON, the plugin sends the sequencer's notes as plugin MIDI output to
+>   the host: Note On and Note Off messages with the step's note number and
+>   step velocity. When OFF, no MIDI is sent to the host.
 >
 > **Effect:** Channel 1 pads trigger the seven LXR trigger identities at the
 > kit's programmed pitch (note 60 passed to the engine), with the incoming

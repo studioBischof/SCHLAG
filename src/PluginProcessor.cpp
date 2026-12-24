@@ -67,6 +67,70 @@ const FxEntry kFxEntries[] = {
     { "fxFilterReso", LXR_FX_FILTER_RESO, false },
 };
 
+// Number of 64-frame engine updates needed for a SlopeEg2 ramp (increment
+// per update from slopeEg2_calcTime) to cross its full 0..1 range, matching
+// the step-wise simulation behind the AEG graph.
+double envelopeRampSteps (double increment) noexcept
+{
+    if (! (increment > 0.0))
+        return 0.0;
+    return std::max (1.0, std::ceil (1.0 / increment - 1.0e-9));
+}
+
+// Time since trigger (seconds) for an active SlopeEg2 envelope stage, using
+// the same step model as visualcurves::aegGraph so the playhead sits on the
+// drawn curve.
+float envelopeDisplayTimeSeconds (const LxrEngine::EnvelopeInfo& info) noexcept
+{
+    constexpr double dt = (double) LxrEngine::kBlockFrames / LxrEngine::kEngineRate;
+    const double attackSteps = envelopeRampSteps (info.attack);
+    const double repeatCycleSteps = attackSteps + 1.0;
+    double steps = 0.0;
+
+    switch (info.state)
+    {
+        case 1: // EG_A (attack)
+            steps = info.attack > 0.0
+                        ? juce::jlimit (0.0, attackSteps, info.value / info.attack)
+                        : 0.0;
+            break;
+
+        case 2: // EG_D (decay)
+        {
+            const double start = info.repeat > 0
+                                     ? (double) info.repeat * repeatCycleSteps
+                                     : attackSteps;
+            const double within =
+                info.decay > 0.0
+                    ? std::max (0.0, (1.0 - info.value) / info.decay)
+                    : 0.0;
+            steps = start + std::min (within,
+                                      envelopeRampSteps (info.decay) + 1.0);
+            break;
+        }
+
+        case 3: // EG_REPEAT
+        {
+            const int repeat = juce::jlimit (0, 255, (int) info.repeat);
+            const int remaining = juce::jlimit (0, repeat, (int) info.repeatCnt);
+            const int done = repeat - remaining;
+            const double inCycle =
+                info.attack > 0.0
+                    ? juce::jlimit (0.0, attackSteps,
+                                    (1.0 - info.value) / info.attack)
+                    : 0.0;
+            steps = (double) done * repeatCycleSteps + inCycle;
+            break;
+        }
+
+        default:
+            steps = 0.0;
+            break;
+    }
+
+    return (float) (steps * dt);
+}
+
 } // namespace
 
 SchlagAudioProcessor::SchlagAudioProcessor()
@@ -213,6 +277,16 @@ void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     scopeWritePos.store (0, std::memory_order_release);
     scopeValidSamples.store (0, std::memory_order_release);
     scopeRevision.fetch_add (1, std::memory_order_acq_rel);
+    for (int v = 0; v < 6; ++v)
+    {
+        aegDisplayTime[(size_t) v].store (-1.0f, std::memory_order_relaxed);
+        aegDisplayLevel[(size_t) v].store (0.0f, std::memory_order_relaxed);
+        voiceSpectrumWritePos[(size_t) v].store (0, std::memory_order_release);
+        voiceSpectrumPeak[(size_t) v].store (0.0f, std::memory_order_relaxed);
+        for (auto& sample : voiceSpectrumRing[(size_t) v])
+            sample.store (0.0f, std::memory_order_relaxed);
+    }
+    voiceSpectrumRevision.store (0, std::memory_order_release);
     safetyStage.prepare (currentSampleRate.load (std::memory_order_acquire));
     clock = SeqClock();
     lastRawHostPpq = 0.0;
@@ -1020,10 +1094,111 @@ int SchlagAudioProcessor::readScopeSamples (float* dest, int maxSamples) const
     return count;
 }
 
+bool SchlagAudioProcessor::getVoiceAegDisplay (int voice, float& timeSeconds,
+                                               float& level) const
+{
+    if (voice < 0 || voice >= 6)
+        return false;
+    const float time = aegDisplayTime[(size_t) voice].load (std::memory_order_relaxed);
+    if (! (time >= 0.0f))
+        return false;
+    timeSeconds = time;
+    level = juce::jlimit (0.0f, 1.0f,
+                          aegDisplayLevel[(size_t) voice].load (std::memory_order_relaxed));
+    return true;
+}
+
+std::uint64_t SchlagAudioProcessor::getVoiceSpectrumRevision() const
+{
+    return voiceSpectrumRevision.load (std::memory_order_acquire);
+}
+
+float SchlagAudioProcessor::getVoiceSpectrumPeak (int voice) const
+{
+    if (voice < 0 || voice >= 6)
+        return 0.0f;
+    return voiceSpectrumPeak[(size_t) voice].load (std::memory_order_relaxed);
+}
+
+int SchlagAudioProcessor::readVoiceSpectrumSamples (int voice, float* dest,
+                                                    int maxSamples) const
+{
+    if (voice < 0 || voice >= 6 || dest == nullptr || maxSamples <= 0)
+        return 0;
+
+    const int count = std::min (maxSamples, kVoiceSpectrumRingSize);
+    const int write = voiceSpectrumWritePos[(size_t) voice].load (std::memory_order_acquire);
+    int start = write - count;
+    if (start < 0)
+        start += kVoiceSpectrumRingSize;
+    const int firstRun = std::min (count, kVoiceSpectrumRingSize - start);
+    for (int i = 0; i < firstRun; ++i)
+        dest[i] = voiceSpectrumRing[(size_t) voice][(size_t) (start + i)].load (
+            std::memory_order_relaxed);
+    for (int i = firstRun; i < count; ++i)
+        dest[i] = voiceSpectrumRing[(size_t) voice][(size_t) (i - firstRun)].load (
+            std::memory_order_relaxed);
+    return count;
+}
+
+double SchlagAudioProcessor::getVoiceSpectrumSampleRate() const
+{
+    return LxrEngine::kEngineRate;
+}
+
+void SchlagAudioProcessor::captureVoiceAnimations()
+{
+    for (int v = 0; v < 6; ++v)
+    {
+        LxrEngine::EnvelopeInfo info;
+        if (engine.getEnvelopeInfo ((uint8_t) v, info))
+        {
+            const bool active =
+                info.state != 0
+                && ! (info.state == 2 && info.value <= 0.0);
+            const float level = juce::jlimit (
+                0.0f, 1.0f, engine.getVoiceGain ((uint8_t) v));
+            aegDisplayTime[(size_t) v].store (
+                active ? envelopeDisplayTimeSeconds (info) : -1.0f,
+                std::memory_order_relaxed);
+            aegDisplayLevel[(size_t) v].store (active ? level : 0.0f,
+                                               std::memory_order_relaxed);
+        }
+        else
+        {
+            aegDisplayTime[(size_t) v].store (-1.0f, std::memory_order_relaxed);
+            aegDisplayLevel[(size_t) v].store (0.0f, std::memory_order_relaxed);
+        }
+
+        std::array<float, LxrEngine::kBlockFrames> block {};
+        engine.getDirectBlock ((uint8_t) v, block.data());
+        const int write =
+            voiceSpectrumWritePos[(size_t) v].load (std::memory_order_relaxed);
+        float blockPeak = 0.0f;
+        for (int i = 0; i < LxrEngine::kBlockFrames; ++i)
+        {
+            const float sample = std::isfinite (block[(size_t) i])
+                                     ? juce::jlimit (-1.5f, 1.5f, block[(size_t) i])
+                                     : 0.0f;
+            blockPeak = juce::jmax (blockPeak, std::abs (sample));
+            voiceSpectrumRing[(size_t) v][(size_t) ((write + i)
+                                                    & (kVoiceSpectrumRingSize - 1))]
+                .store (sample, std::memory_order_relaxed);
+        }
+        voiceSpectrumPeak[(size_t) v].store (blockPeak, std::memory_order_relaxed);
+        voiceSpectrumWritePos[(size_t) v].store (
+            (write + LxrEngine::kBlockFrames) & (kVoiceSpectrumRingSize - 1),
+            std::memory_order_release);
+    }
+    voiceSpectrumRevision.fetch_add (1, std::memory_order_acq_rel);
+}
+
 void SchlagAudioProcessor::captureScopeBlock()
 {
     if (! engineReady.load (std::memory_order_acquire))
         return;
+
+    captureVoiceAnimations();
 
     const int voice = std::clamp (scopeSelectedVoice.load (std::memory_order_relaxed), 0, 5);
     const int mode = std::clamp (scopeSelectedMode.load (std::memory_order_relaxed), 0, 2);

@@ -9,6 +9,7 @@
 #include "SchlagData.h"
 #include "SchlagGraphWidgets.h"
 #include "SchlagLogo.h"
+#include "model/GuiState.h"
 #include "model/Morph.h"
 #include "model/OscWaveParams.h"
 #include "model/PresetManager.h"
@@ -1346,6 +1347,19 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
 
     applyTheme(polytheme::clampTheme(initialTheme), false);
 
+   #if ! defined (SCHLAG_DISABLE_SAVED_UI_SETTINGS)
+    if (controller != nullptr)
+    {
+        animationMode = juce::jlimit (0, 2, schlag::loadGuiStateInt ("animationMode", 2));
+        aegAnimationOn = schlag::loadGuiStateInt ("aegAnim", 0) != 0;
+        filterAnimationOn = schlag::loadGuiStateInt ("filterAnim", 0) != 0;
+    }
+   #else
+    juce::ignoreUnused (controller);
+   #endif
+    aegCurve.setIconMode (false);
+    filterCurve.setIconMode (false);
+
     buildHeader();
     midiSoloActive = controller != nullptr && controller->isMidiSoloActive();
     midiSoloButton.setToggleState(midiSoloActive, dontSendNotification);
@@ -1406,6 +1420,16 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     settingsPage = std::make_unique<SettingsPage>(
         apvts,
         [this](int theme) { setTheme(theme); }, currentTheme,
+        animationMode,
+        [this](int mode)
+        {
+            animationMode = juce::jlimit(0, 2, mode);
+           #if ! defined (SCHLAG_DISABLE_SAVED_UI_SETTINGS)
+            if (controller != nullptr)
+                schlag::writeGuiStateProperty ("animationMode", animationMode);
+           #endif
+            applyGraphAnimationSettings();
+        },
         [this]
         {
             if (auto* pm = presetManager())
@@ -1421,6 +1445,26 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     addChildComponent(*settingsPage);
     settingsPage->setBounds(designtokens::edgeMargin, kBodyTop,
                             kContentRight - designtokens::edgeMargin, kBodyHeight);
+
+    aegCurve.onAnimationToggled = [this] (bool enabled)
+    {
+        aegAnimationOn = enabled;
+        updateGraphAnimationTicker();
+       #if ! defined (SCHLAG_DISABLE_SAVED_UI_SETTINGS)
+        if (controller != nullptr)
+            schlag::writeGuiStateProperty ("aegAnim", enabled);
+       #endif
+    };
+    filterCurve.onAnimationToggled = [this] (bool enabled)
+    {
+        filterAnimationOn = enabled;
+        updateGraphAnimationTicker();
+       #if ! defined (SCHLAG_DISABLE_SAVED_UI_SETTINGS)
+        if (controller != nullptr)
+            schlag::writeGuiStateProperty ("filterAnim", enabled);
+       #endif
+    };
+    applyGraphAnimationSettings();
 
     missingSamplesOverlay = std::make_unique<MissingSamplesOverlay>(
         apvts,
@@ -1518,20 +1562,15 @@ void SchlagEditorComponent::timerCallback()
         headerMeterLevel = 0.0f;
     headerMeter.setLevel (headerMeterLevel);
 
-    // While the scope is showing the LFO, keep the background AEG/filter
-    // graphs idle so the audio-driven LFO trace keeps a smooth frame rate.
-    const bool lfoScopeActive = scopeSection != nullptr
-                                && scopeSection->isLfoModeActive();
+    // Background curve updates must still follow knob/automation changes
+    // while the scope is in LFO mode; only the live graph animations pause to
+    // keep the audio-driven LFO trace smooth.
     updatePanEnabledState();
     updatePwmEnabledState();
     updateLfoSyncUi();
     showPendingMissingSamples();
-    if (! lfoScopeActive)
-    {
-        refreshMorphPreview();
-        updateVisualCurves();
-        updatePwmEnabledState();
-    }
+    refreshMorphPreview();
+    updateVisualCurves();
 }
 
 void SchlagEditorComponent::exitMorphForManualEdit()
@@ -2825,8 +2864,87 @@ void SchlagEditorComponent::beginSavePattern()
 
 SchlagEditorComponent::~SchlagEditorComponent()
 {
+    graphAnimationTicker.stopTimer();
     stopTimer();
     setLookAndFeel(nullptr);
+}
+
+void SchlagEditorComponent::applyGraphAnimationSettings()
+{
+    animationMode = juce::jlimit (0, 2, animationMode);
+
+    const auto applyGraph = [this] (bool iconState, CurvePlot& graph)
+    {
+        graph.setIconMode (animationMode == 2);
+        graph.setAnimationEnabled (animationMode == 1
+                                   || (animationMode == 2 && iconState));
+    };
+    applyGraph (aegAnimationOn, aegCurve);
+    applyGraph (filterAnimationOn, filterCurve);
+
+    if (settingsPage != nullptr)
+        settingsPage->setAnimationMode (animationMode);
+
+    updateGraphAnimationTicker();
+}
+
+void SchlagEditorComponent::updateGraphAnimationTicker()
+{
+    if (controller == nullptr)
+    {
+        graphAnimationTicker.stopTimer();
+        return;
+    }
+
+    const bool animationsActive =
+        aegCurve.isAnimationEnabled() || filterCurve.isAnimationEnabled();
+    if (animationsActive)
+    {
+        graphAnimationTicker.onTick = [this]
+        {
+            if (isShowing())
+                refreshGraphAnimations();
+        };
+        if (! graphAnimationTicker.isTimerRunning())
+            graphAnimationTicker.startTimerHz (60);
+    }
+    else
+    {
+        graphAnimationTicker.stopTimer();
+    }
+}
+
+void SchlagEditorComponent::refreshGraphAnimations()
+{
+    if (controller == nullptr || currentPage != 0)
+        return;
+
+    // Static curves follow parameter edits even when the live animations are
+    // paused for the LFO scope (also makes this method the regression entry
+    // point for the former LFO-scope freeze).
+    updateVisualCurves();
+
+    if (scopeSection != nullptr && scopeSection->isLfoModeActive())
+        return;
+
+    if (aegCurve.isAnimationEnabled())
+    {
+        float timeSeconds = 0.0f;
+        float level = 0.0f;
+        if (controller->getVoiceAegDisplay (currentVoice, timeSeconds, level))
+        {
+            const float x = schlag::visualcurves::aegLogX (timeSeconds, 256,
+                                                           30.0, 0.001);
+            aegCurve.setLivePlayhead (x, level, true);
+        }
+        else
+        {
+            aegCurve.setLivePlayhead (0.0f, 0.0f, false);
+        }
+    }
+
+    if (filterCurve.isAnimationEnabled())
+        filterCurve.updateLiveSpectrum (*controller, currentVoice);
 }
 
 void SchlagEditorComponent::setVoice(int voice)
@@ -2837,6 +2955,9 @@ void SchlagEditorComponent::setVoice(int voice)
     updateTabs();
     rebuildVoiceControls();
     updateVisualCurves();
+    aegCurve.clearLiveAnimation();
+    filterCurve.clearLiveAnimation();
+    refreshGraphAnimations();
 }
 
 void SchlagEditorComponent::setMidiSoloActive(bool shouldBeActive)
@@ -2869,6 +2990,8 @@ void SchlagEditorComponent::setPage(int page)
     currentPage = jlimit(0, 4, page);
     updateTabs();
     updatePageVisibility();
+    if (currentPage == 0)
+        refreshGraphAnimations();
 }
 
 void SchlagEditorComponent::updateTabs()

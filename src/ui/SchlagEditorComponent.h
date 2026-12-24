@@ -225,6 +225,9 @@ public:
     // the controls without changing any APVTS parameter (called by the 30 Hz
     // UI timer and after rebuilding the voice controls).
     void refreshMorphPreview();
+    // Updates the live graph animations (AEG playhead + filter spectrum) for
+    // the current voice; normally driven by the 60 Hz graph timer.
+    void refreshGraphAnimations();
     bool lastMorphPreviewActive = false;
     // Greys out the Pan knob while the current voice is routed to a mono
     // direct output (Ch3..Ch8), where pan is not applied.
@@ -332,7 +335,19 @@ private:
     void syncMidiSoloVoice();
     void updateMidiSoloHighlights();
     void updateVisualCurves();
+    void applyGraphAnimationSettings();
+    void updateGraphAnimationTicker();
     void applyHiHatOpenLabelColour();
+
+    struct GraphAnimationTicker : public juce::Timer
+    {
+        std::function<void()> onTick;
+        void timerCallback() override
+        {
+            if (onTick != nullptr)
+                onTick();
+        }
+    };
 
     juce::AudioProcessorValueTreeState& apvts;
     SchlagController* controller = nullptr;
@@ -378,10 +393,16 @@ private:
     std::unique_ptr<juce::Component> lfoSyncDivisionKnob;
 
     schlagui::CurvePlot aegCurve { false };
-    schlagui::CurvePlot filterCurve { true };
+    schlagui::CurvePlot filterCurve { true, true };
     std::unique_ptr<schlagui::ScopeSection> scopeSection;
     std::array<int, 16> lastCurveKey {};
     bool lastCurveKeyValid = false;
+    // Graph animations: Settings ANIMATIONS mode (0 Off, 1 On, 2 Icon) and
+    // the per-graph state toggled by the hover icon in Icon mode.
+    int animationMode = 2;
+    bool aegAnimationOn = false;
+    bool filterAnimationOn = false;
+    GraphAnimationTicker graphAnimationTicker;
 
     std::unique_ptr<polyui::MacroSixSectionFrame> mixerFrame;
     std::vector<std::unique_ptr<juce::Component>> mixerControls;

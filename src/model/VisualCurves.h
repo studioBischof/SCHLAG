@@ -295,6 +295,25 @@ struct AegGraph
     std::vector<Point> points;
 };
 
+// Normalised x position of a time on the same log-time axis that aegGraph()
+// uses (1 ms .. 30 s, 256 base samples): 0 = trigger origin, 1 = maxDuration.
+inline float aegLogX (double t, int basePoints = 256,
+                      double maxDurationSeconds = 30.0,
+                      double logMinSeconds = 0.001)
+{
+    basePoints = std::max (2, basePoints);
+    if (! std::isfinite (t) || t <= 0.0)
+        return 0.0f;
+    const double maxDuration = std::max (0.02, maxDurationSeconds);
+    const double logMin = std::max (1.0e-6, std::min (logMinSeconds, maxDuration * 0.5));
+    const double logSpan = std::log (maxDuration / logMin);
+    const double u = logSpan > 0.0
+                         ? detail::clampd (std::log (t / logMin) / logSpan, 0.0, 1.0)
+                         : 0.0;
+    return static_cast<float> ((1.0 + u * static_cast<double> (basePoints - 2))
+                               / static_cast<double> (basePoints - 1));
+}
+
 // Envelope polyline for the display. Base samples follow the logarithmic
 // 1 ms..maxDuration axis; Repeat cycles additionally get their own sampled
 // points at their real times so even very short / late repeat ramps are drawn
