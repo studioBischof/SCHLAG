@@ -819,6 +819,19 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   anderen Slots (kein eigenes `--middark`-Flag; Default ist Mid-Dark);
   `--presetbrowser`-Test prüft den Default-Slot.
 
+- **KLANG-Theme-Kontrastpass übernommen (25.12.2026, KLANG 1.6.13):**
+  `external/KLANG` auf `v1.6.13` gehoben (`shared/KlangTheme.h`,
+  `shared/ui/ScopeComponent.h`). Gemeinsame Theme-Tokens aktualisiert:
+  Dark-Hauptpanels `#282E37` / Rahmen `#39404A` (`darkAlpha 0.118`);
+  Mid-Dark-Knob-Caps `#343A44` (effektiv `#454E5F`) und dezentes 3×3-Scope-
+  Raster im Ruhezustand (`scopeGrid #3C4452`, nur Mid-Dark, 75 % Alpha);
+  Cream-Inaktivkontur `#ABA59A`, Beschreibungstext `#635F59`, Muted/
+  inaktive Tabs `#807B73`. SCHLAG-Landingpage-Palette spiegelt den neuen
+  Control-Cap (`--cap: #343a44`); die 30 Mockup-Snapshots und die drei
+  Landingpage-/README-Screenshots (`preview/mockup_*.png`,
+  `docs/screenshot-*.png`) sind auf den gemeinsamen Stand neu erzeugt.
+  Keine Geometrie-, Layout- oder Klangänderung.
+
 - **Engine-Härtung F1 (21.12.2026):** Firmware-Review-Fixes aus Tack/OpenElixir/AnalogModels
   übernommen: `TiltEq` Highpass-Clamp ab 10 Hz (DC bei Mitte), `sync_calcBpm` Guard gegen
   Division durch 0, `DecayEg` NaN-Schutz (Slope ≤ -1; data2 127 begrenzt), Snare- und
