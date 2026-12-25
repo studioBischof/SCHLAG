@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SCHLAG - LXR-inspired drum synthesizer</title>
-<meta name="description" content="SCHLAG is a clear, easy-to-use LXR-02-inspired drum synthesizer built on the LXR-02 engine by Erica Synths / Sonic Potions: Drum, Snare, Cymbal and Hi-Hat voice engines assignable to every slot, a 64-step parameter-lock sequencer, Voice Mixer solo, graphical envelope/filter curves and scope, morphing, sample import, per-voice multi-out and a factory library of presets and patterns. VST3, CLAP and Standalone for Windows x64.">
+<meta name="description" content="SCHLAG is a clear, easy-to-use LXR-02-inspired drum synthesizer built on the LXR-02 engine by Erica Synths / Sonic Potions: Drum, Snare, Cymbal and Hi-Hat voice engines assignable to every slot, a 64-step parameter-lock sequencer, per-slot Mod FX sends, graphical envelope/filter curves and scope, morphing, sample import, per-voice multi-out and a factory library of presets and patterns. VST3, CLAP and Standalone for Windows x64.">
 <meta property="og:title" content="SCHLAG - LXR-inspired drum synthesizer">
-<meta property="og:description" content="A clear, easy-to-use LXR-02-inspired drum synthesizer with four voice engines assignable per slot, 64-step parameter-lock sequencer, Voice Mixer solo, graphical envelope/filter curves and scope, morphing, sample import, multi-out and a factory library of presets and patterns. VST3 + CLAP + Standalone for Windows x64.">
+<meta property="og:description" content="A clear, easy-to-use LXR-02-inspired drum synthesizer with four voice engines assignable per slot, 64-step parameter-lock sequencer, per-slot Mod FX sends, graphical envelope/filter curves and scope, morphing, sample import, multi-out and a factory library of presets and patterns. VST3 + CLAP + Standalone for Windows x64.">
 <meta property="og:image" content="https://raw.githubusercontent.com/studioBischof/SCHLAG/main/docs/screenshot-middark.png">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3Crect%20width=%2264%22%20height=%2264%22%20rx=%228%22%20fill=%22%2323272e%22/%3E%3Cpath%20d=%22M37.62%2075.63%20Q37.62%2073.96%2036.45%2073.03%20Q35.27%2072.10%2032.30%2071.11%20Q29.34%2070.11%2027.46%2069.18%20Q21.34%2066.18%2021.34%2060.92%20Q21.34%2058.30%2022.86%2056.30%20Q24.39%2054.30%2027.18%2053.19%20Q29.97%2052.07%2033.45%2052.07%20Q36.85%2052.07%2039.54%2053.28%20Q42.23%2054.50%2043.72%2056.73%20Q45.22%2058.97%2045.22%2061.85%20L37.65%2061.85%20Q37.65%2059.92%2036.47%2058.86%20Q35.29%2057.81%2033.28%2057.81%20Q31.24%2057.81%2030.06%2058.70%20Q28.89%2059.60%2028.89%2060.98%20Q28.89%2062.20%2030.18%2063.18%20Q31.48%2064.16%2034.75%2065.21%20Q38.01%2066.26%2040.11%2067.47%20Q45.22%2070.42%2045.22%2075.59%20Q45.22%2079.72%2042.10%2082.07%20Q38.99%2084.43%2033.56%2084.43%20Q29.73%2084.43%2026.62%2083.06%20Q23.52%2081.69%2021.95%2079.30%20Q20.38%2076.91%2020.38%2073.79%20L28.00%2073.79%20Q28.00%2076.32%2029.31%2077.52%20Q30.62%2078.72%2033.56%2078.72%20Q35.44%2078.72%2036.53%2077.91%20Q37.62%2077.10%2037.62%2075.63%20Z%22%20fill=%22%23d8dde6%22%20transform=%22translate(-22.19%20-47.36)%20scale(1.236)%22/%3E%3Cg%20transform=%22translate(-41.61%20-1.825)%20scale(0.425)%22%3E%3Cpath%20d=%22M204.59%2082.04%20L203.14%2078.32%20L210.97%2077.97%20L203.99%2071.95%20L224.56%2066.42%20L203.92%2061.07%20L211.02%2055.57%20L202.64%2055.07%20L213.52%2037.32%20L193.70%2049.45%20L193.14%2031.82%20L186.39%2042.69%20L181.89%2037.69%20L181.52%2041.69%20L177.95%2044.31%20L179.14%2026.07%20L185.14%2034.44%20L197.95%2010.95%20L198.77%2032.44%20L205.02%2027.82%20L204.27%2035.57%20L231.82%2019.33%20L214.02%2048.57%20L228.89%2047.69%20L217.27%2058.44%20L245.73%2066.23%20L216.52%2074.82%20L227.89%2085.07%20Z%22%20fill=%22%23d93b3b%22%20fill-opacity=%220.38%22/%3E%3Cpath%20d=%22M203.18%2083.97%20L201.73%2080.25%20L209.56%2079.90%20L202.58%2073.88%20L223.15%2068.35%20L202.51%2063.00%20L209.61%2057.50%20L201.23%2057.00%20L212.11%2039.25%20L192.29%2051.38%20L191.73%2033.75%20L184.98%2044.62%20L180.48%2039.62%20L180.11%2043.62%20L176.54%2046.24%20L177.73%2028.00%20L183.73%2036.37%20L196.54%2012.88%20L197.36%2034.37%20L203.61%2029.75%20L202.86%2037.50%20L230.41%2021.26%20L212.61%2050.50%20L227.48%2049.62%20L215.86%2060.37%20L244.32%2068.16%20L215.11%2076.75%20L226.48%2087.00%20Z%22%20fill=%22%23d93b3b%22%20fill-opacity=%220.62%22/%3E%3Cpath%20d=%22M201.76%2085.91%20L200.31%2082.19%20L208.14%2081.84%20L201.16%2075.82%20L221.73%2070.29%20L201.09%2064.94%20L208.19%2059.44%20L199.81%2058.94%20L210.69%2041.19%20L190.87%2053.32%20L190.31%2035.69%20L183.56%2046.56%20L179.06%2041.56%20L178.69%2045.56%20L175.12%2048.18%20L176.31%2029.94%20L182.31%2038.31%20L195.12%2014.82%20L195.94%2036.31%20L202.19%2031.69%20L201.44%2039.44%20L228.99%2023.20%20L211.19%2052.44%20L226.06%2051.56%20L214.44%2062.31%20L242.90%2070.10%20L213.69%2078.69%20L225.06%2088.94%20Z%22%20fill=%22%23d93b3b%22/%3E%3C/g%3E%3C/svg%3E">
@@ -557,7 +557,7 @@
     <p class="lead">
       SCHLAG is a clear, easy-to-use software version of the LXR hardware.
       Version 1.1 adds four voice engines that can be assigned freely to all
-      six slots, a compact four-column interface, Voice Mixer solo and a
+      six slots, a compact four-column interface, a hands-on FX section and a
       sharper sequencer &mdash; plus morphing, sample import, multi-out and a
       factory library of collected presets and patterns.
     </p>
@@ -598,12 +598,12 @@
       <article class="card">
         <span class="num">03 / SEQUENCER</span>
         <h3>7 tracks &times; 64 steps with parameter locks</h3>
-        <p>Square steps in the 1-bar view, full-height steps in 4 bars, per-step velocity, probability, note, ratchet/flam, shift and two parameter locks, plus MIDI Out.</p>
+        <p>Flexible per-track lengths from 1 to 64 steps, with per-step velocity, probability, note, ratchet/flam, shift and two parameter locks, plus MIDI Out.</p>
       </article>
       <article class="card">
-        <span class="num">04 / VOICE MIXER</span>
-        <h3>Faders, meters and S-solo</h3>
-        <p>Six volume faders with peak meters and per-channel solo buttons: click for exclusive solo, Shift-click for multi-solo, without changing Volume.</p>
+        <span class="num">04 / FX</span>
+        <h3>Mod FX with per-slot sends</h3>
+        <p>Send each slot to Delay, Ring Mod and Reverb, shape the sum with master Filter, Drive and Compressor, or switch to the classic LXR FX bus.</p>
       </article>
       <article class="card">
         <span class="num">05 / MORPH &amp; RANDOM</span>
