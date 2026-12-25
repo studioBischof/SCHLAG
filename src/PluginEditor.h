@@ -1,6 +1,6 @@
 #pragma once
 
-// SCHLAG plugin editor: hosts the shared SchlagEditorComponent (740 x 696).
+// SCHLAG plugin editor: hosts the shared SchlagEditorComponent (980 x 624).
 
 #include <juce_audio_processors/juce_audio_processors.h>
 

@@ -27,6 +27,10 @@ uint8_t lxr_get_param(uint16_t idx);
 // Value of a parameter in the firmware's init kit (usable before lxr_init()).
 uint8_t lxr_init_kit_value(uint16_t idx);
 
+// Voice engine per slot: 0 drum, 1 snare, 2 cymbal, 3 hi-hat.
+void lxr_set_voice_engine(uint8_t slot, uint8_t engine);
+uint8_t lxr_get_voice_engine(uint8_t slot);
+
 // Volume fader of a voice (0-5), 0..1. On the hardware these are the physical faders.
 void lxr_set_fader(uint8_t voice, float volume);
 
@@ -54,12 +58,12 @@ int lxr_samples_add(const char* name, const int16_t* frames, uint32_t frameCount
                     uint32_t sampleRate);
 uint8_t lxr_samples_count(void);
 
-// ---- per-voice morph (Catalyst 230..235 -> firmware slots 221..226)
+// ---- per-voice morph (Catalyst 230..235 -> firmware slots 250..255)
 // Host baseline written by the plugin (raw 0..127); sequencer step locks on
-// destinations 221..226 temporarily override lxr_voice_morph inside the engine.
+// destinations 250..255 temporarily override lxr_voice_morph inside the engine.
 void lxr_set_voice_morph_base(uint8_t voice, uint8_t raw);
 uint8_t lxr_get_voice_morph(uint8_t voice);
-// Used by the engine MIDI CC2 handler for step locks on 221..226.
+// Used by the engine MIDI CC2 handler for step locks on 250..255.
 void lxr_bridge_set_voice_morph_raw(uint8_t voice, uint8_t raw);
 
 // Render LXR_BLOCK_FRAMES frames of both stereo outputs (DAC 1 = out1, DAC 2 = out2), -1..1.

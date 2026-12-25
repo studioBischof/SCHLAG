@@ -18,6 +18,7 @@
 #include "Soundengine/DSPAudio/DrumVoice.h"
 #include "Soundengine/DSPAudio/Snare.h"
 #include "Soundengine/DSPAudio/HiHat.h"
+#include "Soundengine/DSPAudio/VoiceSlot.h"
 #include "Soundengine/DSPAudio/BufferTools.h"
 #include "Soundengine/DSPAudio/squareRootLut.h"
 #include "main.h"
@@ -584,29 +585,29 @@ IN_ITCM_RAM void mixer_calcNextSampleBlock(int16_t* output,int16_t* output2)
 	modNode_reassignVeloMod();
 
 	//calc and dispatch LFO
-	lfo_dispatchNextValue(&voiceArray[0].lfo);
-	lfo_dispatchNextValue(&voiceArray[1].lfo);
-	lfo_dispatchNextValue(&voiceArray[2].lfo);
-	lfo_dispatchNextValue(&snareVoice.lfo);
-	lfo_dispatchNextValue(&cymbalVoice.lfo);
-	lfo_dispatchNextValue(&hatVoice.lfo);
+	uint8_t v;
+	for(v=0;v<6;v++)
+	{
+		lfo_dispatchNextValue(&voiceSlots[v].u.c.lfo);
+	}
 
 	//update filter frequencies
-	SVF_recalcFreq(&voiceArray[0].filter);
-	SVF_recalcFreq(&voiceArray[1].filter);
-	SVF_recalcFreq(&voiceArray[2].filter);
-	SVF_recalcFreq(&snareVoice.filter);
-	SVF_recalcFreq(&cymbalVoice.filter);
-	SVF_recalcFreq(&hatVoice.filter);
+	for(v=0;v<6;v++)
+	{
+		SVF_recalcFreq(&voiceSlots[v].u.c.filter);
+	}
 
 	//--- Calc async -----
-	calcDrumVoiceAsync(0);
-	calcDrumVoiceAsync(1);
-	calcDrumVoiceAsync(2);
-
-	Snare_calcAsync();
-	Cymbal_calcAsync();
-	HiHat_calcAsync();
+	for(v=0;v<6;v++)
+	{
+		switch(voiceSlots[v].engine)
+		{
+		case ENGINE_SNARE:	Snare_calcAsync(&voiceSlots[v].u.snare);		break;
+		case ENGINE_CYMBAL:	Cymbal_calcAsync(&voiceSlots[v].u.cymbal);	break;
+		case ENGINE_HIHAT:	HiHat_calcAsync(&voiceSlots[v].u.hat);		break;
+		default:			calcDrumVoiceAsync(&voiceSlots[v].u.drum);	break;
+		}
+	}
 
 	//calculate trigger io phase
 	//trigger_tickPhaseCounter();
@@ -624,123 +625,33 @@ IN_ITCM_RAM void mixer_calcNextSampleBlock(int16_t* output,int16_t* output2)
 
 	bufferTool_clearBuffer(fxBusData,OUTPUT_DMA_SIZE*2);
 
-	//calc voice 1
-	calcDrumVoiceSyncBlock(0, sampleData,OUTPUT_DMA_SIZE);
-	//decimate voice
-	mixer_decimateBlock(0,sampleData);
-	//copy to selected dma buffer
+	//calc all six voice slots (any engine per slot), decimate and mix
+	for(v=0;v<6;v++)
+	{
+		VoiceSlot* slot = &voiceSlots[v];
+		VoiceCommon* const voice = &slot->u.c;
+
+		switch(slot->engine)
+		{
+		case ENGINE_SNARE:	Snare_calcSyncBlock(&slot->u.snare, sampleData, OUTPUT_DMA_SIZE);		break;
+		case ENGINE_CYMBAL:	Cymbal_calcSyncBlock(&slot->u.cymbal, sampleData, OUTPUT_DMA_SIZE);	break;
+		case ENGINE_HIHAT:	HiHat_calcSyncBlock(&slot->u.hat, sampleData, OUTPUT_DMA_SIZE);		break;
+		default:			calcDrumVoiceSyncBlock(&slot->u.drum, sampleData, OUTPUT_DMA_SIZE);	break;
+		}
+		//decimate voice
+		mixer_decimateBlock(v,sampleData);
+		//copy to selected dma buffer
 #if USE_SQRT_LUT
-	mixer_addDataToOutput(mixer_audioRouting[0],squareRootLut[127-voiceArray[0].pan] ,squareRootLut[voiceArray[0].pan], sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-
-#if 0//SMOOTH_MIXER_VOL_PAN_DRIVE
-	//float mixPan 	= calcOnePole( &voiceArray[0].MixerPageFilter[1], voiceArray[0].pan);
-	//mixer_addDataToOutput(mixer_audioRouting[0],sqrtf((127-mixPan)/127.f) ,sqrtf(mixPan/127.f), sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-	mixer_addDataToOutputFilteredPan(mixer_audioRouting[0], voiceArray[0].pan, sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData, &voiceArray[1].MixerPageFilter[0]);
-#else
-
-#if USE_TRIGGERED_PAN
-	if ((lxr_direct_mask & (1u << 0)) == 0)
-		mixer_addDataToOutput(mixer_audioRouting[0],voiceArray[0].triggeredPanL  ,voiceArray[0].triggeredPanR , sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-	mixer_addDataToOutput(mixer_audioRouting[0],sqrtf((127-voiceArray[0].pan)/127.f) ,sqrtf(voiceArray[0].pan/127.f), sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#endif
-#endif
-#endif
-
-#if 1
-
-	//calc voice 2
-	calcDrumVoiceSyncBlock(1, sampleData,OUTPUT_DMA_SIZE);
-	//decimate voice
-	mixer_decimateBlock(1,sampleData);
-	//copy to selected dma buffer
-#if USE_SQRT_LUT
-	mixer_addDataToOutput(mixer_audioRouting[1],squareRootLut[127-voiceArray[1].pan] ,squareRootLut[voiceArray[1].pan], sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-#if 0//SMOOTH_MIXER_VOL_PAN_DRIVE
-	//mixPan 	= calcOnePole( &voiceArray[1].MixerPageFilter[1], voiceArray[1].pan);
-	//mixer_addDataToOutput(mixer_audioRouting[1],sqrtf((127-mixPan)/127.f) ,sqrtf(mixPan/127.f), sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-	mixer_addDataToOutputFilteredPan(mixer_audioRouting[1], voiceArray[1].pan, sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData, &voiceArray[1].MixerPageFilter[1]);
+		mixer_addDataToOutput(mixer_audioRouting[v],squareRootLut[127-voice->pan] ,squareRootLut[voice->pan], sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
 #else
 #if USE_TRIGGERED_PAN
-	if ((lxr_direct_mask & (1u << 1)) == 0)
-		mixer_addDataToOutput(mixer_audioRouting[1],voiceArray[1].triggeredPanL  ,voiceArray[1].triggeredPanR , 			sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
+		if ((lxr_direct_mask & (1u << v)) == 0)
+			mixer_addDataToOutput(mixer_audioRouting[v],voice->triggeredPanL, voice->triggeredPanR, sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
 #else
-	mixer_addDataToOutput(mixer_audioRouting[1],sqrtf((127-voiceArray[1].pan)/127.f) ,sqrtf(voiceArray[1].pan/127.f), 	sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
+		mixer_addDataToOutput(mixer_audioRouting[v],sqrtf((127-voice->pan)/127.f) ,sqrtf(voice->pan/127.f), sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
 #endif
 #endif
-#endif
-	//calc voice 3
-	calcDrumVoiceSyncBlock(2, sampleData,OUTPUT_DMA_SIZE);
-	//decimate voice
-	mixer_decimateBlock(2,sampleData);
-	//copy to selected dma buffer
-#if USE_SQRT_LUT
-	mixer_addDataToOutput(mixer_audioRouting[2],squareRootLut[127-voiceArray[2].pan] ,squareRootLut[voiceArray[2].pan], sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-#if 0//SMOOTH_MIXER_VOL_PAN_DRIVE
-
-	mixer_addDataToOutputFilteredPan(mixer_audioRouting[2], voiceArray[2].pan, sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData, &voiceArray[2].MixerPageFilter[1]);
-#else
-#if USE_TRIGGERED_PAN
-	if ((lxr_direct_mask & (1u << 2)) == 0)
-		mixer_addDataToOutput(mixer_audioRouting[2],voiceArray[2].triggeredPanL  ,voiceArray[2].triggeredPanR , 			sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-	mixer_addDataToOutput(mixer_audioRouting[2],sqrtf((127-voiceArray[2].pan)/127.f) ,sqrtf(voiceArray[2].pan/127.f), 	sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#endif
-#endif
-#endif
-	//calc snare
-	Snare_calcSyncBlock(sampleData,OUTPUT_DMA_SIZE);
-	//decimate voice
-	mixer_decimateBlock(3,sampleData);
-	//copy to selected dma buffer
-#if USE_SQRT_LUT
-	mixer_addDataToOutput(mixer_audioRouting[3],squareRootLut[127-snareVoice.pan], squareRootLut[snareVoice.pan], sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-
-#if USE_TRIGGERED_PAN
-	if ((lxr_direct_mask & (1u << 3)) == 0)
-		mixer_addDataToOutput(mixer_audioRouting[3],snareVoice.triggeredPanL  ,snareVoice.triggeredPanR , 			sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-	mixer_addDataToOutput(mixer_audioRouting[3],sqrtf((127-snareVoice.pan)/127.f), sqrtf(snareVoice.pan/127.f), sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#endif
-#endif
-	//calc cymbal
-	Cymbal_calcSyncBlock(sampleData,OUTPUT_DMA_SIZE);
-	//decimate voice
-	mixer_decimateBlock(4,sampleData);
-	//copy to selected dma buffer
-#if USE_SQRT_LUT
-	mixer_addDataToOutput(mixer_audioRouting[4],squareRootLut[127-cymbalVoice.pan],	squareRootLut[cymbalVoice.pan], sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-#if USE_TRIGGERED_PAN
-	if ((lxr_direct_mask & (1u << 4)) == 0)
-		mixer_addDataToOutput(mixer_audioRouting[4],cymbalVoice.triggeredPanL  ,cymbalVoice.triggeredPanR , 			sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-	mixer_addDataToOutput(mixer_audioRouting[4],sqrtf((127-cymbalVoice.pan)/127.f),	sqrtf(cymbalVoice.pan/127.f), sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#endif
-#endif
-
-
-	//calc HiHat
-	HiHat_calcSyncBlock(sampleData,OUTPUT_DMA_SIZE);
-	//decimate voice
-	mixer_decimateBlock(5,sampleData);
-	//copy to selected dma buffer
-#if USE_SQRT_LUT
-	mixer_addDataToOutput(mixer_audioRouting[5],squareRootLut[127-hatVoice.pan],squareRootLut[hatVoice.pan], sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-#if USE_TRIGGERED_PAN
-	if ((lxr_direct_mask & (1u << 5)) == 0)
-		mixer_addDataToOutput(mixer_audioRouting[5],hatVoice.triggeredPanL  ,hatVoice.triggeredPanR , 			sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#else
-	mixer_addDataToOutput(mixer_audioRouting[5],sqrtf((127-hatVoice.pan)/127.f),sqrtf(hatVoice.pan/127.f), sampleData,&output[pos],&output[pos+1],&output2[pos],&output2[pos+1], fxBusData);
-#endif
-#endif
-
-#endif
+	}
 	FxBus_process(fxBusData,  &output[pos],&output[pos+1],&output2[pos],&output2[pos+1], OUTPUT_DMA_SIZE);
 /*
 	if(activeParameters[UNUSED_PAR_GLO_SAT])

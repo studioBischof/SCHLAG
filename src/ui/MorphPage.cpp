@@ -4,6 +4,7 @@
 #include "SchlagParameters.h"
 #include "model/Morph.h"
 #include "model/RandomKit.h"
+#include "model/VoiceEngines.h"
 
 using namespace juce;
 using namespace klangtheme;
@@ -253,12 +254,29 @@ void MorphPage::paint(Graphics& g)
     g.fillAll(color::bg::saturnBlack);
 }
 
-MacroSixSectionFrame* MorphPage::addCard(const String& title, int x)
+void MorphPage::paintOverChildren(Graphics& g)
+{
+    if (highlightedCards.empty() || ! editorUsesNewTheme() || klangtheme::creamBase)
+        return;
+    const auto colour = klangtheme::midDarkBase
+                            ? klangtheme::sectionHighlight::midDarkTint
+                            : klangtheme::sectionHighlight::darkTint;
+    const float alpha = klangtheme::midDarkBase
+                            ? klangtheme::sectionHighlight::midDarkAlpha
+                            : klangtheme::sectionHighlight::darkAlpha;
+    g.setColour(colour.withAlpha(alpha));
+    for (auto* card : highlightedCards)
+        if (card != nullptr)
+            g.fillRoundedRectangle(card->getBounds().toFloat(),
+                                   klangtheme::geometry::radiusPanel);
+}
+
+MacroSixSectionFrame* MorphPage::addCard(const String& title, int x, int y)
 {
     auto frame = std::make_unique<MacroSixSectionFrame>(title);
     frame->setInterceptsMouseClicks(false, true);
     addAndMakeVisible(*frame);
-    frame->setBounds(x, 0, 224, 190);
+    frame->setBounds(x, y, 224, 190);
     auto* raw = frame.get();
     cards.push_back(std::move(frame));
     return raw;
@@ -292,7 +310,12 @@ void MorphPage::addKitCard(int index, const String& title,
                            const String& paramId,
                            const StringArray& presets)
 {
-    auto* card = addCard(title, index * 240);
+    // KIT A is the first column, KIT B the fourth column of the top row;
+    // VOICE MORPH spans the two middle columns. Together they form the
+    // highlighted primary row of the Morph page.
+    auto* card = addCard(title, index == 0 ? 0 : 720, 0);
+    card->setPrimarySection(true);
+    highlightedCards.push_back(card);
 
     auto knob = std::make_unique<MacroSixKnob>(
         apvts, paramId, "Select", MacroSixKnobStyle::Rotary);
@@ -343,7 +366,7 @@ void MorphPage::addKitCard(int index, const String& title,
 
 void MorphPage::addRandomCard()
 {
-    auto* card = addCard("RANDOM", 480);
+    auto* card = addCard("RANDOM", 0, 204);
 
     // "I feel lucky" dice centered in the card; the voice selection switches
     // below only filter this random function.
@@ -397,6 +420,7 @@ void MorphPage::addRandomCard()
     {
         auto button = std::make_unique<RandomVoiceButton>(voiceLabels[i]);
         button->voiceIndex = i;
+        randomVoiceButtons[(size_t) i] = button.get();
         button->setButtonText(voiceLabels[i]);
         button->setDrawsBox(true);
         button->setCalmText(false);
@@ -434,6 +458,24 @@ void MorphPage::addRandomCard()
             };
         }
         controls.push_back(std::move(button));
+    }
+    refreshVoiceLabels();
+}
+
+void MorphPage::refreshVoiceLabels()
+{
+    const auto engines = schlag::voiceEnginesFromApvts (apvts);
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto label = schlag::voiceEngineMorphLabel (
+            i, engines[(size_t) i]);
+        if (voiceMorphKnobs[(size_t) i] != nullptr)
+            voiceMorphKnobs[(size_t) i]->setTitleText (label);
+        if (randomVoiceButtons[(size_t) i] != nullptr)
+        {
+            randomVoiceButtons[(size_t) i]->setButtonText (label);
+            randomVoiceButtons[(size_t) i]->repaint();
+        }
     }
 }
 
@@ -475,8 +517,13 @@ void MorphPage::endRandomVoiceGesture()
 
 void MorphPage::addVoiceMorphCard()
 {
-    auto* card = addCard("VOICE MORPH", 0);
-    card->setBounds(0, 204, 704, 190);
+    // The VOICE MORPH section spans the middle two columns (464 px) between
+    // KIT A (col 1) and KIT B (col 4).
+    auto* card = addCard("VOICE MORPH", 240, 0);
+    card->setBounds(240, 0, 464, 190);
+    card->setPrimarySection(true);
+    highlightedCards.push_back(card);
+    morphCard = card;
 
     // Master morph knob on the left moves all six voice amounts together
     // (0..100 %); individual voice knobs can still deviate afterwards.
@@ -498,28 +545,33 @@ void MorphPage::addVoiceMorphCard()
         }
     };
     card->addAndMakeVisible(*masterKnob);
-    masterKnob->setBounds(20, 60, 76, 68);
+    masterKnob->setBounds(18, 60, 76, 68);
     controls.push_back(std::move(masterKnob));
 
     auto masterCaption = std::make_unique<MasterCaption>();
     card->addAndMakeVisible(*masterCaption);
-    masterCaption->setBounds(20, 128, 76, 14);
+    masterCaption->setBounds(18, 128, 76, 14);
     controls.push_back(std::move(masterCaption));
 
     card->addAndMakeVisible(saveMorphButton);
-    saveMorphButton.setBounds(12, 150, 112, 28);
+    // Centred in the lower row of the VOICE MORPH section.
+    saveMorphButton.setBounds((464 - 112) / 2, 150, 112, 28);
 
     static const char* voiceLabels[6] = { "DR1", "DR2", "DR3", "SNR", "CYM", "HAT" };
+    // Six compact voice knobs fit the narrowed two-column section beside the
+    // Master knob across the full row.
     for (int i = 0; i < 6; ++i)
     {
-        const int x = 118 + i * 98;
+        const int x = 106 + i * 58;
         auto knob = std::make_unique<MacroSixKnob>(
             apvts, "voiceMorph" + String(i + 1), voiceLabels[i],
             MacroSixKnobStyle::Rotary);
-        knob->setBounds(x, 60, 76, 82);
+        voiceMorphKnobs[(size_t) i] = knob.get();
+        knob->setBounds(x, 60, 54, 82);
         card->addAndMakeVisible(*knob);
         controls.push_back(std::move(knob));
     }
+    refreshVoiceLabels();
 }
 
 void MorphPage::showKitAOverlay (const juce::String& text)

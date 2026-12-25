@@ -14,7 +14,7 @@ struct LockTarget
     int param; // firmware parameter number; -1 = Off
 };
 
-inline constexpr std::array<LockTarget, 227> kLockTargets = { {
+inline constexpr std::array<LockTarget, 229> kLockTargets = { {
     { "Off", -1 },
     { "Sample Rate (All)", 114 },
     { "D1 Coarse", 8 },
@@ -245,10 +245,16 @@ inline constexpr std::array<LockTarget, 227> kLockTargets = { {
     { "Snare Morph", 224 },
     { "Cym Morph", 225 },
     { "Hat Morph", 226 },
+    // SCHLAG per-slot engine roles without a hardware lock entry. The stored
+    // pattern pseudo ids 227/246 are translated by lxr_bridge.c to the real
+    // firmware role parameters 223 (slot 4 role 0) and 224 (slot 6 role 6);
+    // the UI shows the role name of the slot's current engine.
+    { "Slot 4 Engine Role 0", 227 },
+    { "Slot 6 Engine Role 6", 246 },
 } };
 
 // Number of selectable entries including Off.
-inline constexpr int kLockTargetCount = 227;
+inline constexpr int kLockTargetCount = 229;
 
 inline int lockTargetParamForChoice (int choice)
 {

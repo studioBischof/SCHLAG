@@ -60,7 +60,7 @@ private:
 CreditsText::CreditsText()
 {
     lines = {
-        "SCHLAG v1.0",
+        "SCHLAG v1.1",
         " ",
         "",
         "THANKS TO THE OPEN SOURCE FROM",
@@ -96,18 +96,30 @@ CreditsText::CreditsText()
     githubLink.setBounds(0, 17, 332, 16);
 }
 
+void CreditsText::resized()
+{
+    const int w = getWidth();
+    if (w >= 630)
+        githubLink.setBounds(0, 17, 332, 16);
+    else if (w >= 360)
+        githubLink.setBounds(0, 17, (w - 8) / 2, 16);
+    else
+        githubLink.setBounds(0, 17, w, 16);
+}
+
 void CreditsText::paint(Graphics& g)
 {
     const auto paintColumn = [&g](const StringArray& text, int x, int width,
-                                  int lineStep)
+                                  int lineStep, int startY = 0,
+                                  float baseSize = 10.5f)
     {
-        int y = 0;
+        int y = startY;
         for (int i = 0; i < text.size(); ++i)
         {
             const auto& line = text[i];
             const bool heading = line.isNotEmpty() && line == line.toUpperCase();
             const bool first = i == 0;
-            g.setFont(Font(klangfont::options(first ? 11.5f : 10.5f,
+            g.setFont(Font(klangfont::options(first ? baseSize + 1.0f : baseSize,
                                               (first || heading) ? Font::bold
                                                                  : Font::plain)));
             g.setColour(first ? color::text::primaryWhite
@@ -118,6 +130,25 @@ void CreditsText::paint(Graphics& g)
             y += line.isEmpty() ? 8 : lineStep;
         }
     };
+
+    const int w = getWidth();
+    if (w < 360)
+    {
+        // Narrow single-column card: stack both blocks with a smaller size.
+        paintColumn(lines, 0, w, 15, 0, 9.0f);
+        paintColumn(licenseLines, 0, w, 17, 146, 9.0f);
+        return;
+    }
+
+    if (w < 630)
+    {
+        // Medium two-column card (CREDITS under GENERAL/IMPORT): two equal
+        // columns with the smaller 9 pt size so every line fits.
+        const int colW = (w - 8) / 2;
+        paintColumn(lines, 0, colW, 15, 0, 9.0f);
+        paintColumn(licenseLines, colW + 8, colW, 17, 0, 9.0f);
+        return;
+    }
 
     // The left column has one more line (Björn's credit); 15 px line steps
     // keep the heading clear of the clickable GitHub link while all six
@@ -135,7 +166,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
                            std::function<void()> onImportPresetIn,
                            std::function<void()> onImportFolderIn,
                            std::function<void()> onImportLxr01In,
-                           std::function<void()> onScanSamplesIn)
+                           std::function<void()> onScanSamplesIn,
+                           bool initialVoiceViewFollow,
+                           std::function<void(bool)> onVoiceViewFollowSelected)
     : apvts(state),
       onTheme(std::move(onThemeSelected)),
       onAnimation(std::move(onAnimationModeSelected)),
@@ -143,16 +176,18 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
       onImportPreset(std::move(onImportPresetIn)),
       onImportFolder(std::move(onImportFolderIn)),
       onImportLxr01(std::move(onImportLxr01In)),
-      onScanSamples(std::move(onScanSamplesIn))
+      onScanSamples(std::move(onScanSamplesIn)),
+      onVoiceViewFollow(std::move(onVoiceViewFollowSelected))
 {
-    // GENERAL runs the full left column so the new ANIMATIONS switch and the
-    // import blocks have breathing room. OUTPUT ROUTING and the single-column
-    // MIDI card stack in the right column; CREDITS stays full width below.
-    auto* general = addCard("GENERAL", 0, 0, 344, 476);
+    // Four-column settings layout (224 px columns): GENERAL, IMPORT,
+    // OUTPUT ROUTING and MIDI across the top row; CREDITS sits below
+    // GENERAL/IMPORT spanning columns 1-2 with two text columns.
+    auto* general = addCard("GENERAL", 0, 0, 224, 232);
+    auto* importCard = addCard("IMPORT", 240, 0, 224, 244);
 
     setupSectionLabel(themeLabel, "THEME");
     general->addAndMakeVisible(themeLabel);
-    themeLabel.setBounds(12, 38, 230, 14);
+    themeLabel.setBounds(12, 38, 200, 14);
 
     // Display order like KLANG: Dark, Mid-Dark, Cream (slots 0, 2, 1).
     setupSegment(darkButton, "DARK", 0);
@@ -161,9 +196,10 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     general->addAndMakeVisible(darkButton);
     general->addAndMakeVisible(midDarkButton);
     general->addAndMakeVisible(creamButton);
-    darkButton.setBounds(12, 56, 76, 28);
-    midDarkButton.setBounds(88, 56, 76, 28);
-    creamButton.setBounds(164, 56, 76, 28);
+    // Contiguous three-cell toggle (no gaps between the cells).
+    darkButton.setBounds(12, 56, 66, 28);
+    midDarkButton.setBounds(78, 56, 67, 28);
+    creamButton.setBounds(145, 56, 67, 28);
     darkButton.onClick = [this] { if (onTheme) onTheme(0); };
     midDarkButton.onClick = [this] { if (onTheme) onTheme(2); };
     creamButton.onClick = [this] { if (onTheme) onTheme(1); };
@@ -172,7 +208,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     // On always shows them, Icon reveals the per-graph hover toggle.
     setupSectionLabel(animationsLabel, "ANIMATIONS");
     general->addAndMakeVisible(animationsLabel);
-    animationsLabel.setBounds(12, 112, 240, 14);
+    animationsLabel.setBounds(12, 104, 200, 14);
 
     setupSegment(animOffButton, "Off", 0, 3, 10.0f);
     setupSegment(animOnButton, "On", 1, 3, 10.0f);
@@ -180,9 +216,10 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     general->addAndMakeVisible(animOffButton);
     general->addAndMakeVisible(animOnButton);
     general->addAndMakeVisible(animIconButton);
-    animOffButton.setBounds(12, 130, 76, 28);
-    animOnButton.setBounds(88, 130, 76, 28);
-    animIconButton.setBounds(164, 130, 76, 28);
+    // Contiguous three-cell toggle (no gaps between the cells).
+    animOffButton.setBounds(12, 122, 66, 28);
+    animOnButton.setBounds(78, 122, 67, 28);
+    animIconButton.setBounds(145, 122, 67, 28);
     animOffButton.setTooltip("Hide live graph animations completely");
     animOnButton.setTooltip(
         "Always show live graph animations (learning aid for beginners)");
@@ -206,7 +243,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
 
     setupSectionLabel(folderLabel, "USER FOLDER");
     general->addAndMakeVisible(folderLabel);
-    folderLabel.setBounds(12, 188, 240, 14);
+    folderLabel.setBounds(12, 170, 200, 14);
 
     const auto folder = File::getSpecialLocation(
         File::userDocumentsDirectory).getChildFile("SCHLAG");
@@ -215,8 +252,8 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     setupSmall(rescanButton, "RESCAN FOLDER");
     general->addAndMakeVisible(rescanButton);
     general->addAndMakeVisible(openFolderButton);
-    rescanButton.setBounds(12, 206, 154, 28);
-    openFolderButton.setBounds(178, 206, 154, 28);
+    rescanButton.setBounds(12, 188, 96, 28);
+    openFolderButton.setBounds(116, 188, 96, 28);
     openFolderButton.onClick = [this, folder]
     {
         openFolderButton.flashFor(120);
@@ -234,22 +271,22 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     // visually apart (no shared button row). The page uses the full body
     // height (no extra SETTINGS heading above the cards).
     setupSectionLabel(importPresetsLabel, "IMPORT PRESETS");
-    general->addAndMakeVisible(importPresetsLabel);
-    importPresetsLabel.setBounds(12, 264, 240, 14);
+    importCard->addAndMakeVisible(importPresetsLabel);
+    importPresetsLabel.setBounds(12, 38, 200, 14);
 
     setupSectionLabel(sampleImportLabel, "SAMPLE IMPORT");
-    general->addAndMakeVisible(sampleImportLabel);
-    sampleImportLabel.setBounds(12, 336, 240, 14);
+    importCard->addAndMakeVisible(sampleImportLabel);
+    sampleImportLabel.setBounds(12, 136, 200, 14);
 
     setupSmall(importPresetButton, "IMPORT PRESET");
     setupSmall(importFolderButton, "IMPORT FOLDER");
     setupSmall(importLxr01Button, "IMPORT LXR-01");
-    general->addAndMakeVisible(importPresetButton);
-    general->addAndMakeVisible(importFolderButton);
-    general->addAndMakeVisible(importLxr01Button);
-    importPresetButton.setBounds(12, 282, 102, 28);
-    importFolderButton.setBounds(121, 282, 102, 28);
-    importLxr01Button.setBounds(230, 282, 102, 28);
+    importCard->addAndMakeVisible(importPresetButton);
+    importCard->addAndMakeVisible(importFolderButton);
+    importCard->addAndMakeVisible(importLxr01Button);
+    importPresetButton.setBounds(12, 56, 96, 28);
+    importFolderButton.setBounds(116, 56, 96, 28);
+    importLxr01Button.setBounds(12, 90, 200, 28);
     importPresetButton.onClick = [this]
     {
         importPresetButton.flashFor(120);
@@ -273,26 +310,27 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     // automatically at plugin start). The button only rescans that folder.
     setupSmall(scanSamplesButton, "SCAN SAMPLE FOLDER");
     scanSamplesButton.setTooltip("Rescan Documents/SCHLAG/samples for WAV files.");
-    general->addAndMakeVisible(scanSamplesButton);
-    scanSamplesButton.setBounds(12, 354, 154, 28);
+    importCard->addAndMakeVisible(scanSamplesButton);
+    scanSamplesButton.setBounds(12, 154, 200, 28);
     scanSamplesButton.onClick = [this]
     {
         scanSamplesButton.flashFor(120);
         if (onScanSamples)
             onScanSamples();
     };
-    importNote.setText("Import: .xml/.snd, folders, LXR-01 - WAVs: SCHLAG/samples",
+    importNote.setText("Import: .xml/.snd, folders, LXR-01\n"
+                       "WAVs: Documents/SCHLAG/samples",
                        dontSendNotification);
     importNote.setFont(Font(klangfont::options(9.0f)));
     importNote.setColour(Label::textColourId, color::text::mutedGray);
     importNote.setJustificationType(Justification::centredLeft);
     importNote.setInterceptsMouseClicks(false, false);
-    general->addAndMakeVisible(importNote);
-    importNote.setBounds(12, 394, 320, 14);
+    importCard->addAndMakeVisible(importNote);
+    importNote.setBounds(12, 196, 200, 28);
 
     // Output routing card: each voice goes to Stereo or its own output
     // channel Ch3..Ch8 (voice 1 = Ch3 ... voice 6 = Ch8).
-    auto* routing = addCard("OUTPUT ROUTING", 360, 0, 344, 220);
+    auto* routing = addCard("OUTPUT ROUTING", 720, 0, 224, 190);
     for (int voice = 0; voice < 6; ++voice)
     {
         const String id = "voiceOut" + String(voice + 1);
@@ -306,7 +344,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         label->setJustificationType(Justification::centredLeft);
         label->setInterceptsMouseClicks(false, false);
         routing->addAndMakeVisible(*label);
-        label->setBounds(12, y, 70, 22);
+        label->setBounds(12, y, 44, 22);
         voiceRowLabels[(size_t) voice] = std::move(label);
 
         auto stereo = std::make_unique<MacroSixPushButton>("Stereo");
@@ -315,8 +353,10 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         setupSegment(*alt, channelName, 1, 2, 9.0f);
         routing->addAndMakeVisible(*stereo);
         routing->addAndMakeVisible(*alt);
-        stereo->setBounds(88, y, 70, 22);
-        alt->setBounds(158, y, 70, 22);
+        // Contiguous two-cell toggle, narrower than the section width and
+        // sitting directly next to the voice label on the left.
+        stereo->setBounds(58, y, 62, 22);
+        alt->setBounds(120, y, 62, 22);
 
         auto* stereoPtr = stereo.get();
         auto* altPtr = alt.get();
@@ -353,11 +393,11 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     // ROUTING. MIDI OUTPUT sits in the top-right corner beside the start-note
     // selector (which is narrower to make room); the freed height makes the
     // card roomy without cramping the rows.
-    auto* midiCard = addCard("MIDI", 360, 236, 344, 240);
+    auto* midiCard = addCard("MIDI", 480, 0, 224, 320);
 
     setupSectionLabel(midiStartLabel, "INPUT START NOTE");
     midiCard->addAndMakeVisible(midiStartLabel);
-    midiStartLabel.setBounds(12, 36, 150, 14);
+    midiStartLabel.setBounds(12, 34, 200, 14);
 
     std::array<MacroSixPushButton*, 4> startButtons {
         &startC1Button, &startC2Button, &startC3Button, &startC4Button
@@ -368,38 +408,39 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
                      i, 4, 10.0f);
         startButtons[(size_t) i]->setV05MaxFontHeight(10.0f);
         midiCard->addAndMakeVisible(*startButtons[(size_t) i]);
-        startButtons[(size_t) i]->setBounds(12 + i * 38, 56, 38, 28);
+        // Contiguous four-cell toggle (C1..C4, no gaps between the cells).
+        startButtons[(size_t) i]->setBounds(12 + i * 50, 54, 50, 28);
     }
 
-    // MIDI output latch in the top-right corner next to the start-note toggle.
+    // MIDI output latch below the start-note block in the narrow column.
     setupSectionLabel(midiOutLabel, "MIDI OUTPUT");
     midiCard->addAndMakeVisible(midiOutLabel);
-    midiOutLabel.setBounds(216, 36, 116, 14);
+    midiOutLabel.setBounds(12, 134, 200, 14);
 
     midiOutToggle = std::make_unique<SettingOnButton>(apvts, "midiOut");
     midiCard->addAndMakeVisible(*midiOutToggle);
-    midiOutToggle->setBounds(216, 56, 116, 28);
+    midiOutToggle->setBounds(12, 152, 116, 28);
 
-    midiNote.setText("Channel 1 pads: DR1 DR2 DR3 SNR CYM HH CL HH OP",
+    midiNote.setText("Channel 1 pads:\nDR1 DR2 DR3 SNR CYM HH CL HH OP",
                      dontSendNotification);
     midiNote.setFont(Font(klangfont::options(9.0f)));
     midiNote.setColour(Label::textColourId, color::text::mutedGray);
     midiNote.setJustificationType(Justification::centredLeft);
     midiNote.setInterceptsMouseClicks(false, false);
     midiCard->addAndMakeVisible(midiNote);
-    midiNote.setBounds(12, 96, 320, 14);
+    midiNote.setBounds(12, 92, 200, 28);
 
-    setupSectionLabel(midiLayoutLabel, "INPUT PAD LAYOUT");
+    setupSectionLabel(midiLayoutLabel, "INPUT LAYOUT");
     midiCard->addAndMakeVisible(midiLayoutLabel);
-    midiLayoutLabel.setBounds(12, 128, 300, 14);
+    midiLayoutLabel.setBounds(12, 196, 200, 14);
 
     setupSegment(whiteBlackButton, "White + Black", 0, 2, 10.0f);
     setupSegment(whiteOnlyButton, "White only", 1, 2, 10.0f);
     midiCard->addAndMakeVisible(whiteBlackButton);
     midiCard->addAndMakeVisible(whiteOnlyButton);
-    // One contiguous two-cell segment toggle (no gap between the halves).
-    whiteBlackButton.setBounds(12, 148, 112, 28);
-    whiteOnlyButton.setBounds(124, 148, 112, 28);
+    // Contiguous two-cell toggle, narrower than the section width.
+    whiteBlackButton.setBounds(12, 214, 88, 28);
+    whiteOnlyButton.setBounds(100, 214, 88, 28);
 
     // White-key note mapping belongs directly under the pad key layout toggle.
     midiLayoutNote.setText("White only: C D E F G A B", dontSendNotification);
@@ -408,7 +449,24 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     midiLayoutNote.setJustificationType(Justification::centredLeft);
     midiLayoutNote.setInterceptsMouseClicks(false, false);
     midiCard->addAndMakeVisible(midiLayoutNote);
-    midiLayoutNote.setBounds(12, 188, 320, 14);
+    midiLayoutNote.setBounds(12, 258, 200, 14);
+
+    // Voice View follows incoming MIDI notes and external controller changes.
+    setupSmall(voiceFollowButton, "Voice View follows MIDI+CTRL");
+    voiceFollowButton.setV05MaxFontHeight(9.5f);
+    voiceFollowButton.setClickingTogglesState(false);
+    voiceFollowButton.setTooltip(
+        "Switch to the matching voice page on incoming MIDI or controller input.");
+    voiceFollowButton.setToggleState(initialVoiceViewFollow, dontSendNotification);
+    midiCard->addAndMakeVisible(voiceFollowButton);
+    voiceFollowButton.setBounds(12, 280, 200, 28);
+    voiceFollowButton.onClick = [this]
+    {
+        const bool next = ! voiceFollowButton.getToggleState();
+        setVoiceViewFollow(next);
+        if (onVoiceViewFollow)
+            onVoiceViewFollow(next);
+    };
 
     if (auto* param = apvts.getParameter("midiStartNote"))
     {
@@ -459,10 +517,10 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         };
     }
 
-    // Credits card below MIDI, flush with the bottom of the page body.
-    auto* creditsCard = addCard("CREDITS", 0, 492, 704, 172);
+    // Credits below GENERAL/IMPORT, spanning columns 1-2 (two text columns).
+    auto* creditsCard = addCard("CREDITS", 0, 260, 464, 240);
     creditsCard->addAndMakeVisible(credits);
-    credits.setBounds(12, 36, 680, 132);
+    credits.setBounds(12, 36, 440, 190);
 
     setThemeIndex(initialTheme);
     setAnimationMode(initialAnimationMode);
@@ -488,6 +546,12 @@ void SettingsPage::setAnimationMode(int mode)
     animOffButton.repaint();
     animOnButton.repaint();
     animIconButton.repaint();
+}
+
+void SettingsPage::setVoiceViewFollow(bool enabled)
+{
+    voiceFollowButton.setToggleState(enabled, dontSendNotification);
+    voiceFollowButton.repaint();
 }
 
 void SettingsPage::paint(Graphics& g)

@@ -37,6 +37,8 @@ inline juce::String paramIdForWaveIndex (int index)
 
 inline bool isWaveParamId (const juce::String& id, int* indexOut = nullptr)
 {
+    if (id.startsWith ("voiceRole") && id.contains ("Wave"))
+        return true; // alternate per-slot engine role wave (stored as raw value)
     if (! id.startsWithChar ('p'))
         return false;
     const int index = id.substring (1).getIntValue();
@@ -166,10 +168,19 @@ inline void updateSampleRefsProperty (juce::ValueTree& paramsTree,
     if (preserveExistingRefs)
         existing = decodeSampleRefs (paramsTree.getProperty ("sampleRefs").toString());
 
-    std::vector<std::pair<juce::String, juce::String>> refs;
+    std::vector<juce::String> waveIds;
     for (int index : kWaveParamIndices)
+        waveIds.push_back (paramIdForWaveIndex (index));
+    for (int c = 0; c < paramsTree.getNumChildren(); ++c)
     {
-        const auto id = paramIdForWaveIndex (index);
+        const auto id = paramsTree.getChild (c).getProperty ("id").toString();
+        if (id.startsWith ("voiceRole") && id.contains ("Wave"))
+            waveIds.push_back (id);
+    }
+
+    std::vector<std::pair<juce::String, juce::String>> refs;
+    for (const auto& id : waveIds)
+    {
         auto child = findParamChild (paramsTree, id);
         if (! child.isValid())
             continue;

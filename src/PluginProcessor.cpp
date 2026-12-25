@@ -10,6 +10,8 @@
 #include "model/SampleRefs.h"
 #include "model/RandomKit.h"
 #include "model/Routing.h"
+#include "model/VoiceDestinations.h"
+#include "model/VoiceEngines.h"
 #include "model/VoiceGroups.h"
 
 #include "lxr_bridge.h"
@@ -154,7 +156,8 @@ SchlagAudioProcessor::SchlagAudioProcessor()
             continue;
         // Raw values: choices store the choice index, offset ints store value - offset.
         const int offset = (p.kind == 1) ? p.offset : 0;
-        lxrParams.push_back ({ ptr, (uint16_t) p.index, offset, &p });
+        lxrParams.push_back ({ ptr, (uint16_t) p.index, offset, &p,
+                               schlag::roleOwnerSlotOfParam (p.index) });
     }
 
     // The voice mixer faders are the kit's per-voice volume parameters
@@ -171,6 +174,20 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     for (int i = 0; i < 6; ++i)
         voiceMorphPtrs[(size_t) i] = apvts.getRawParameterValue ("voiceMorph" + juce::String (i + 1));
     sentVoiceMorphRaw.fill (-1);
+    for (int slot = 0; slot < 6; ++slot)
+    {
+        auto& runtime = voiceEngineRuntime[(size_t) slot];
+        runtime.engine = apvts.getRawParameterValue (schlag::voiceEngineParamId (slot));
+        for (int role = 0; role < 7; ++role)
+        {
+            auto& r = runtime.roles[(size_t) role];
+            r.wave = apvts.getRawParameterValue (schlag::voiceRoleWaveId (slot, role));
+            r.intValue = apvts.getRawParameterValue (schlag::voiceRoleIntId (slot, role));
+            if (role == 6)
+                r.mode = apvts.getRawParameterValue (schlag::voiceRoleModeId (slot));
+        }
+    }
+    sentVoiceEngines.fill (-1);
     presetManager.onMorphTargetChanged = [this] { updatePresetMorphTargetFromState(); };
     updatePresetMorphTargetFromState();
     midiStartNotePtr = apvts.getRawParameterValue ("midiStartNote");
@@ -258,6 +275,8 @@ void SchlagAudioProcessor::resetSentState()
     sentNoteLock = -1;
     sentMasterTune = 999;
     sentVoiceMorphRaw.fill (-1);
+    sentVoiceEngines.fill (-1);
+    sentSoloMask = -1;
 }
 
 void SchlagAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -373,6 +392,31 @@ void SchlagAudioProcessor::syncParameters()
         engine.setMasterTune (masterTune);
     }
 
+    // Per-slot voice engines: send changed assignments before parameters and
+    // resend every slot parameter after an engine rebuild.
+    bool voiceEngineChanged = false;
+    std::array<int, 6> activeEngines {};
+    for (int slot = 0; slot < 6; ++slot)
+    {
+        const auto& runtime = voiceEngineRuntime[(size_t) slot];
+        const int engineId = runtime.engine != nullptr
+                                 ? std::clamp ((int) std::lround ((double) runtime.engine->load()),
+                                               0, schlag::kNumVoiceEngines - 1)
+                                 : schlag::stockVoiceEngine (slot);
+        activeEngines[(size_t) slot] = engineId;
+        if (sentVoiceEngines[(size_t) slot] != engineId)
+        {
+            sentVoiceEngines[(size_t) slot] = engineId;
+            engine.setVoiceEngine ((uint8_t) slot, (uint8_t) engineId);
+            voiceEngineChanged = true;
+        }
+    }
+    if (voiceEngineChanged)
+    {
+        sentParams.fill (-1);
+        sentVoiceMorphRaw.fill (-1);
+    }
+
     const int morphPercent = morphPtr != nullptr ? (int) std::lround ((double) morphPtr->load()) : 0;
 
     // Per-voice morph amount: voiceMorphN (0..100 %) sets the engine baseline
@@ -405,6 +449,11 @@ void SchlagAudioProcessor::syncParameters()
 
     for (const auto& p : lxrParams)
     {
+        // Stock role parameters are only sent for stock engines; non-stock
+        // engines take their seven role values from the alternate parameters.
+        if (p.roleSlot >= 0
+            && activeEngines[(size_t) p.roleSlot] != schlag::stockVoiceEngine (p.roleSlot))
+            continue;
         const float raw = p.value->load();
         const int base = std::clamp ((int) std::lround ((double) raw) + p.offset, 0, 127);
         int v = base;
@@ -416,6 +465,61 @@ void SchlagAudioProcessor::syncParameters()
         {
             sentParams[p.index] = (int16_t) v;
             engine.setParam (p.index, (uint8_t) v);
+        }
+    }
+
+    for (int slot = 0; slot < 6; ++slot)
+    {
+        const int engineId = activeEngines[(size_t) slot];
+        if (engineId == schlag::stockVoiceEngine (slot))
+            continue;
+        const auto& runtime = voiceEngineRuntime[(size_t) slot];
+        for (int role = 0; role < 7; ++role)
+        {
+            const auto kind = schlag::voiceRoleKind (engineId, role);
+            if (kind == schlag::VoiceRoleKind::None)
+                continue;
+            const auto& r = runtime.roles[(size_t) role];
+            std::atomic<float>* value = nullptr;
+            int maxValue = 127;
+            if (kind == schlag::VoiceRoleKind::Wave)
+            {
+                value = r.wave;
+                maxValue = 253;
+            }
+            else if (kind == schlag::VoiceRoleKind::Mode)
+            {
+                value = r.mode;
+                maxValue = 1;
+            }
+            else
+            {
+                value = r.intValue;
+            }
+            if (value == nullptr)
+                continue;
+            const int raw = std::clamp ((int) std::lround ((double) value->load()), 0, maxValue);
+            const uint16_t engineIndex =
+                (uint16_t) schlag::slotRoleParamIndex (slot, role);
+            if (sentParams[engineIndex] != (int16_t) raw)
+            {
+                sentParams[engineIndex] = (int16_t) raw;
+                engine.setParam (engineIndex, (uint8_t) raw);
+            }
+        }
+    }
+
+    // Voice mixer solo: any active solo silences every non-soloed voice via
+    // the engine's per-voice fader (which also removes it from FX sends and
+    // direct outputs), while the kit Volume parameters stay untouched.
+    const int soloMask = (int) voiceSoloMask.load (std::memory_order_acquire);
+    if (soloMask != sentSoloMask)
+    {
+        sentSoloMask = soloMask;
+        for (int i = 0; i < 6; ++i)
+        {
+            const bool audible = soloMask == 0 || (soloMask & (1 << i)) != 0;
+            engine.setFader ((uint8_t) i, audible ? 1.0f : 0.0f);
         }
     }
 
@@ -538,12 +642,19 @@ void SchlagAudioProcessor::handleMidiMessage (const juce::MidiMessage& message)
     const int channel = message.getChannel(); // 1-based
     const int note = message.getNoteNumber();
     const uint8_t vel = (uint8_t) std::clamp ((int) message.getVelocity(), 1, 127);
+    auto publishFollowVoice = [this] (int engineVoice)
+    {
+        // UI voice pages 0..5: Hi-Hat open (engine voice 6) maps to Hi-Hat.
+        midiFollowVoice.store (engineVoice >= 5 ? 5 : std::max (0, engineVoice),
+                               std::memory_order_release);
+    };
 
     if (channel == 1)
     {
         if (midiSoloEnabled.load (std::memory_order_acquire))
         {
             const int soloVoice = std::clamp (midiSoloVoice.load (std::memory_order_acquire), 0, 6);
+            publishFollowVoice (soloVoice);
             trigger ((uint8_t) soloVoice, (uint8_t) note, vel);
             return;
         }
@@ -578,10 +689,14 @@ void SchlagAudioProcessor::handleMidiMessage (const juce::MidiMessage& message)
             }
         }
         if (voice >= 0)
+        {
+            publishFollowVoice (voice);
             trigger ((uint8_t) voice, 60, vel);
+        }
     }
     else if (channel >= 2 && channel <= 8)
     {
+        publishFollowVoice (channel - 2);
         trigger ((uint8_t) (channel - 2), (uint8_t) note, vel);
     }
 }
@@ -998,11 +1113,15 @@ void SchlagAudioProcessor::setStateInformation (const void* data, int sizeInByte
         if (auto tree = juce::ValueTree::fromXml (*paramsXml); tree.isValid())
         {
             // Name-based sample references: resolve against Documents/SCHLAG/samples.
+            const bool hasEngines = schlag::stateHasVoiceEngineChoices (tree);
             schlag::samplerefs::resolveSampleRefsInStateTree (tree);
             // Replacing the state changes morphKitA too; that must not load the
             // Kit A preset over the restored parameter values.
             loadingState.store (true, std::memory_order_release);
             apvts.replaceState (tree);
+            if (! hasEngines)
+                schlag::resetVoiceEngineChoicesToStock (apvts);
+            schlag::sanitizeDestinationsForAllEngines (apvts);
             // Retired per-voice output routes (including Stereo 2) -> Stereo 1.
             schlag::normalizeLegacyOutputs (apvts);
             loadingState.store (false, std::memory_order_release);
@@ -1039,6 +1158,24 @@ void SchlagAudioProcessor::setStateInformation (const void* data, int sizeInByte
     forceSync.store (true, std::memory_order_release);
 }
 
+void SchlagAudioProcessor::setVoiceSolo (int voice, bool soloed)
+{
+    if (voice < 0 || voice >= 6)
+        return;
+    const uint8_t bit = (uint8_t) (1u << voice);
+    if (soloed)
+        voiceSoloMask.fetch_or (bit, std::memory_order_acq_rel);
+    else
+        voiceSoloMask.fetch_and ((uint8_t) ~bit, std::memory_order_acq_rel);
+}
+
+bool SchlagAudioProcessor::isVoiceSolo (int voice) const
+{
+    if (voice < 0 || voice >= 6)
+        return false;
+    return (voiceSoloMask.load (std::memory_order_acquire) & (1u << voice)) != 0;
+}
+
 void SchlagAudioProcessor::setMidiSolo (bool active)
 {
     midiSoloEnabled.store (active, std::memory_order_release);
@@ -1052,6 +1189,11 @@ bool SchlagAudioProcessor::isMidiSoloActive() const
 void SchlagAudioProcessor::setMidiSoloVoice (int engineVoice)
 {
     midiSoloVoice.store (std::clamp (engineVoice, 0, 6), std::memory_order_release);
+}
+
+int SchlagAudioProcessor::takeMidiFollowVoice()
+{
+    return midiFollowVoice.exchange (-1, std::memory_order_acq_rel);
 }
 
 void SchlagAudioProcessor::setScopeSelection (int engineVoice, int mode)
@@ -1342,44 +1484,58 @@ void SchlagAudioProcessor::copyVoice (int voice)
 {
     if (voice < 0 || voice > 5)
         return;
-    const auto& group = schlag::voiceGroupParams (voice);
+    const int engine = schlag::voiceEngineForSlot (apvts, voice);
     voiceClip.sourceVoice = voice;
-    voiceClip.normalizedValues.clear();
-    voiceClip.normalizedValues.reserve (group.size());
-    for (int index : group)
+    voiceClip.sourceEngine = engine;
+    voiceClip.familyValues.clear();
+    const auto& families = schlag::commonSlotParamFamilies();
+    voiceClip.familyValues.reserve (families.size());
+    for (const auto& family : families)
+    {
+        const int index = family[(size_t) voice];
         if (auto* param = apvts.getParameter ("p" + juce::String (index)))
-            voiceClip.normalizedValues.push_back (param->getValue());
+            voiceClip.familyValues.push_back (param->getValue());
+    }
+    for (int role = 0; role < 7; ++role)
+        voiceClip.roleRaw[(size_t) role] =
+            schlag::readVoiceRoleRaw (apvts, voice, engine, role);
 }
 
 bool SchlagAudioProcessor::canPasteVoice (int voice) const
 {
     if (voice < 0 || voice > 5 || voiceClip.sourceVoice < 0)
         return false;
-    if (voiceClip.normalizedValues.empty())
+    if (voiceClip.familyValues.empty())
         return false;
-    return schlag::sameVoiceKind (voiceClip.sourceVoice, voice);
+    // Engine role parameters differ per engine, so only matching engines paste.
+    return voiceClip.sourceEngine == schlag::voiceEngineForSlot (apvts, voice);
 }
 
 bool SchlagAudioProcessor::pasteVoice (int voice)
 {
     if (! canPasteVoice (voice))
         return false;
-    const auto& group = schlag::voiceGroupParams (voice);
-    const size_t count = std::min (group.size(), voiceClip.normalizedValues.size());
+    const int engine = voiceClip.sourceEngine;
+    const auto& families = schlag::commonSlotParamFamilies();
+    const size_t count = std::min (families.size(), voiceClip.familyValues.size());
     // Flush earlier pending parameter edits into the tree first so the paste
     // forms its own undo transaction, then flush the pasted values right away
     // (the APVTS timer would otherwise delay the undo recording by up to 100 ms).
     apvts.copyState();
     undoManager.beginNewTransaction ("Paste Voice");
-    for (size_t i = 0; i < count; ++i)
+    for (size_t f = 0; f < count; ++f)
     {
-        if (auto* param = apvts.getParameter ("p" + juce::String (group[i])))
+        if (auto* param = apvts.getParameter ("p" + juce::String (
+                families[f][(size_t) voice])))
         {
             param->beginChangeGesture();
-            param->setValueNotifyingHost (voiceClip.normalizedValues[i]);
+            param->setValueNotifyingHost (voiceClip.familyValues[f]);
             param->endChangeGesture();
         }
     }
+    for (int role = 0; role < 7; ++role)
+        schlag::writeVoiceRoleRaw (apvts, voice, engine, role,
+                                   voiceClip.roleRaw[(size_t) role]);
     apvts.copyState();
     return true;
 }

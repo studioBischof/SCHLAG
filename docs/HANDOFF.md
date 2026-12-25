@@ -1,6 +1,6 @@
 # SCHLAG – Design-, Bedien- und Funktions-Handoff
 
-Stand: 23.12.2026  
+Stand: 25.12.2026
 Projekt: `C:\Users\bjoern\Documents\OpenCode\SCHLAG` (eigenständiges JUCE-Plugin, getrennt vom `LXR-02`-Repo)  
 Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentscheidungen für die nächste Session.
 
@@ -45,8 +45,9 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   User-Preset-Kopie; User-Save bleibt In-Place.
 - **Dropdown-Politur (23.12.2026):** Sample-Dropdowns zeigen nur den Sample-Namen
   (kein `sN`-Slot-Präfix, keine führende `NN-`-Laufnummer; empfohlene Benennung im
-  Sample-Ordner bleibt `00-cut.wav` usw.); FM Wave hat keine `<`/`>`-Schrittknöpfe
-  mehr; abgeschnittene Dropdown-Werte zeigen beim Hover den vollen Text als Tooltip;
+  Sample-Ordner bleibt `00-cut.wav` usw.); Drum 1–3: `Osc Wave` und `FM Wave` haben
+  `<`/`>`-Schrittknöpfe rechts neben dem Dropdown (wie `Filter Type`); abgeschnittene
+  Dropdown-Werte zeigen beim Hover den vollen Text als Tooltip;
   der aktive Listenplatz in Popups hat links einen roten Balken und fetten Text
   in normaler Schriftfarbe (keine rote Schrift; `KlangLookAndFeel` in
   `external/KLANG` / `KLANG`). Pfeiltasten: `PresetComboBox`/`ModelComboBox` und
@@ -67,7 +68,58 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   embedded `KIT B`. Presets/Host-State speichern Sample-Referenzen zusätzlich als
   Dateinamen (`sampleRefs`); fehlende Samples fallen auf Sine zurück und werden im
   Overlay `MISSING SAMPLE` gemeldet (anderes Sample zuweisen oder Cancel).
-- Aktueller Release (**1.0**): AEG-/Filter-/Scope-Grafiken, MIDI Solo, Hi-Hat zweispaltig,
+- **Per-Slot-Voice-Engines (25.12.2026):** Jede der sechs Stimmen-Slots kann
+  eine von vier Engines betreiben: `Drum`, `Snare`, `Cymbal`, `Hi-Hat`
+  (`voiceEngine1..6`, Choices 0..3; Stock-Slots 0-2 Drum, 3 Snare, 4 Cymbal,
+  5 Hi-Hat). Klick auf den bereits aktiven Voice-Tab öffnet das Voice-Type-Menü;
+  mehrere Slots dürfen dieselbe Engine nutzen. Ein Engine-Wechsel setzt den Slot
+  auf die Engine-Defaults zurück (gemeinsame Slot-Parameter + sieben Rollen-
+  Parameter) und leert LFO-/Velocity-Ziele, die es in der neuen Engine nicht
+  gibt. Stock-Engines nutzen die ursprünglichen `p`-Rollenparameter, andere
+  Engines kompakte Alternativparameter (`voiceRole<slot>Wave0/1`, `Int1..6`,
+  `Mode6`), die auf dem Audio-Thread auf die Firmware-Rollentabelle
+  (`kVoiceSlotRoleParams`, identisch zu `slot_rolePar`) gemappt werden.
+  Engine und Rollen werden in Kits, User-Presets und Host-State gespeichert;
+  eingebettete Hardware-Presets behalten ihr Stock-Mapping, importierte
+  Presets ihre Slot-Typen. Load Voice übernimmt Engine + Rollen des Preset-Slots.
+  UI-Labels folgen der Engine: Voice-Tabs/Seiten, LFO/Velo-Destinationen,
+  FX-SENDS-Spalten, SEQ-Lanes + LOCK-Menüs, Morph-Regler/RANDOM-Toggles,
+  Mixer-Captions und Preset-Kontextmenü (`Load <Slot>`).
+- **Mod-/Lock-Ziellisten (25.12.2026):** Die Mod-Target-Liste behält die
+  Hardware-Indizes 0..228 und hängt zwei Engine-Rollen-Ziele an (Choice 229 =
+  Slot 4 Rolle 0/Firmware 223, Choice 230 = Slot 6 Rolle 6/Firmware 224;
+  `kModTargetChoiceCount = 231`). Die Lock-Liste `kLockTargets` hat 229
+  Einträge; die beiden neuen Engine-Rollen-Locks nutzen Pattern-Pseudo-IDs
+  227/246 und werden in `lxr_bridge.c` beim Pattern-Lesen/-Schreiben auf
+  Firmware 223/224 übersetzt; Morph-Pseudo-IDs 221..226 bleiben unverändert.
+- **Voice-Mixer-Solo (25.12.2026):** In der `VOICE MIXER`-Karte sitzt unter
+  jedem der sechs Fader ein `S`-Button. Normaler Klick = exklusives Solo
+  (bzw. schaltet das einzige Solo wieder aus), nur Shift-Klick erlaubt
+  mehrere aktive Solos. Solo ist reiner UI-Zustand (nicht im Kit gespeichert),
+  lässt die Volume-Parameter `p88..p93` unangetastet und schaltet nicht
+  soloierte Stimmen über die Engine-Fader (`engine.setFader`) inkl. FX-Sends
+  und Direkt-Outs stumm. Tests in `--engines` (Buttons, Klicklogik, Audio).
+- **4-Spalten-Layout / Editor 980×624 (25.12.2026):** Voice-Seiten neu in vier
+  Funktionsspalten (Quelle/FM/Scope, MOD/CLICK/LFO, FILTER/AEG, MIX/VOICE
+  MIXER); Editor **980×624**, skalierbar **735×468 .. 1960×1248**, festes
+  Seitenverhältnis 980/624. Copy/Paste/Load Voice sitzen unten in Spalte 4;
+  letzte sichtbare Karte der mittleren Spalten wird bis zur gemeinsamen
+  Unterkante gestreckt. `SCOPE`-Modusumschalter PRE/POST/LFO nur noch fett,
+  ohne Unterstreichung; Tooltip- und Ein-Tasten-Schalter-Regeln siehe unten.
+- **Sequencer-Politur (25.12.2026):** Im 1-Bar-Layout (32 Spalten) sind die
+  Steps quadratisch (`cellSide = cellW - 1`), im 4-Bar-Layout (64 Spalten)
+  nutzen sie die volle Zeilenhöhe (dann höher als breit). Step-Flächen flach
+  ohne Verlauf, nur Kanten/Bevel leicht plastisch; die untere Detail-/Velocity-
+  Zone ist kompakter (`detailBottom` bleibt, `detailTopPx()`/`detailHeightPx()`
+  werden aus der Step-Höhe berechnet). Das SEQ-Highlight-Panel beginnt unter
+  der Zeile `PRESETS CHANGE KITS` / `PRESETS SET NOTES` (`rowShift - 2`).
+  Lanes/LOCK-Menüs sind engine-abhängig; `--seqedit`-Geometrie wurde angepasst.
+- **Aktueller Release (**1.1**, 25.12.2026):** Per-Slot-Voice-Engines,
+  Voice-Mixer-Solo, 4-Spalten-Layout/Editor 980×624, quadratische 1-Bar-/
+  vollhohe 4-Bar-Steps, 229 Lock-Ziele, Scope-Modus ohne Unterstreichung,
+  Popup-Textfarbe/Fix und Morph-Preview-Keyboard-Fix; gebaut mit KLANG-Pin
+  `f3ea250` (v1.6.13-Basis + UI-Fixes); siehe `docs/RELEASE-NOTES-1.1.md`.
+- Vorheriger Release (**1.0**): AEG-/Filter-/Scope-Grafiken, MIDI Solo, Hi-Hat zweispaltig,
   Editor 740×776; Host-Metadaten Tail 8 s / Latenz 1 Sample; Kit Follow über das
   Haupt-Preset-Dropdown (Pattern-Laden im SEQ ändert kein Kit); MIDI Output;
   Preset-/LXR-01-Import; TR-Patches-Factory-Bank + 16 Samples, Factory-Overrides via Save und
@@ -76,7 +128,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   CLAP-Block-Split-Kompensation; Threading-/Preset-Fixes und Performance-Optimierungen (siehe
   `docs/RELEASE-NOTES-1.0.md`; `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert).
 - Alle Hauptbereiche des LXR-02 sind als UI/Interaktion abgebildet:
-  - 6 Stimmen-Seiten (`DRUM 1` … `HIHAT`)
+  - 6 Stimmen-Slots/Seiten (Stock-Engines: `DRUM 1` … `HIHAT`)
   - `FX`
   - `SEQ` (Pattern-Seite)
   - `MORPH`
@@ -89,16 +141,16 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 ## 2. Fenster, Raster und Designlogik
 
-- Fenstergröße: **740 × 776 px** (`kEditorH = 776`, höher als KLANGs 696 px für
-  AEG-/Filter-Kurvengrafiken und SCOPE-Sektion unter CLICK; Copy/Paste-Buttons
-  sitzen unter dem VOICE MIXER in Spalte 3);
-  Fenstergröße skalierbar 555×582 .. 1480×1552, festes Seitenverhältnis 740/776.
-- Raster: 3 Inhalts-Spalten à **224 px**, Spaltenabstand **16 px**, Rand **18 px** → Inhaltsbreite **704 px**.
+- Fenstergröße: **980 × 624 px** (`kEditorW = 980`, `kEditorH = 624`; vier
+  Funktionsspalten für Quelle/FM/Scope, MOD/CLICK/LFO, FILTER/AEG und
+  MIX/VOICE MIXER; Copy/Paste/Load Voice sitzen unten in Spalte 4);
+  skalierbar **735×468 .. 1960×1248**, festes Seitenverhältnis **980/624**.
+- Raster: **4** Inhalts-Spalten à **224 px**, Spaltenabstand **16 px**, Rand **18 px** → Inhaltsbreite **944 px**.
 - Kopfbereich:
   - obere Leiste **64 px**
   - Tab-Leiste **28 px**
-  - Body beginnt bei **y = 94** (2 px zusätzlicher Abstand unter der Tab-Leiste)
-  - Body-Höhe **664 px**
+  - Body beginnt bei **y = 106** (14 px Abstand unter der Tab-Leiste)
+  - Body-Höhe **500 px** (624 − 106 − 18)
 - Sektionen:
   - Titelband **32 px**, Fußband **14 px**
   - Titel links, Hairline-Rechtslauf ab Titel
@@ -108,6 +160,37 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Fremde/leere Sektionen werden ausgeblendet und die Spalten fließen neu; kürzere Sektionen schrumpfen dynamisch.
 - Kein äußerer Rahmen/kein Extra-Margin um die Seiten FX, Sequencer, Morph, Settings.
 - Keine dauerhafte Fremd-Lizenz-/Rechtsbeilage im UI; Credits/Lizenzhinweis siehe Settings (`CREDITS`).
+- **Tooltip-Regel (Voice-Controls, FM + MOD):** Tooltips sind kurze englische Ein-Satz-Texte,
+  die nur die Kernfunktion des Reglers nennen — **keine Klammerdetails** (keine Spezialwerte
+  oder Modus-Erläuterungen in Klammern, z. B. nicht „… (63 is about 50/50)“). FM-Section
+  (Drum 1–3): `FM Wave` = „Waveform of the FM oscillator.“; `FM Freq` = „Tuning of the FM
+  oscillator relative to the base note.“; `FM Amt` = „Modulation depth in FM mode, or balance
+  between both oscillators in Mix mode.“; `FM Mode` = „FM modulates the main oscillator; Mix
+  blends both oscillators at their own pitches.“ MOD-Section: `Pitch Dec` = „Decay time of the
+  pitch modulation envelope.“; `Pitch Slp` = „Curve of the pitch modulation envelope.“;
+  `Pitch Amt` = „Depth of the pitch modulation envelope.“; `Velo Dest` = „Parameter that note
+  velocity modulates.“; `Velo Amt` = „Depth of the velocity modulation to the selected
+  destination.“; `Velo>Vol` = „Turns velocity control of the voice volume on or off.“ Gezeigt
+  über `polyui::HoverExplanationTipController` (`ui/ExplanationTooltip.h`); die Control-Anker
+  werden bei `rebuildVoiceControls()` neu aufgesetzt, und Combos innerhalb eines Controls mit
+  Tooltip überspringen den generischen Tooltip für abgeschnittene Dropdown-Texte.
+- **Sektions-Highlighting (Voice-Seite, V05):** Primär = `OSC`, `FM`, `CLICK`, `AEG`,
+  `FILTER`, `MOD`; nachrangig = `LFO`, `MIX`, `SCOPE`, `VOICE MIXER`. Dark/Mid-Dark heben
+  die Primärsektionen per `klangtheme::sectionHighlight::darkTint`/`midDarkTint`-Overlay an,
+  Cream nutzt `primaryPanel` und dimmt die Nebensektionen mit `creamDim`/`creamDimAlpha`
+  (`paintOverChildren` in `SchlagEditorComponent`).
+- **Sektionstitel MIX:** Die MIX-Karte heißt passend zur aktuellen Stimme (z. B. `DRUM 1 MIX`,
+  `SNARE MIX`, `HIHAT MIX`); Aktualisierung in `rebuildVoiceControls()`.
+- **Ein-Tasten-Schalter:** `LFO Sync` und `Velo>Vol` sind einfache Ein/Aus-Buttons (ein Button,
+  der zwischen `Off` und `On` schaltet, aktiv = gefüllte Fläche + fetter Text) statt
+  `Off | On`-Segmentschalter; `FM Mode` bleibt ein `FM | Mix`-Segmentschalter.
+- **Dropdown neben Drehreglern (Designregel):** Captionlose Dropdowns, die in derselben Zeile
+  wie Drehregler stehen (z. B. `CLICK WAVE`, `Osc1/Osc2 Wave` bei Cymbal/Hi-Hat, `Osc Wave` bei
+  Snare), werden vertikal auf die Mitte des Drehregler-Kreises ausgerichtet
+  (`(rowHeight - knobLabelHeight - choiceBoxHeight) / 2`, bei 64-px-Zeile 11 px).
+- **Osc/FM-Wave-Layout Drum 1–3:** `Osc Wave` und `FM Wave` belegen mit den `<`/`>`-Buttons die
+  ganze erste Zeile; `PWM` (OSC) bzw. `FM Mode` (FM) stehen als erstes in der Knopfreihe
+  darunter (3 Spalten: `PWM | Coarse | Fine` bzw. `FM Mode | FM Amt | FM Freq`).
 
 ---
 
@@ -177,10 +260,18 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 ## 4. Stimmen-Seiten
 
-### Grundaufbau (3 Spalten, Signalfluss)
-- **Spalte 1:** `OSC → FM → CLICK` (unter `CLICK`: **SCOPE**-Sektion)
-- **Spalte 2:** `AEG → MOD → LFO`
-- **Spalte 3:** `FILTER → MIX → VOICE MIXER`
+### Grundaufbau (4 Spalten, Signalfluss)
+- **Spalte 1:** `OSC → FM → SCOPE` (SCOPE unten gepinnt)
+- **Spalte 2:** `MOD → CLICK → LFO`
+- **Spalte 3:** `FILTER → AEG`
+- **Spalte 4:** `<VOICE> MIX → VOICE MIXER` (mit `Load Voice`/`Copy Voice`/
+  `Paste Voice` unten)
+- **Bündige Unterkante:** Die letzte sichtbare Karte der mittleren Spalten wird
+  bis zur gemeinsamen Unterkante von Spalte 1/4 gestreckt; FILTER/AEG wachsen
+  dabei gleichmäßig (Kurven wachsen mit).
+- **Voice-Engine-Menü:** Klick auf den aktiven Voice-Tab öffnet die Auswahl
+  `Drum`/`Snare`/`Cymbal`/`Hi-Hat` (siehe Abschnitt 1); `rebuildVoiceControls()`
+  baut die Karten danach passend zur Engine neu auf.
 
 - Leere Sektionen (z. B. `FM` bei Snare) werden ausgeblendet.
 - **AEG-Envelope-Grafik** (`CurvePlot` + `schlag::visualcurves::aegGraph`):
@@ -190,44 +281,51 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Hi-Hat: weiße Decay-Closed-Kurve mit roter Decay-Open-Kurve darunter.
 - **Filter-Frequenzgang-Grafik** (`CurvePlot` + `filterMagnitude`, 128 Punkte,
   20 Hz–20 kHz logarithmisch, Typ/Freq/Reso der Voice).
-- **SCOPE unter CLICK:** PRE/POST/LFO-Umschalter in der Titelzeile; PRE ist
-  amp-EG-gated, POST zeigt den Voice-Block, LFO live; VBlank-gepacte
-  Darstellung (~60 fps, 120/144/240-Hz-Displays werden entsprechend
-  übersprungen); im LFO-Modus sind die Hintergrund-Grafiken (AEG/Filter)
-  pausiert.
+- **SCOPE unter CLICK:** PRE/POST/LFO-Umschalter in der Titelzeile (aktiver
+  Modus nur fett, **ohne Unterstreichung**); PRE ist amp-EG-gated, POST zeigt
+  den Voice-Block, LFO live; VBlank-gepacte Darstellung (~60 fps,
+  120/144/240-Hz-Displays werden entsprechend übersprungen); im LFO-Modus
+  sind die Hintergrund-Grafiken (AEG/Filter) pausiert.
 - AEG nutzt bei 4 Reglern eine kompakte 4-Spalten-Reihe (unter der Kurve).
 - MOD reserviert bei den normalen Stimmen zwei Reihen mit 16 px Zeilenabstand.
-- Copy/Paste-Buttons sitzen unten unter dem `VOICE MIXER` in Spalte 3 (seit 0.2.0-alpha; spart Höhe, daher Editor 776 statt 820 px).
-- Buttontexte: **`Copy Voice`** / **`Paste Voice`** (statt `Copy`/`Paste`); der frühere zweizeilige
-  Erklärungstext darüber (`CopyHintComponent`) ist entfernt. Tooltip beider Buttons:
+- Copy/Paste/`Load Voice`-Buttons sitzen unten unter dem `VOICE MIXER` in Spalte 4.
+- Buttontexte: **`Copy Voice`** / **`Paste Voice`** (statt `Copy`/`Paste`); Tooltip beider Buttons:
   `Works for same Voice Type.`
-- Copy/Paste ist real: kopiert die 37/36 Parameter einer Voicegruppe in eine Voice gleichen Typs
-  (Drums 1–3 gemeinsam; Snare/Cymbal/Hihat je eigener Typ), APVTS + Undo-fähig (`Paste Voice`);
-  Paste ist disabled/gedimmt, wenn nicht passbar. Im Mockup-Modus unverändert visuell.
-  Test: `SCHLAGRender --seqedit` prüft Buttontexte und Tooltips (Details zusätzlich `--voiceclip`).
+- Copy/Paste ist real: kopiert die gemeinsamen Voice-Parameter einer Slot-Gruppe in einen Slot
+  mit **derselben Engine** (die Rolle-Parameter sind engine-spezifisch), APVTS + Undo-fähig
+  (`Paste Voice`); Paste ist disabled/gedimmt, wenn die Engine nicht passt oder die Ablage leer
+  ist. Im Mockup-Modus unverändert visuell. `Load Voice` übernimmt zusätzlich die Engine-Zuordnung
+  und Rollenwerte des Preset-Slots. Test: `SCHLAGRender --seqedit` prüft Buttontexte und
+  Tooltips; `--engines` prüft Engine-/Rollen-Roundtrip und Load Voice.
 - Der frühere `Output`-Parameter (`p215..p220`) ist aus der MIX-Sektion entfernt; das Routing
   läuft über Settings → OUTPUT ROUTING. Ist die Voice auf `Ch3..Ch8` geroutet, ist der Pan-Regler
   deaktiviert/ausgegraut (Alpha 0.35, Slider disabled), bei `Stereo` wieder aktiv.
 
 ### Voice Mixer
-- 6 vertikale Fader: `DR1`, `DR2`, `DR3`, `SNR`, `CYM`, `HAT`
+- 6 vertikale Fader; Captions folgen der Engine: Stock `DR1`, `DR2`, `DR3`, `SNR`, `CYM`,
+  `HAT`, neu zugewiesene Slots zeigen den Engine-Kurznamen `DRM`, `SNR`, `CYM`, `HAT`.
 - Fader sind direkt die Kit-Volume-Parameter `p88..p93` (Teil des Presets)
 - Rechts am Fader (2 px Abstand) eine 2-px-Levelmeter-Linie (`VoiceLevelMeter`, Track-aligned,
   Peak-Hold + Release); die früheren LED-Punkte unter den Fadern sind entfernt
+- **Solo-Reihe (25.12.2026):** unter jedem Fader ein `S`-Button (`MacroSixPushButton`, Tooltip
+  `Solo voice (Shift-click: multi).`). Normaler Klick = exklusives Solo bzw. schaltet das einzige
+  Solo aus; nur Shift-Klick toggelt weitere Stimmen zum Multi-Solo. Solo ist UI-only, nicht im Kit
+  gespeichert, lässt Volume-Parameter unverändert und stummschaltet nicht soloierte Stimmen über
+  Engine-Fader (`setFader`) inkl. FX-Sends/Direkt-Outs. Mockup-Modus spiegelt die gleiche Logik.
 - Klick-Ziehen über die Fader setzt die Lautstärke (`MixerCurveOverlay`); eine gezeichnete
   Pegelkurve fehlt noch (ROADMAP B.3)
 - Normaler Zeiger-Cursor (kein Crosshair)
 
-### Hi-Hat-Sonderlayout
-- **HI-HAT-Karte** ist wieder zweispaltig über Spalte 1 + 2 (226 px breit):
-  links **OSC**, rechts **ein AEG** mit `Attack`, `Dec CL`, `Slope`, `Dec OP`
-  (`Dec OP`-Regler und -Kurve rot); die alte CLOSED/OPEN-Titelumschaltung ist
-  entfernt.
+### Hi-Hat-Sonderlayout (Hi-Hat-Engine)
+- **HI-HAT-Karte** ist zweispaltig über Spalte 1 + 2: links **OSC**, rechts
+  **ein AEG** mit `Attack`, `Dec CL`, `Slope`, `Dec OP` (`Dec OP`-Regler und
+  -Kurve rot); die alte CLOSED/OPEN-Titelumschaltung ist entfernt.
 - Die AEG-Kurve zeigt die weiße **Decay-Closed**-Kurve mit der roten
   **Decay-Open**-Kurve darunter; `PWM` bleibt im gemeinsamen OSC-Teil sichtbar.
-- **FILTER / MIX / VOICE MIXER** bleiben in Spalte 3 neben der HI-HAT-Karte.
-- `MOD` ist auf eine Reihe reduziert; Copy/Paste sitzt in Spalte 3 unter dem VOICE MIXER.
-- `HIHAT` ist der einzige Tab; der Sequencer hat weiterhin 7 Tracks inkl.
+- **FM** sitzt in Spalte 1 unter der HI-HAT-Karte; **MOD** (eine Reihe) und
+  **CLICK** in Spalte 2, **LFO** unten in Spalte 2; **FILTER / AEG** in Spalte 3;
+  **HIHAT MIX / VOICE MIXER** in Spalte 4.
+- Der Sequencer hat weiterhin 7 Tracks: bei Hi-Hat-Engine in Slot 6 heißen sie
   `CL HH` und `OP HH` (getrennte Trigger 5/6 auf derselben `hatVoice`).
 
 ---
@@ -239,8 +337,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Kartenraster 3 Spalten:
   - obere Reihe: `SENDS`, `DELAY`, `REVERB`
   - untere Reihe: `RING MOD`, `MASTER INSERTS` (umfasst `FILTER` + `DRIVE` + `COMPRESSOR`)
-- **SENDS:** Matrix für Delay / Ring / Reverb × 6 Stimmen (interaktiv: Klick/Drag mit Parameter-Gesten, 18 Send-Parameter `sendDelay1..6`, `sendRing1..6`, `sendVerb1..6` in der APVTS; Handle auch bei Wert 0 sichtbar, aktive Zelle zeigt den Wert, Doppelklick setzt den Default zurück)
-- **DELAY:** Type, Sync (`OFF | ON`), Time/Beats, Range, Tone, Feedback, Return
+- **SENDS:** Matrix für Delay / Ring / Reverb × 6 Slots (interaktiv: Klick/Drag mit Parameter-Gesten, 18 Send-Parameter `sendDelay1..6`, `sendRing1..6`, `sendVerb1..6` in der APVTS; Handle auch bei Wert 0 sichtbar, aktive Zelle zeigt den Wert, Doppelklick setzt den Default zurück). Spaltenlabels folgen der Engine-Zuordnung (`D1..HH` bei Stock-Slots, sonst `DR`/`SN`/`CY`/`HH`).
+- **DELAY:** Type, Sync (Ein/Aus-Button), Time/Beats, Range, Tone, Feedback, Return
   - Sync Off: **Time** (0..127) und **Range** wie gehabt; Sync On: der Time-Platz wird zum
     **Beats**-Knopf (Bar-Anteile `1/32, 1/16, 1/12, 1/8, 1/6, 3/16, 1/4, 1/3, 3/8, 1/2`),
     Delay folgt dem Host-/Sequencer-Tempo; Range ist dabei deaktiviert/gedimmt
@@ -250,7 +348,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - **RING MOD:** Wave, LFO Wave, Sync, Freq, Return, LFO Rate/Beats, LFO Depth
   - Defaults nach ENTROPIA-Referenz: Wave `RECT` (3), Freq 38 (264 Hz), Return 127, LFO Rate 51 (0,33 Hz), LFO Depth 0 (statischer Ringmodulator)
   - LFO Wave: Sine / Tri / Saw / Square / Random
-  - Sync: `OFF | ON`-Toggle; Sync On blendet LFO Rate aus und zeigt **Beats** (dieselbe
+  - Sync: Ein/Aus-Button; Sync On blendet LFO Rate aus und zeigt **Beats** (dieselbe
     Noten-Divisionen-Liste wie bei `fxRingLfoSync`: 4 BARS … 1/32, inkl. punktiert/triolisch)
   - `LFO Phase`-Platzhalter entfernt
   - Auswahl-Dropdowns der FX-Seite sortieren ihre Einträge (`setSortedItems(true)`)
@@ -270,10 +368,20 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 
 ## 6. Sequencer / Pattern-Seite (`SEQ`)
 
-- 7 Tracks × 64 Steps: `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`, `CYM`, `CL HH`, `OP HH`
+- 7 Tracks × 64 Steps; Lane-Labels folgen den Engines der Slots 1..6 (Stock: `DRUM1`, `DRUM2`,
+  `DRUM3`, `SNARE`, `CYM`, `CL HH`; neu zugewiesene Slots `DRUM`/`SNARE`/`CYM`/`HIHAT`; Track 7
+  `OP HH` bei Hi-Hat in Slot 6, sonst `<Engine-Kurzname> 2`).
 - **Dynamische Spaltenbreite** (`PatternPage::visibleSteps()`): 32 Steps (BAR 1/2) solange alle
   Track-Längen ≤ 32, sonst 64 Steps (BAR 1..4); gilt für Grid, Detail-Lane, `stepAt` und
   Bar-Separatoren
+- **Step-Geometrie (25.12.2026):** 1-Bar/32 Steps = quadratische Zellen
+  (`cellSide = gridW/steps - 1`); 4-Bar/64 Steps = volle Zeilenhöhe (dann höher als breit).
+  `laneHeightPx()` folgt der Zellbreite (min. 24), `detailTopPx()`/`detailHeightPx()` werden
+  daraus berechnet; die Detail-/Velocity-Zone bleibt kompakt. Step-Flächen flach ohne Verlauf,
+  nur Kanten/Bevel leicht plastisch (aktive Kante: dunkle Outline + helle Top-Bevel + dunkle
+  Unterkante; inaktive Kante: inactiveBorder + dunkle Top-Kante + bevelTop-Unterkante).
+- **Highlight-Panel:** beginnt unter der Optionszeile (`highlightTop = rowShift - 2`, also unter
+  `PRESETS CHANGE KITS` / `PRESETS SET NOTES`) und endet oberhalb der Detailzone.
 - Links pro Track:
   - Solo-Button `S` und Mute-Button `M` (S links neben M)
   - Length-Box: editierbar per Drag (1..64, 2 px pro Step), ein Undo-Schritt pro Drag;
@@ -297,8 +405,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     Drag) erhalten den Wert an der Mausposition, ein Undo-Schritt pro Geste; inaktive Steps
     speichern den Wert in den Pattern-Bytes und nutzen ihn beim Aktivieren, Balken nur für aktive
     Steps
-  - Lock-Zielliste = volle Mod-Target-Liste (221 Einträge inkl. OFF, `src/model/LockTargets.h`,
-    aus Firmware `modTargets`/`Cc2Text.c`); Ziel-Param 128 (CC2) wird korrekt geschrieben
+  - Lock-Zielliste = volle Mod-Target-Liste (229 Einträge inkl. OFF, `src/model/LockTargets.h`,
+    aus Firmware `modTargets`/`Cc2Text.c`, engine-abhängige Labels/Gruppen); Ziel-Param 128 (CC2)
+    wird korrekt geschrieben; die beiden angehängten Engine-Rollen-Ziele (Choice 227/228) nutzen
+    Pattern-Pseudo-IDs 227/246, übersetzt in `lxr_bridge.c` auf Firmware 223/224
   - Detail-Tab-Tooltips für alle Lanes, insbesondere **SHIFT**: negativ = früher (in den
     vorherigen Step hinein), positiv = später (innerhalb des Steps), bis ±7/8 Step (3 Ticks pro
     Stufe bei 24 Ticks/Step, 96 PPQ; Firmware `getShiftValue`/`seq_getShiftFlamPattern`)
@@ -448,15 +558,16 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   einem Würfelwurf bzw. `Saved Morph Kit` nach `Save Morph to Kit A`; verschwindet beim
   Laden/Wechsel von Kit A und beim Header-Presetload
 - **RANDOM-Karte:** enthält nur den mittig sitzenden Würfel-Button mit Caption `I FEEL LUCKY`
-  und darunter die Voice-Schalter-Reihe (`Selected Voices`: `DR1`, `DR2`, `DR3`, `SNR`, `CYM`,
-  `HAT`). Die Schalter sind einzelne OFF/ON-Buttons (Default alle OFF), kein Solo/Ctrl/Shift-Toggle
+  und darunter die Voice-Schalter-Reihe (`Selected Voices`; Labels folgen der Engine-Zuordnung:
+  Stock `DR1`, `DR2`, `DR3`, `SNR`, `CYM`, `HAT`, neu zugewiesene Slots `DRM`/`SNR`/`CYM`/`HAT`).
+  Die Schalter sind einzelne OFF/ON-Buttons (Default alle OFF), kein Solo/Ctrl/Shift-Toggle
   mehr, und filtern ausschließlich den Würfel (`morphVoice1..6`); alle aus = keine Voice wird
   gewürfelt. Klick-Drag über die Reihe malt denselben Zielzustand (an bzw. aus) über alle
   überstrichenen Buttons; ein Klick/Zug = ein Undo-Schritt `"Random Voices"`. Sie haben keinen
   Einfluss auf Morph oder `Save Morph to Kit A`.
-- **VOICE MORPH-Karte (volle Breite, `(0,252,704,190)`):** links der Master-Regler mit rotem
-  Label `Master` (`(20,60,76,68)` + Caption), daneben die 6 Voice-Regler `DR1..HAT`
-  (`x = 118 + i*98`, `(x,60,76,82)`); die früheren Ziel-Buttons `KIT B`/`PRESET` über den
+- **VOICE MORPH-Karte (volle Breite):** links der Master-Regler mit rotem
+  Label `Master`, daneben die 6 Voice-Regler (Labels engine-abhängig, Stock `DR1..HAT`);
+  die früheren Ziel-Buttons `KIT B`/`PRESET` über den
   Voice-Reglern sind entfernt (alle Regler zielen immer auf die gewählte embedded `KIT B`).
   Unter dem Master steht `Save Morph to Kit A` (`(12,150,112,28)`).
 - **Master + Voice-Morph:** Master (`morph`, Default 0) bewegt alle sechs `voiceMorph1..6`
@@ -516,7 +627,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     -Velocity) als Host-MIDI-Output, beim Abschalten All Notes Off
 - `CREDITS` (zweispaltig, 680 px breit):
   - linke Spalte:
-    - `SCHLAG v1.0`
+    - `SCHLAG v1.1`
     - klickbarer Projekt-Link `https://github.com/studioBischof/SCHLAG` (eigene Projektseite;
       öffnet GitHub im Standardbrowser, Tooltip `Open SCHLAG on GitHub`; Landing Page `docs/index.html`)
     - `THANKS TO THE OPEN SOURCE FROM`
@@ -574,8 +685,9 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     `SafetyStage`, fehlende MIDI-Note-Off-Behandlung (One-Shot-Drums), CLAP-Bus-Wrapper.
     Doku-/Verhaltensstand bleibt wie im Audit vermerkt; keine Korrektur eingeplant.
 - **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
-  Screenshots `docs/screenshot-{dark,middark,cream}.png`, `.nojekyll`, Links auf
-  `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht (erster Push).
+  Screenshots `docs/screenshot-{dark,middark,cream}.png` plus
+  `docs/screenshot-{engines,seq}.png`, v1.1-Highlights, `.nojekyll`, Links auf
+  `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht.
 - **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 134 eingebetteten
   Factory-Kits (135 inkl. Init Kit), 10 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA +
   INIT mit dem Init-Kit-Pattern, das beim Start bereits im Sequencer liegt) und
@@ -586,7 +698,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   + `PatternLibraryData.h` neu erzeugt, `kProjectCount=10`). `Init Kit` ist über
   `getPatternLocationsForPreset` mit `INIT` Slot 0 verknüpft; `SchlagAudioProcessor` lädt es beim
   Konstruktor in den Sequencer (`clearHistory()`), Host-State-Restore überschreibt es. `--seqedit`
-  prüft Start-Pattern, Init-Kit-Zuordnung und 10 Factory-Sets; 23 Gates grün.
+  prüft Start-Pattern, Init-Kit-Zuordnung und 10 Factory-Sets; 24 Gates grün.
 - **User-Sample-Oszillatorwellen:** inzwischen als Catalyst-Edition umgesetzt (9 eingebettete
   Catalyst-WAVs + 16 eingebettete TR-Patches-WAVs, Sample-Wiedergabe im Engine-Oszillator,
   `Documents/SCHLAG/samples` für eigene WAVs; Details `docs/CATALYST-FEATURES.md` §4a und
@@ -610,7 +722,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
    (Variationen, Fills, Moves), großer Pattern-/Projekt-Browser inkl. Lock Kit.
 2. **Kit-/Pattern-Bibliothek:** Suche, Favoriten, Tags, Live-Import (ROADMAP D).
 3. **Parameter-Locks:** vollständige Mod-Target-Zielliste umgesetzt (C.1: `src/model/LockTargets.h`,
-   221 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c`); Lock-Edit im Seq per Drag.
+   229 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c` + Engine-Rollen-Ziele); Lock-Edit im Seq per Drag.
 4. **FX:** Sends-Matrix ist interaktiv umgesetzt; tote Regler (`fxVerbType`, `fxDriveBias`,
    `fxCompKnee`) wurden entfernt; Master-Filter (`fxFilter`/`fxFilterReso`) und Delay-Sync
    sind umgesetzt (Header/FX-Seite, Sync-Toggle + Beats auch für Ring-LFO und Voice-LFO).
@@ -635,14 +747,17 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - `src/PluginEditor.h/.cpp` – Editor, Skalierung, Theme-Persistenz
 - `src/SchlagParameters.*`, `src/SchlagData.h`, `src/PresetData.h`, `src/PatternLibraryData.h`
 - `src/engine/*` – `LxrEngine` (inkl. `seqSetPatternImmediate`/`lxr_seq_set_pattern_immediate`,
-  MIDI-Out-Queue `resetMidiOut`/`popMidiOut` via `lxr_midi_out_*`/`usb_sendMidi`; lädt pro
-  Instanz eine private Kopie der eingebetteten `lxr_engine.dll` aus
-  `%TEMP%/SCHLAG/engines/`), `LxrResampler` (10 Kanäle), `SeqClock`; `engine/**` C-Engine
-  (als `lxr_engine_dll` SHARED gebaut, `engine/lxr_dll_anchor.c`, per `tools/embed_binary.py`
-  als `LxrEngineDllData.cpp` eingebettet)
+  MIDI-Out-Queue `resetMidiOut`/`popMidiOut` via `lxr_midi_out_*`/`usb_sendMidi`, Per-Slot-
+  Engines `setVoiceEngine`/`getVoiceEngine` und Fader; lädt pro Instanz eine private Kopie der
+  eingebetteten `lxr_engine.dll` aus `%TEMP%/SCHLAG/engines/`), `LxrResampler` (10 Kanäle),
+  `SeqClock`; `engine/**` C-Engine (**49** Quellen, inkl. `VoiceSlot.c`/`VoiceCommon.h`/
+  `VoiceSlot.h`; als `lxr_engine_dll` SHARED gebaut, `engine/lxr_dll_anchor.c`, per
+  `tools/embed_binary.py` als `LxrEngineDllData.cpp` eingebettet)
 - `src/model/*` – `PatternModel` (inkl. Pattern-Undo/Redo, `kitPresets`, `loadedProjectIndex`,
-  `requestPattern(nr, immediate)`, `takeRequestWithMode`), `LockTargets.h` (221
-  Lock-Ziele aus Firmware `modTargets`), `PresetManager` (inkl. `loadProjectPatterns`,
+  `requestPattern(nr, immediate)`, `takeRequestWithMode`), `LockTargets.h` (229
+  Lock-Ziele aus Firmware `modTargets` inkl. zwei angehängter Engine-Rollen-Ziele),
+  `VoiceEngines.h` (Engine-IDs, Rollentabelle, Labels, Defaults/Reset), `VoiceDestinations.h`
+  (engine-abhängige Ziel-/Label-/Sanitize-Logik), `PresetManager` (inkl. `loadProjectPatterns`,
   `loadPatternKit`, `findPresetIndexByName`, `getProjectTrackLength` (Original-Track-Länge des
   Preset-Patterns, 16 bei Custom), `getPatternLocationsForPreset` (alle nicht-leeren
   passenden Slots) / `getPatternLocationForPreset` (`locations.front()`)/ `PatternLocation`,
@@ -668,9 +783,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `lxr_engine.dll`), `tools/compare_snapshots.ps1` – Generatoren/Snapshot-Gate
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
-  `SCHLAGMockup`; nutzt `../KLANG/shared` und `../KLANG/vendor/JUCE`
-- `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` + `docs/.nojekyll` – Landing Page
-  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch)
+  `SCHLAGMockup`; Projektversion 1.1; nutzt den gepinnten KLANG-Submodul
+  `external/KLANG` (`f3ea250`, v1.6.13 + UI-Fixes; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
+- `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
+  `docs/screenshot-{engines,seq}.png` + `docs/.nojekyll` – Landing Page
+  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1-Highlights)
 - `docs/SCHLAG-Manual.md` – vollständiges Referenzhandbuch (Oberfläche, Voices, Sequencer, FX,
   Morph, Settings, MIDI/Multi-Out, Import, Engine-Hinweise, Quellen)
 - `preview/` – Snapshots:
@@ -678,7 +795,9 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   - `mockup_fx`, `mockup_seq`, `mockup_morph`, `mockup_settings`
   - jeweils Dark, `*_middark.png` und `*_paper.png` (30 PNGs);
     `mockup_settings*.png` und `mockup_morph*.png` bleiben bewusst alt (Snapshot-Policy, ROADMAP §0)
-- `src/RenderTest.cpp` – `SCHLAGRender`-Testmodi, u. a. `--graphs` (AEG-/Filter-Kurvenmathematik
+- `src/RenderTest.cpp` – `SCHLAGRender`-Testmodi, u. a. `--engines` (Per-Slot-Engines,
+  Rollen-Mapping, Audio, Mehrfach-Engines, Preset-/State-/Load-Voice-Roundtrip,
+  engine-abhängige Labels/Locks, Solo-Buttons + Solo-Audio), `--graphs` (AEG-/Filter-Kurvenmathematik
   inkl. Attack 0, Repeat-Zyklen, log-Zeitachse; Live-PRE/POST/LFO-Scope-Capture),
   `--skipbench` (SeqClock-Large-Locate-Benchmark, diagnostisch), `--seqedit` (Paket C.1–C.6, Detail-Lane-
   Malen auf inaktivem Step, Preset → Pattern inkl. Badonka 3 Patterns + `PRESET
@@ -698,8 +817,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   User-Sample-Wave-Fallback inkl. `Acid`), `--presetbrowser`; `--import-lxr01 <folder> [subfolder]`
   importiert einen echten LXR-01/Catalyst-SD-Ordner
 - `tests/PatternModelTest.cpp` – `SCHLAGTests` (5280 Checks, 0 failed, inkl. `testUndoRedo`)
+- `docs/RELEASE-NOTES-1.1.md` – Release Notes 1.1; `docs/RELEASE-NOTES-1.0.md` und
+  `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert
 - Referenzprojekt: `../LXR-02` (Rust-Port, u. a. `src/editor.rs`, `src/editor/*.rs`, `src/entropia.rs`, `engine/lxr_entropia.c`)
-- Designbibliothek: `../KLANG/shared` (Widgets, DesignTokens, Themes)
+- Designbibliothek: `external/KLANG/shared` (Widgets, DesignTokens, Themes); der
+  Submodul-Pin ist `f3ea250` (KLANG v1.6.13 + Popup-/Rec-Dot-Fixes)
 
 ---
 
@@ -728,15 +850,17 @@ Snapshots aller Seiten in Dark, Mid-Dark und Paper (30 PNGs):
 ```
 
 Hinweise:
-- Testmodi: `SCHLAGRender --seqedit`, `--presets`, `--multiinstance`, `--graphs`, `--skipbench`,
-  `--import-lxr01 <folder> [subfolder]` sowie die übrigen `SCHLAGRender`-Modi inkl. `--idle`
-  (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks); `tools/run-checks.ps1` bündelt
-  **23 Gates**; Editor 740×776 (`--resize`: 555×582..1480×1552, Aspect 740/776); VST3/CLAP nach
-  den UI-/Seq-Fixes neu deployt; Snapshots: SEQ zeigt 32-Spalten-Layout, keine Undo/Redo-Buttons,
-  NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche (Snapshot-Policy).
-  Referenzhandbuch: `docs/SCHLAG-Manual.md`.
-- Engine-Build (22.12.2026): `build/engine_dll/Release/lxr_engine.dll` (~254 KB) wird in `SCHLAG`
-  und `SCHLAGRender` eingebettet (nicht Mockup); kein separater DLL-Deploy nötig.
+- Testmodi: `SCHLAGRender --seqedit`, `--engines`, `--presets`, `--multiinstance`, `--graphs`,
+  `--skipbench`, `--import-lxr01 <folder> [subfolder]` sowie die übrigen `SCHLAGRender`-Modi inkl.
+  `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks);
+  `tools/run-checks.ps1` bündelt **24 Gates** (20 Headless-Modi/Idle-Szenarien); Editor
+  **980×624** (`--resize`: 735×468..1960×1248, Aspect 980/624); VST3/CLAP/Standalone nach den
+  v1.1-Änderungen neu gebaut/deployt; Snapshots: 1-Bar-SEQ quadratisch, 4-Bar volle Zeilenhöhe,
+  keine Undo/Redo-Buttons, NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche
+  (Snapshot-Policy). Referenzhandbuch: `docs/SCHLAG-Manual.md`.
+- Engine-Build (Stand 25.12.2026): `build/engine_dll/Release/lxr_engine.dll` (49 C-Quellen,
+  inkl. Voice-Slot-Unterstützung) wird in `SCHLAG` und `SCHLAGRender` eingebettet (nicht Mockup);
+  kein separater DLL-Deploy nötig.
 - Bei `LNK1104` / `MSB6003` laufen noch `SCHLAG Mockup`-/MSBuild-Prozesse; diese beenden und neu bauen.
 - Keine Commits/Pushes ohne ausdrückliche Freigabe. Repo: `https://github.com/studioBischof/SCHLAG`
   (erster Push 22.12.2026, Landing Page `docs/index.html`).

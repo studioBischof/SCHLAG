@@ -97,6 +97,8 @@ public:
                   const juce::String& paramId, const juce::String& labelText);
 
     void resized() override;
+    void paint(juce::Graphics& g) override;
+    void mouseDown(const juce::MouseEvent& e) override;
 
     // Morph preview override: -1 shows the APVTS base value; 0/1 draws that
     // choice in the toggle look as a transparent overlay without touching the
@@ -110,27 +112,32 @@ private:
     class DisplayOverlay : public juce::Component
     {
     public:
-        explicit DisplayOverlay(juce::StringArray choiceNames);
+        DisplayOverlay(juce::StringArray choiceNames, bool singleButton);
         void setDisplayIndex(int index);
         void paint(juce::Graphics& g) override;
 
     private:
         juce::StringArray names;
+        bool singleButtonMode = false;
         int displayIndex = -1;
     };
 
     juce::Label label;
     juce::String paramId;
+    juce::AudioParameterChoice* choiceParam = nullptr;
+    bool singleButtonMode = false;
+    juce::Rectangle<int> switchBounds;
     std::unique_ptr<polyui::MacroSixToggle> toggle;
     std::unique_ptr<DisplayOverlay> overlay;
     std::unique_ptr<juce::ParameterAttachment> baseAttachment;
+    std::function<void()> userEditStart;
     int baseIndex = 0;
     int displayIndex = -1;
 };
 
 // LFO Sync switch: the engine parameter (p179..p184) is a 12-choice
-// Off/4/1../1/32 value. The UI turns it into an Off/On switch while the Freq
-// knob selects the division when Sync is on.
+// Off/4/1../1/32 value. The UI turns it into a single Off/On button while the
+// Freq knob selects the division when Sync is on.
 class LfoSyncToggle : public juce::Component
 {
 public:
@@ -221,6 +228,20 @@ public:
     // keyboard's pitch and velocity. The button shows a red dot when active.
     void setMidiSoloActive(bool shouldBeActive);
     bool isMidiSoloActive() const noexcept { return midiSoloActive; }
+    // Voice engine per slot (0 Drum, 1 Snare, 2 Cymbal, 3 Hi-Hat). Resets the
+    // slot parameters to the new engine's defaults.
+    void setVoiceEngine(int slot, int engine);
+    // Voice Mixer solo click (Shift-click allows multiple active solos).
+    void clickMixerSolo(int voice, bool shiftDown);
+    // Settings: switch to the matching voice view on incoming MIDI notes or
+    // external controller/automation changes.
+    void setVoiceViewFollow(bool shouldFollow);
+    bool isVoiceViewFollowing() const noexcept { return voiceViewFollowsMidi; }
+    // Polls the controller for a pending MIDI follow voice and watches voice
+    // parameters for external changes; also driven by the 30 Hz UI timer.
+    void pollInputFollow();
+    int getCurrentVoice() const noexcept { return currentVoice; }
+    int getCurrentPage() const noexcept { return currentPage; }
     // Morph preview: shows the morphed values of the current voice page in
     // the controls without changing any APVTS parameter (called by the 30 Hz
     // UI timer and after rebuilding the voice controls).
@@ -240,6 +261,7 @@ public:
     void updateTabs();
     void updatePageVisibility();
     void paint(juce::Graphics& g) override;
+    void paintOverChildren(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void toggleTheme();
     void resized() override;
@@ -266,8 +288,11 @@ private:
     void scanSampleFolder();
     void showSampleOverflowWarning();
     void refreshOscWaveChoices();
+    void refreshDestinationMenuLabels();
     void showOscWaveMenu (const juce::String& paramId, polyui::MacroSixChoice* choice);
+    void setupHoverExplanationTips();
     void registerDropdownTooltipAnchors();
+    void showVoiceTypeMenu(juce::Component& target);
     void showPendingMissingSamples();
     // Leaves Morph mode on the first manual voice-page edit: bakes the
     // currently heard morph into the base parameters and resets the morph
@@ -296,6 +321,9 @@ private:
         std::unique_ptr<juce::Component> comp;
         bool isChoice = false;
         int paramIndex = -1;
+        juce::String paramId;
+        bool captionlessChoice = false;
+        bool waveChoice = false;
     };
 
     struct VoiceSection
@@ -319,6 +347,8 @@ private:
         std::vector<SlotControl> controls;
     };
 
+    void refreshVoiceEngineUi();
+    std::array<int, 6> displayedVoiceEngines { -1, -1, -1, -1, -1, -1 };
     void setupHeaderButton(polyui::MacroSixPushButton& button,
                            const juce::String& text, int maxFont = 12);
     void buildHeader();
@@ -332,12 +362,21 @@ private:
     void updatePasteButtonState();
     void updatePwmEnabledState();
     void updateLfoSyncUi();
+    void refreshMixerSoloButtons();
     void syncMidiSoloVoice();
     void updateMidiSoloHighlights();
     void updateVisualCurves();
     void applyGraphAnimationSettings();
     void updateGraphAnimationTicker();
     void applyHiHatOpenLabelColour();
+    void initVoiceFollowTracking();
+    struct VoiceFollowParam
+    {
+        const std::atomic<float>* value = nullptr;
+        int voice = 0;
+    };
+    std::vector<VoiceFollowParam> voiceFollowParams;
+    std::vector<float> voiceFollowLastValues;
 
     struct GraphAnimationTicker : public juce::Timer
     {
@@ -356,6 +395,7 @@ private:
     int currentTheme = 0;
     bool morphEditGuard = false;
     bool midiSoloActive = false;
+    bool voiceViewFollowsMidi = false;
     bool sampleOverflowWarned = false;
 
     std::vector<std::unique_ptr<polyui::MacroSixPushButton>> allTabs;
@@ -383,9 +423,10 @@ private:
     ClickableSectionFrame* oscFrame = nullptr;
     std::unique_ptr<polyui::MacroSixKnob> masterTuneKnob;
     std::unique_ptr<polyui::MacroSixKnob> sampleRateKnob;
+    std::unique_ptr<polyui::MacroSixKnob> morphKnob;
     std::unique_ptr<polyui::MacroSixKnob> filterKnob;
     std::unique_ptr<polyui::MacroSixKnob> masterVolumeKnob;
-    std::array<juce::String, 4> headerKnobDragText;
+    std::array<juce::String, 5> headerKnobDragText;
     HeaderMeter headerMeter;
     float headerMeterLevel = 0.0f;
 
@@ -408,6 +449,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> mixerControls;
     std::array<std::unique_ptr<VoiceLevelMeter>, 6> mixerLevelMeters;
     std::vector<std::unique_ptr<juce::Label>> mixerCaptionLabels;
+    std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> mixerSoloButtons;
     std::unique_ptr<MixerCurveOverlay> mixerCurveOverlay;
 
     std::unique_ptr<FxOverlay> fxOverlay;

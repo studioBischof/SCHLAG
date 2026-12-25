@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numeric>
+#include <set>
 
 #include "BrowserPopup.h"
 #include "SchlagController.h"
@@ -16,6 +18,8 @@
 #include "model/SampleLibrary.h"
 #include "model/SampleRefs.h"
 #include "model/Routing.h"
+#include "model/VoiceDestinations.h"
+#include "model/VoiceEngines.h"
 #include "model/VisualCurves.h"
 #include "ui/ExplanationTooltip.h"
 #include "ui/PresetDialog.h"
@@ -347,70 +351,11 @@ void collectComboBoxes (Component& root, std::vector<Component*>& out)
 
 // ---------------------------------------------------------------------------
 // Modulation destination menus: the engine table has 6 voices x ~38
-// destinations (+ Off / global Sample Rate). Grouping the flat 229-entry
-// list into voice and section submenus keeps every popup short. Indices are
-// still the original AudioParameterChoice values, so presets and automation
-// are untouched.
-struct DestinationSection
-{
-    const char* name;
-    int first;
-    int count;
-};
-
-struct DestinationVoice
-{
-    const char* name;
-    int start;
-    int count;
-    const DestinationSection* sections;
-    int sectionCount;
-};
-
-constexpr DestinationSection kDrumDestinationSections[] = {
-    { "Oscillator", 0, 4 },
-    { "Amp EG", 4, 3 },
-    { "Modulation", 7, 6 },
-    { "FM", 13, 4 },
-    { "Transient", 17, 3 },
-    { "Filter", 20, 4 },
-    { "LFO", 24, 6 },
-    { "Mix", 30, 4 },
-    { "FX", 34, 4 }
-};
-
-constexpr DestinationSection kSnareDestinationSections[] = {
-    { "Oscillator", 0, 6 },
-    { "Amp EG", 6, 4 },
-    { "Modulation", 10, 6 },
-    { "Transient", 16, 3 },
-    { "Filter", 19, 4 },
-    { "LFO", 23, 6 },
-    { "Mix", 29, 4 },
-    { "FX", 33, 4 }
-};
-
-constexpr DestinationSection kCymbalDestinationSections[] = {
-    { "Oscillator", 0, 4 },
-    { "Amp EG", 4, 4 },
-    { "Modulation", 8, 3 },
-    { "FM", 11, 6 },
-    { "Transient", 17, 3 },
-    { "Filter", 20, 4 },
-    { "LFO", 24, 6 },
-    { "Mix", 30, 4 },
-    { "FX", 34, 4 }
-};
-
-constexpr DestinationVoice kDestinationVoices[] = {
-    { "Drum 1", 2, 38, kDrumDestinationSections, 9 },
-    { "Drum 2", 40, 38, kDrumDestinationSections, 9 },
-    { "Drum 3", 78, 38, kDrumDestinationSections, 9 },
-    { "Snare", 116, 37, kSnareDestinationSections, 8 },
-    { "Cymbal", 153, 38, kCymbalDestinationSections, 9 },
-    { "Hi-Hat", 191, 38, kCymbalDestinationSections, 9 }
-};
-
+// destinations (+ Off / global Sample Rate + two engine-only role targets).
+// Grouping the flat 231-entry list into voice and section submenus keeps
+// every popup short. Indices 0..228 are still the original hardware
+// AudioParameterChoice values, so presets and automation stay untouched; the
+// visible labels/grouping follow each slot's engine.
 String destinationChoiceName(const MockParamDef& def, int index)
 {
     return index >= 0 && index < (int) def.choices.size()
@@ -418,7 +363,8 @@ String destinationChoiceName(const MockParamDef& def, int index)
                : String();
 }
 
-PopupMenu makeDestinationPopup(const MockParamDef& def, int currentIndex)
+PopupMenu makeDestinationPopup(const MockParamDef& def, int currentIndex,
+                               const std::array<int, 6>& engines)
 {
     PopupMenu menu;
     menu.setLookAndFeel(&editorLookAndFeel());
@@ -431,41 +377,54 @@ PopupMenu makeDestinationPopup(const MockParamDef& def, int currentIndex)
                        index == currentIndex);
     };
 
-    // Destination menus put the voices first in their fixed order (Drum 1,
-    // Drum 2, Drum 3, Snare, Cymbal, Hi-Hat), then the folderless entries
-    // alphabetically below.
-    for (int v = 0; v < (int) (sizeof(kDestinationVoices) / sizeof(kDestinationVoices[0])); ++v)
+    // Destination menus put the voices first in slot order, with each voice's
+    // sections and entries reflecting its currently assigned engine, then the
+    // folderless entries alphabetically below.
+    for (int slot = 0; slot < 6; ++slot)
     {
-        const auto& voice = kDestinationVoices[v];
-        PopupMenu voiceMenu;
-        std::vector<int> sectionOrder;
-        for (int s = 0; s < voice.sectionCount; ++s)
-            sectionOrder.push_back(s);
-        std::stable_sort(sectionOrder.begin(), sectionOrder.end(), [&voice](int a, int b)
-        {
-            return String(voice.sections[a].name).compareIgnoreCase(
-                       String(voice.sections[b].name)) < 0;
-        });
+        const int engine = engines[(size_t) slot];
+        const auto entries = schlag::voiceDestinationEntries(slot, engine, false);
+        if (entries.empty())
+            continue;
 
-        for (int sectionIndex : sectionOrder)
+        PopupMenu voiceMenu;
+        std::vector<String> sectionNames;
+        for (const auto& entry : entries)
+            if (std::find(sectionNames.begin(), sectionNames.end(), entry.section)
+                == sectionNames.end())
+                sectionNames.push_back(entry.section);
+        std::stable_sort(sectionNames.begin(), sectionNames.end(),
+                         [](const String& a, const String& b)
+                         {
+                             return a.compareIgnoreCase(b) < 0;
+                         });
+
+        for (const auto& sectionName : sectionNames)
         {
-            const auto& section = voice.sections[sectionIndex];
+            std::vector<const schlag::VoiceDestinationEntry*> items;
+            for (const auto& entry : entries)
+                if (entry.section == sectionName)
+                    items.push_back(&entry);
+            std::stable_sort(items.begin(), items.end(),
+                             [](const auto* a, const auto* b)
+                             {
+                                 return a->label.compareIgnoreCase(b->label) < 0;
+                             });
             PopupMenu sectionMenu;
-            std::vector<int> itemOrder;
-            for (int i = 0; i < section.count; ++i)
-                itemOrder.push_back(i);
-            std::stable_sort(itemOrder.begin(), itemOrder.end(), [&def, &voice, &section](int a, int b)
+            for (const auto* entry : items)
             {
-                const int ia = voice.start + section.first + a;
-                const int ib = voice.start + section.first + b;
-                return destinationChoiceName(def, ia).compareIgnoreCase(
-                           destinationChoiceName(def, ib)) < 0;
-            });
-            for (int offset : itemOrder)
-                addChoice(sectionMenu, voice.start + section.first + offset);
-            voiceMenu.addSubMenu(String(section.name), sectionMenu);
+                const int choice = schlag::modTargetChoiceForParam(slot, entry->param);
+                if (choice < 0 || choice >= (int) def.choices.size())
+                    continue;
+                sectionMenu.addItem(choice + 1, entry->label, true,
+                                    choice == currentIndex);
+            }
+            if (sectionMenu.getNumItems() > 0)
+                voiceMenu.addSubMenu(sectionName, sectionMenu);
         }
-        menu.addSubMenu(String(voice.name), voiceMenu);
+        if (voiceMenu.getNumItems() > 0)
+            menu.addSubMenu(schlag::voiceDestinationFolderLabel(slot, engine),
+                            voiceMenu);
     }
 
     std::vector<int> leaves { 0 };
@@ -493,6 +452,90 @@ void sortPresetBrowserFolder(polyui::BrowserFolderNode& node)
     std::sort(node.folders.begin(), node.folders.end(), byName);
     for (auto& folder : node.folders)
         sortPresetBrowserFolder(folder);
+}
+
+// Short hover tooltips for the voice controls (FM and MOD sections).
+String voiceControlTooltipForParam (int paramIndex)
+{
+    switch (paramIndex)
+    {
+        // FM section (Drum 1-3): FM Wave, FM Amt, FM Freq, FM Mode.
+        case 20:
+        case 21:
+        case 22:
+            return "Waveform of the FM oscillator.";
+        case 82:
+        case 84:
+        case 86:
+            return "Modulation depth in FM mode, or balance between both oscillators in Mix mode.";
+        case 83:
+        case 85:
+        case 87:
+            return "Tuning of the FM oscillator relative to the base note.";
+        case 134:
+        case 135:
+        case 136:
+            return "FM modulates the main oscillator; Mix blends both oscillators at their own pitches.";
+
+        // MOD section: Pitch Dec, Pitch Slp, Pitch Amt, Velo Dest/Amt/Vol.
+        case 70:
+        case 71:
+        case 72:
+        case 73:
+            return "Decay time of the pitch modulation envelope.";
+        case 78:
+        case 79:
+        case 80:
+        case 81:
+            return "Curve of the pitch modulation envelope.";
+        case 74:
+        case 75:
+        case 76:
+        case 77:
+            return "Depth of the pitch modulation envelope.";
+        case 149:
+        case 150:
+        case 151:
+        case 152:
+        case 153:
+        case 154:
+            return "Parameter that note velocity modulates.";
+        case 143:
+        case 144:
+        case 145:
+        case 146:
+        case 147:
+        case 148:
+            return "Depth of the velocity modulation to the selected destination.";
+        case 137:
+        case 138:
+        case 139:
+        case 140:
+        case 141:
+        case 142:
+            return "Turns velocity control of the voice volume on or off.";
+        default:
+            return {};
+    }
+}
+
+// Primary voice-page sections per the shared KLANG section highlighting
+// (OSC, AEG, FM, CLICK, FILTER, MOD); LFO, MIX, SCOPE and VOICE MIXER are
+// secondary.
+bool isPrimaryVoiceSectionGroup (int group)
+{
+    return group == 0 || group == 1 || group == 2 || group == 3 || group == 4
+           || group == 5;
+}
+
+// Dropdowns that sit without a caption heading: Filter Type, and the wave
+// selectors of OSC, FM and CLICK (they only take the 28 px combo height).
+bool isCaptionlessChoiceParam (int paramIndex)
+{
+    return (paramIndex >= 191 && paramIndex <= 196)
+           || (paramIndex >= 1 && paramIndex <= 7)
+           || (paramIndex >= 20 && paramIndex <= 26)
+           || (paramIndex >= 203 && paramIndex <= 208);
 }
 
 constexpr int kPatternSetIdBase = 1000;
@@ -880,6 +923,38 @@ void MixerCurveOverlay::apply(const MouseEvent& e)
     lastIndex = index;
 }
 
+// Single latched on/off button face (LFO Sync, Velo>Vol): one rounded button
+// whose active state is bold on the lighter fill instead of an Off|On pair.
+void paintSingleToggleButton(Graphics& g, Rectangle<int> bounds, bool on,
+                             const String& text, float fontReferenceHeight)
+{
+    if (bounds.getWidth() <= 1 || bounds.getHeight() <= 1)
+        return;
+
+    const auto r = bounds.toFloat();
+    const auto toggleHeight =
+        jmin(designtokens::typography::toggleMax,
+             fontReferenceHeight * designtokens::typography::heightRatio);
+    const auto font = Font(klangfont::options(toggleHeight,
+                                              on ? Font::bold : Font::plain));
+
+    g.setColour(on ? buttonActiveFill() : buttonFill());
+    g.fillRoundedRectangle(r, geometry::radiusControl);
+    g.setColour(on ? segmented::activeBorder : segmented::inactiveBorder);
+    g.drawRoundedRectangle(r.reduced(0.5f), geometry::radiusControl,
+                           geometry::strokeHairline);
+    if (on)
+    {
+        g.setColour(color::border::bevelTop);
+        g.drawHorizontalLine((int) std::round(r.getY()) + 1,
+                             r.getX() + 1.0f, r.getRight() - 1.0f);
+    }
+
+    g.setFont(font);
+    g.setColour(on ? segmented::activeText : segmented::inactiveText);
+    g.drawFittedText(text, bounds, Justification::centred, 1, 0.8f);
+}
+
 LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
                              const String& paramIdIn, const String& labelText)
     : paramId(paramIdIn)
@@ -889,14 +964,26 @@ LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
     label.setJustificationType(Justification::centredLeft);
     addAndMakeVisible(label);
 
-    toggle = std::make_unique<MacroSixToggle>(state, paramId, "");
-    toggle->setLabelVisible(false);
-    addAndMakeVisible(*toggle);
-
     StringArray choiceNames;
-    if (auto* choice = dynamic_cast<AudioParameterChoice*>(state.getParameter(paramId)))
+    auto* choice = dynamic_cast<AudioParameterChoice*>(state.getParameter(paramId));
+    if (choice != nullptr)
         choiceNames = choice->choices;
-    overlay = std::make_unique<DisplayOverlay>(choiceNames);
+    choiceParam = choice;
+    singleButtonMode = choiceNames.size() == 2
+                       && choiceNames[0].equalsIgnoreCase("Off")
+                       && choiceNames[1].equalsIgnoreCase("On");
+
+    if (singleButtonMode)
+    {
+        setMouseCursor(MouseCursor::PointingHandCursor);
+    }
+    else
+    {
+        toggle = std::make_unique<MacroSixToggle>(state, paramId, "");
+        toggle->setLabelVisible(false);
+        addAndMakeVisible(*toggle);
+    }
+    overlay = std::make_unique<DisplayOverlay>(choiceNames, singleButtonMode);
     addAndMakeVisible(*overlay);
     overlay->setVisible(false);
 
@@ -911,6 +998,8 @@ LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
                 baseIndex = roundToInt(v);
                 overlay->setDisplayIndex(displayIndex);
                 overlay->setVisible(displayIndex >= 0 && displayIndex != baseIndex);
+                if (singleButtonMode)
+                    repaint();
             },
             nullptr);
         baseAttachment->sendInitialUpdate();
@@ -921,9 +1010,30 @@ void LabeledToggle::resized()
 {
     auto r = getLocalBounds();
     label.setBounds(r.removeFromTop(designtokens::choiceLabelHeight));
-    toggle->setBounds(r.removeFromTop(designtokens::choiceBoxHeight));
+    switchBounds = r.removeFromTop(designtokens::choiceBoxHeight);
+    if (toggle != nullptr)
+        toggle->setBounds(switchBounds);
     if (overlay != nullptr)
-        overlay->setBounds(toggle->getBounds());
+        overlay->setBounds(switchBounds);
+}
+
+void LabeledToggle::paint(Graphics& g)
+{
+    if (! singleButtonMode)
+        return;
+    paintSingleToggleButton(g, switchBounds, baseIndex > 0,
+                            baseIndex > 0 ? "On" : "Off", (float) getHeight());
+}
+
+void LabeledToggle::mouseDown(const MouseEvent& e)
+{
+    if (! singleButtonMode || choiceParam == nullptr
+        || ! switchBounds.contains(e.getPosition()))
+        return;
+    if (userEditStart != nullptr)
+        userEditStart();
+    choiceParam->setValueNotifyingHost(
+        choiceParam->convertTo0to1(baseIndex > 0 ? 0.0f : 1.0f));
 }
 
 void LabeledToggle::setDisplayIndex(int index)
@@ -938,12 +1048,14 @@ void LabeledToggle::setDisplayIndex(int index)
 
 void LabeledToggle::setOnUserEditStart(std::function<void()> callback)
 {
+    userEditStart = callback;
     if (toggle != nullptr)
         toggle->onUserEditStart = std::move(callback);
 }
 
-LabeledToggle::DisplayOverlay::DisplayOverlay(StringArray choiceNames)
-    : names(std::move(choiceNames))
+LabeledToggle::DisplayOverlay::DisplayOverlay(StringArray choiceNames,
+                                              bool singleButton)
+    : names(std::move(choiceNames)), singleButtonMode(singleButton)
 {
     setInterceptsMouseClicks(false, false);
     setVisible(false);
@@ -967,6 +1079,14 @@ void LabeledToggle::DisplayOverlay::paint(Graphics& g)
     const auto r = getLocalBounds().toFloat();
     if (r.getWidth() <= 1.0f || r.getHeight() <= 1.0f)
         return;
+
+    if (singleButtonMode)
+    {
+        paintSingleToggleButton(g, getLocalBounds(), displayIndex > 0,
+                                displayIndex > 0 ? "On" : "Off",
+                                (float) getHeight());
+        return;
+    }
 
     const bool second = displayIndex > 0;
     const auto toggleHeight =
@@ -1080,62 +1200,9 @@ void LfoSyncToggle::setDisplayIndex(int index)
 
 void LfoSyncToggle::paint(Graphics& g)
 {
-    const auto r = switchBounds.toFloat();
-    if (r.getWidth() <= 1.0f || r.getHeight() <= 1.0f)
-        return;
-
-    const bool second = isSyncOn();
-    const auto toggleHeight =
-        jmin(designtokens::typography::toggleMax,
-             (float) getHeight() * designtokens::typography::heightRatio);
-    const auto normalFont = Font(klangfont::options(toggleHeight));
-    const auto boldFont = Font(klangfont::options(toggleHeight, Font::bold));
-    const String names[2] = { "Off", "On" };
-
-    Graphics::ScopedSaveState ss(g);
-    Path clip;
-    clip.addRoundedRectangle(r, geometry::radiusControl);
-    g.reduceClipRegion(clip);
-
-    g.setColour(buttonFill());
-    g.fillRect(r);
-
-    const float cellW = r.getWidth() * 0.5f;
-    for (int i = 0; i < 2; ++i)
-    {
-        const auto cell = Rectangle<float>(
-            r.getX() + (float) i * cellW, r.getY(), cellW, r.getHeight());
-        const bool active = (i == 1) == second;
-
-        if (active)
-        {
-            g.setColour(buttonActiveFill());
-            g.fillRect(cell);
-            g.setColour(segmented::activeBorder);
-            g.drawRect(cell.reduced(0.5f), geometry::strokeHairline);
-            g.setColour(color::border::bevelTop);
-            g.drawHorizontalLine((int) std::round(cell.getY()) + 1,
-                                 cell.getX() + 1.0f,
-                                 cell.getRight() - 1.0f);
-        }
-
-        if (i > 0)
-        {
-            g.setColour(color::border::hairline);
-            g.drawVerticalLine((int) std::round(cell.getX()),
-                               r.getY(), r.getBottom());
-        }
-
-        g.setFont(active ? boldFont : normalFont);
-        g.setColour(active ? segmented::activeText
-                           : segmented::inactiveText);
-        g.drawFittedText(names[i], cell.toNearestInt(),
-                         Justification::centred, 1, 0.8f);
-    }
-
-    g.setColour(color::border::hairline);
-    g.drawRoundedRectangle(r.reduced(0.5f), geometry::radiusControl,
-                           geometry::strokeHairline);
+    const bool on = isSyncOn();
+    paintSingleToggleButton(g, switchBounds, on, on ? "On" : "Off",
+                            (float) getHeight());
 }
 
 void LfoSyncToggle::mouseDown(const MouseEvent& e)
@@ -1332,6 +1399,18 @@ void VoiceTabButton::paintButton(Graphics& g, bool highlighted, bool down)
     else
         g.setColour(lightBackground ? accent : color::text::primaryWhite);
     g.drawFittedText(getButtonText(), r.reduced(2, 0), Justification::centred, 1, 0.7f);
+
+    // Keep the active-page underline visible while the signal/MIDI highlight
+    // washes over the title.
+    if (getToggleState())
+    {
+        const float width =
+            (float) GlyphArrangement::getStringWidth(font, getButtonText());
+        g.setColour(color::text::primaryWhite);
+        g.fillRect(Rectangle<float>((float) r.getCentreX() - width * 0.5f,
+                                    (float) r.getBottom() - 5.0f,
+                                    width, 2.0f));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1353,6 +1432,7 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
         animationMode = juce::jlimit (0, 2, schlag::loadGuiStateInt ("animationMode", 2));
         aegAnimationOn = schlag::loadGuiStateInt ("aegAnim", 0) != 0;
         filterAnimationOn = schlag::loadGuiStateInt ("filterAnim", 0) != 0;
+        voiceViewFollowsMidi = schlag::loadGuiStateInt ("voiceViewFollowsMidi", 0) != 0;
     }
    #else
     juce::ignoreUnused (controller);
@@ -1441,7 +1521,16 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
         [this] { beginImportPreset(); },
         [this] { beginImportFolder(); },
         [this] { beginImportLxr01(); },
-        [this] { scanSampleFolder(); });
+        [this] { scanSampleFolder(); },
+        voiceViewFollowsMidi,
+        [this](bool enabled)
+        {
+            setVoiceViewFollow (enabled);
+           #if ! defined (SCHLAG_DISABLE_SAVED_UI_SETTINGS)
+            if (controller != nullptr)
+                schlag::writeGuiStateProperty ("voiceViewFollowsMidi", enabled ? 1 : 0);
+           #endif
+        });
     addChildComponent(*settingsPage);
     settingsPage->setBounds(designtokens::edgeMargin, kBodyTop,
                             kContentRight - designtokens::edgeMargin, kBodyHeight);
@@ -1465,6 +1554,7 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
        #endif
     };
     applyGraphAnimationSettings();
+    initVoiceFollowTracking();
 
     missingSamplesOverlay = std::make_unique<MissingSamplesOverlay>(
         apvts,
@@ -1480,25 +1570,12 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
 
     setSize(kEditorW, kEditorH);
     setPage(0);
+    refreshVoiceEngineUi();
     syncMidiSoloVoice();
     updateVisualCurves();
 
-    // KLANG-style hover card for the closed preset dropdown: shows the
-    // description stored with the current preset.
-    hoverExplanationTips = std::make_unique<polyui::HoverExplanationTipController>(*this);
-    hoverExplanationTips->addAnchor(
-        &presetBox,
-        [this]
-        {
-            if (isComboTextTruncated (presetBox))
-                return presetBox.getText();
-            return currentPresetDescription.isNotEmpty()
-                       ? currentPresetDescription
-                       : juce::String ("Load preset");
-        },
-        [this] { return juce::jmax (220, saveAsButton.getRight() - presetBox.getX()); });
-    registerDropdownTooltipAnchors();
     updateCurrentPresetDescription();
+    setupHoverExplanationTips();
 
     // One-time warning when the startup/auto scan already skipped user WAVs
     // because all sample slots are full (not repeated on later rescans/timer).
@@ -1537,6 +1614,10 @@ void SchlagEditorComponent::timerCallback()
     if (controller == nullptr)
         return;
 
+    pollInputFollow();
+    refreshVoiceEngineUi();
+    refreshMixerSoloButtons();
+
     for (int i = 0; i < 6; ++i)
     {
         const float target = jlimit(0.0f, 1.0f, controller->getVoiceLevel(i));
@@ -1568,6 +1649,7 @@ void SchlagEditorComponent::timerCallback()
     updatePanEnabledState();
     updatePwmEnabledState();
     updateLfoSyncUi();
+    refreshDestinationMenuLabels();
     showPendingMissingSamples();
     refreshMorphPreview();
     updateVisualCurves();
@@ -1615,7 +1697,7 @@ void SchlagEditorComponent::refreshMorphPreview()
         for (auto& control : s.controls)
         {
             if (control.paramIndex < 0 || control.comp == nullptr)
-                continue;
+                continue; // alternate role params are not part of the morph set
             const auto* def = findParamDef (control.paramIndex);
             if (def == nullptr)
                 continue;
@@ -2054,16 +2136,13 @@ void SchlagEditorComponent::showPresetContextMenu(int entryId,
         kDelete = 32,
         kResetFactory = 33
     };
-    static const char* const voiceMenuNames[6] = {
-        "Load Drum 1", "Load Drum 2", "Load Drum 3",
-        "Load Snare", "Load Cymbal", "Load Hihat"
-    };
-
     juce::PopupMenu menu;
     menu.setLookAndFeel(&editorLookAndFeel());
     menu.addItem(kLoadAll, "Load all");
+    const auto engines = schlag::voiceEnginesFromApvts (apvts);
     for (int v = 0; v < 6; ++v)
-        menu.addItem(kLoadVoiceFirst + v, voiceMenuNames[v]);
+        menu.addItem(kLoadVoiceFirst + v,
+                     String("Load ") + schlag::voiceEngineTabTitle (v, engines[(size_t) v]));
     const bool embeddedPreset = info.kind != schlag::PresetInfo::Kind::UserPreset;
     menu.addItem(kLoadPattern, "Load Pattern", ! locations.empty());
     menu.addSeparator();
@@ -2425,7 +2504,7 @@ void SchlagEditorComponent::refreshOscWaveChoices()
     {
         for (auto& control : section.controls)
         {
-            if (! schlag::isOscWaveParamIndex (control.paramIndex))
+            if (! control.waveChoice)
                 continue;
             auto* choiceComp = dynamic_cast<MacroSixChoice*> (control.comp.get());
             if (choiceComp == nullptr)
@@ -2442,13 +2521,48 @@ void SchlagEditorComponent::refreshOscWaveChoices()
             const int firstFreeSlot = schlag::kOscWaveStockCount + sampleCount;
             for (int item = firstFreeSlot; item < box->getNumItems(); ++item)
                 box->setItemEnabled (box->getItemId (item), false);
-            const auto* raw = apvts.getRawParameterValue (
-                "p" + String (control.paramIndex));
+            const auto* raw = apvts.getRawParameterValue (control.paramId);
             const int selected = raw != nullptr
                                      ? (int) std::lround ((double) raw->load())
                                      : 0;
             box->setSelectedItemIndex (
                 juce::jlimit (0, names.size() - 1, selected),
+                juce::dontSendNotification);
+        }
+    }
+}
+
+void SchlagEditorComponent::refreshDestinationMenuLabels()
+{
+    const auto engines = schlag::voiceEnginesFromApvts (apvts);
+    for (auto& section : sections)
+    {
+        for (auto& control : section.controls)
+        {
+            const int index = control.paramIndex;
+            const bool destination = (index >= 149 && index <= 154)
+                                     || (index >= 167 && index <= 172);
+            if (! destination)
+                continue;
+            auto* choiceComp = dynamic_cast<MacroSixChoice*> (control.comp.get());
+            if (choiceComp == nullptr)
+                continue;
+            auto* box = dynamic_cast<juce::ComboBox*> (&choiceComp->comboBox());
+            if (box == nullptr)
+                continue;
+            const auto* def = findParamDef (index);
+            if (def == nullptr || def->choices.empty())
+                continue;
+            box->clear (juce::dontSendNotification);
+            for (int i = 0; i < (int) def->choices.size(); ++i)
+                box->addItem (schlag::destinationChoiceDisplayLabel (i, def, engines),
+                              i + 1);
+            const auto* raw = apvts.getRawParameterValue (control.paramId);
+            const int selected = raw != nullptr
+                                     ? (int) std::lround ((double) raw->load())
+                                     : 0;
+            box->setSelectedItemIndex (
+                juce::jlimit (0, (int) def->choices.size() - 1, selected),
                 juce::dontSendNotification);
         }
     }
@@ -2943,6 +3057,82 @@ void SchlagEditorComponent::refreshGraphAnimations()
         filterCurve.updateLiveSpectrum (*controller, currentVoice);
 }
 
+void SchlagEditorComponent::showVoiceTypeMenu(Component& target)
+{
+    PopupMenu menu;
+    menu.setLookAndFeel(&editorLookAndFeel());
+    const int current = schlag::voiceEngineForSlot(apvts, currentVoice);
+    for (int i = 0; i < schlag::kNumVoiceEngines; ++i)
+        menu.addItem(i + 1, schlag::voiceEngineName(i), true, i == current);
+    Component::SafePointer<SchlagEditorComponent> safeThis(this);
+    const int slot = currentVoice;
+    menu.showMenuAsync(
+        PopupMenu::Options().withTargetComponent(&target).withMinimumWidth(150),
+        [safeThis, slot](int result)
+        {
+            if (safeThis != nullptr && result > 0)
+                safeThis->setVoiceEngine(slot, result - 1);
+        });
+}
+
+void SchlagEditorComponent::setVoiceEngine(int slot, int engine)
+{
+    if (slot < 0 || slot >= 6 || engine < 0 || engine >= schlag::kNumVoiceEngines)
+        return;
+    const int current = schlag::voiceEngineForSlot(apvts, slot);
+    if (current == engine)
+        return;
+
+    if (apvts.undoManager != nullptr)
+        apvts.undoManager->beginNewTransaction("Change Voice Engine");
+    schlag::resetVoiceSlotToEngineDefaults(apvts, slot, engine);
+    if (auto* param = apvts.getParameter(schlag::voiceEngineParamId(slot)))
+        param->setValueNotifyingHost(param->convertTo0to1((float) engine));
+    schlag::sanitizeDestinationsForAllEngines(apvts);
+    apvts.copyState();
+
+    refreshVoiceEngineUi();
+}
+
+void SchlagEditorComponent::refreshVoiceEngineUi()
+{
+    bool changed = false;
+    for (int slot = 0; slot < 6; ++slot)
+    {
+        const int engine = schlag::voiceEngineForSlot(apvts, slot);
+        if (displayedVoiceEngines[(size_t) slot] != engine)
+        {
+            displayedVoiceEngines[(size_t) slot] = engine;
+            changed = true;
+            if (auto* tab = voiceTabs[(size_t) slot])
+                tab->setButtonText(
+                    schlag::voiceEngineTabTitle(slot, engine));
+        }
+    }
+    if (! changed)
+        return;
+
+    for (int slot = 0; slot < 6
+                       && slot < (int) mixerCaptionLabels.size(); ++slot)
+        if (auto* label = mixerCaptionLabels[(size_t) slot].get())
+            label->setText (schlag::voiceEngineMixerCaption (
+                                slot, displayedVoiceEngines[(size_t) slot]),
+                            dontSendNotification);
+
+    if (fxOverlay != nullptr)
+        fxOverlay->refreshVoiceEngines();
+    if (seqPage != nullptr)
+        seqPage->refreshVoiceEngines();
+    if (morphPage != nullptr)
+        morphPage->refreshVoiceLabels();
+
+    updateTabs();
+    resized();
+    rebuildVoiceControls();
+    updateVisualCurves();
+    refreshGraphAnimations();
+}
+
 void SchlagEditorComponent::setVoice(int voice)
 {
     currentVoice = jlimit(0, 5, voice);
@@ -2964,6 +3154,116 @@ void SchlagEditorComponent::setMidiSoloActive(bool shouldBeActive)
         controller->setMidiSolo (midiSoloActive);
     updateMidiSoloHighlights();
     midiSoloButton.repaint();
+}
+
+void SchlagEditorComponent::setVoiceViewFollow(bool shouldFollow)
+{
+    if (voiceViewFollowsMidi == shouldFollow)
+    {
+        if (settingsPage != nullptr)
+            settingsPage->setVoiceViewFollow (shouldFollow);
+        return;
+    }
+    voiceViewFollowsMidi = shouldFollow;
+    if (settingsPage != nullptr)
+        settingsPage->setVoiceViewFollow (shouldFollow);
+    // Start from the current parameter values so switching the option on
+    // never reacts to stale differences.
+    for (size_t i = 0; i < voiceFollowParams.size(); ++i)
+        voiceFollowLastValues[i] = voiceFollowParams[i].value->load();
+}
+
+void SchlagEditorComponent::initVoiceFollowTracking()
+{
+    voiceFollowParams.clear();
+    voiceFollowLastValues.clear();
+
+    // Voice-page parameters map to their voice via the mock voice pages.
+    // Parameters shared by several voices cannot identify a single voice and
+    // are skipped.
+    const auto& pages = mockVoicePages();
+    std::map<int, int> owner;
+    for (int v = 0; v < (int) pages.size() && v < 6; ++v)
+        for (const auto& sub : pages[(size_t) v])
+            for (const auto& slot : sub)
+            {
+                if (slot.param < 0)
+                    continue;
+                auto it = owner.find (slot.param);
+                if (it == owner.end())
+                    owner[slot.param] = v;
+                else if (it->second != v)
+                    it->second = -1;
+            }
+
+    std::array<std::set<String>, 6> ids;
+    for (const auto& entry : owner)
+        if (entry.second >= 0)
+            ids[(size_t) entry.second].insert ("p" + String (entry.first));
+
+    for (int v = 0; v < 6; ++v)
+    {
+        const String suffix = String (v + 1);
+        ids[(size_t) v].insert ("p" + String (kMixerVolumeParam[v]));
+        ids[(size_t) v].insert ("sendDelay" + suffix);
+        ids[(size_t) v].insert ("sendRing" + suffix);
+        ids[(size_t) v].insert ("sendVerb" + suffix);
+        ids[(size_t) v].insert ("voiceMorph" + suffix);
+        ids[(size_t) v].insert ("voiceOut" + suffix);
+
+        for (const auto& id : ids[(size_t) v])
+            if (auto* value = apvts.getRawParameterValue (id))
+            {
+                voiceFollowParams.push_back ({ value, v });
+                voiceFollowLastValues.push_back (value->load());
+            }
+    }
+}
+
+void SchlagEditorComponent::pollInputFollow()
+{
+    if (controller == nullptr)
+        return;
+
+    const int followVoice = controller->takeMidiFollowVoice();
+    if (voiceViewFollowsMidi && followVoice >= 0 && followVoice <= 5)
+    {
+        for (size_t i = 0; i < voiceFollowParams.size(); ++i)
+            voiceFollowLastValues[i] = voiceFollowParams[i].value->load();
+        if (currentPage != 0 || currentVoice != followVoice)
+            setVoice (followVoice);
+        return;
+    }
+
+    if (voiceFollowParams.empty())
+        return;
+
+    std::array<bool, 6> changed {};
+    int changedVoices = 0;
+    for (size_t i = 0; i < voiceFollowParams.size(); ++i)
+    {
+        const float now = voiceFollowParams[i].value->load();
+        if (std::abs (now - voiceFollowLastValues[i]) > 1.0e-6f)
+        {
+            voiceFollowLastValues[i] = now;
+            const int v = voiceFollowParams[i].voice;
+            if (! changed[(size_t) v])
+            {
+                changed[(size_t) v] = true;
+                ++changedVoices;
+            }
+        }
+    }
+
+    if (! voiceViewFollowsMidi || changedVoices != 1)
+        return;
+
+    for (int v = 0; v < 6; ++v)
+        if (changed[(size_t) v] && (currentPage != 0 || currentVoice != v))
+        {
+            setVoice (v);
+            return;
+        }
 }
 
 void SchlagEditorComponent::syncMidiSoloVoice()
@@ -3174,12 +3474,13 @@ void SchlagEditorComponent::updatePasteButtonState()
 
 void SchlagEditorComponent::applyHiHatOpenLabelColour()
 {
-    if (currentVoice != 5)
+    if (currentVoice != 5
+        || schlag::voiceEngineForSlot(apvts, currentVoice) != schlag::voiceEngineHiHat)
         return;
     const auto red = klangtheme::color::accent::red;
     for (auto& s : sections)
     {
-        if (s.group != 0)
+        if (s.group != 1)
             continue;
         for (auto& c : s.controls)
         {
@@ -3243,12 +3544,16 @@ void SchlagEditorComponent::updateVisualCurves()
     static constexpr int kFilterDriveParam[6] = { 128, 129, 130, 131, 132, 133 };
 
     const int v = currentVoice;
+    const int engine = schlag::voiceEngineForSlot (apvts, v);
     const int attack = effective (kAegAttackParam[(size_t) v]);
     const int decay = effective (kAegDecayParam[(size_t) v]); // Hi-Hat closed = p60
-    const int openDecay = v == 5 ? effective (61) : decay;     // Hi-Hat open = p61
+    const int openDecay = (engine == schlag::voiceEngineHiHat && v == 5)
+                              ? effective (61) : decay;     // Hi-Hat open = p61
     const int slope = effective (kAegSlopeParam[(size_t) v]);
-    const int repeatParam = v == 3 ? 68 : (v == 4 ? 69 : -1);
-    const int repeat = repeatParam >= 0 ? effective (repeatParam) : 0;
+    int repeat = 0;
+    if (engine == schlag::voiceEngineSnare || engine == schlag::voiceEngineCymbal)
+        repeat = std::clamp ((int) std::lround ((double) raw (
+                                 schlag::voiceRoleParamId (v, engine, 6))), 0, 127);
 
     const int filterType = std::clamp (effective (kFilterTypeParam[(size_t) v]), 0, 7);
     const int filterFreq = effective (kFilterFreqParam[(size_t) v]);
@@ -3342,20 +3647,21 @@ void SchlagEditorComponent::paint(Graphics& g)
                redoButton.getWidth() + 8, 12, Justification::centred, false);
 
     // Header knob captions (value while dragging).
-    const MacroSixKnob* headerKnobs[4] = { masterTuneKnob.get(),
+    const MacroSixKnob* headerKnobs[5] = { masterTuneKnob.get(),
                                            sampleRateKnob.get(),
+                                           morphKnob.get(),
                                            filterKnob.get(),
                                            masterVolumeKnob.get() };
-    static const char* const knobCaptions[4] = { "TUNE", "SMP RATE",
+    static const char* const knobCaptions[5] = { "TUNE", "SMP RATE", "MORPH",
                                                  "FILTER", "MASTER" };
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         if (headerKnobs[i] == nullptr)
             continue;
         const auto& text = headerKnobDragText[(size_t) i].isNotEmpty()
                                ? headerKnobDragText[(size_t) i]
                                : String(knobCaptions[i]);
-        g.drawText(text, headerKnobs[i]->getX() - 6, 38,
+        g.drawText(text, headerKnobs[i]->getX() - 6, 45,
                    headerKnobs[i]->getWidth() + 12, 12,
                    Justification::centred, false);
     }
@@ -3406,6 +3712,58 @@ void SchlagEditorComponent::paint(Graphics& g)
     }
 }
 
+void SchlagEditorComponent::paintOverChildren(Graphics& g)
+{
+    if (! editorUsesNewTheme() || currentPage != 0)
+        return;
+    if ((missingSamplesOverlay != nullptr && missingSamplesOverlay->isVisible())
+        || (presetBrowser != nullptr && presetBrowser->isVisible())
+        || (presetDialog != nullptr && presetDialog->isVisible()))
+        return;
+
+    const auto tint = [&g](Rectangle<int> bounds, Colour colour, float alpha)
+    {
+        if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0)
+            return;
+        g.setColour(colour.withAlpha(alpha));
+        g.fillRoundedRectangle(bounds.toFloat(),
+                               klangtheme::geometry::radiusPanel);
+    };
+
+    if (currentTheme == polytheme::themePaper)
+    {
+        // Cream: brighten the primary frames (setPrimarySection) and dim the
+        // secondary sections by 10 % like the shared KLANG V05 design.
+        const auto& dim = klangtheme::sectionHighlight::creamDim;
+        const float alpha = klangtheme::sectionHighlight::creamDimAlpha;
+        for (const auto& s : sections)
+            if (s.visible && s.frame != nullptr
+                && ! isPrimaryVoiceSectionGroup (s.group))
+                tint (s.frame->getBounds(), dim, alpha);
+        if (scopeSection != nullptr)
+            tint (scopeSection->getBounds(), dim, alpha);
+        if (mixerFrame != nullptr)
+            tint (mixerFrame->getBounds(), dim, alpha);
+    }
+    else if (currentTheme == polytheme::themeMidDark
+             || currentTheme == polytheme::themeDark)
+    {
+        // Dark / Mid-Dark: lift the primary sections with the section tint so
+        // frames, buttons and knobs move together.
+        const bool midDark = currentTheme == polytheme::themeMidDark;
+        const auto colour = midDark
+                                ? klangtheme::sectionHighlight::midDarkTint
+                                : klangtheme::sectionHighlight::darkTint;
+        const float alpha = midDark
+                                ? klangtheme::sectionHighlight::midDarkAlpha
+                                : klangtheme::sectionHighlight::darkAlpha;
+        for (const auto& s : sections)
+            if (s.visible && s.frame != nullptr
+                && isPrimaryVoiceSectionGroup (s.group))
+                tint (s.frame->getBounds(), colour, alpha);
+    }
+}
+
 void SchlagEditorComponent::mouseDown(const MouseEvent& e)
 {
     // Click on the title / subtitle area toggles Dark <-> Paper, like KLANG.
@@ -3436,18 +3794,42 @@ void SchlagEditorComponent::resized()
                             - (float) pageToggles.size() * toggleWidth;
     const float tabGap = jlimit(10.0f, 22.0f, available / 11.0f);
     constexpr int soloButtonH = 18;
+    const int col2Right = designtokens::edgeMargin + 2 * designtokens::columnWidth
+                          + designtokens::columnGap;
+    const int col3Left = designtokens::edgeMargin
+                         + 2 * (designtokens::columnWidth + designtokens::columnGap);
+
+    // Voice tabs (column 1 area): size their gaps so HIHAT stops before the
+    // right-aligned SOLO KEYS button, which ends at the end of column 2.
+    float voiceTextW = 0.0f;
+    for (int i = 0; i < 6; ++i)
+        if (auto* tab = allTabs[(size_t) i].get())
+            voiceTextW += GlyphArrangement::getStringWidth(boldTabFont,
+                                                           tab->getButtonText());
+    const int soloX = col2Right - roundToInt(soloButtonW);
+    const float voiceGap = jlimit(
+        6.0f, tabGap,
+        ((float) soloX - 12.0f - (float) designtokens::edgeMargin - voiceTextW) / 5.0f);
     float cursorX = (float) designtokens::edgeMargin;
-    for (int i = 0; i < 10; ++i)
+    for (int i = 0; i < 6; ++i)
     {
-        // SOLO KEYS sits directly after HIHAT, before the FX page tab.
-        if (i == 6)
+        if (auto* tab = allTabs[(size_t) i].get())
         {
-            midiSoloButton.setBounds(
-                roundToInt(cursorX),
-                kTopBarHeight + (kNavRowHeight - soloButtonH) / 2,
-                roundToInt(soloButtonW), soloButtonH);
-            cursorX += soloButtonW + tabGap;
+            const float textW = GlyphArrangement::getStringWidth(
+                boldTabFont, tab->getButtonText());
+            tab->setBounds(roundToInt(cursorX) - 10, kTopBarHeight,
+                           roundToInt(textW) + 20, kNavRowHeight);
+            cursorX += textW + voiceGap;
         }
+    }
+    midiSoloButton.setBounds(soloX,
+                             kTopBarHeight + (kNavRowHeight - soloButtonH) / 2,
+                             roundToInt(soloButtonW), soloButtonH);
+    // FX, SEQ and MORPH start at the left edge of column 3 (the FX toggle bar
+    // is flush with the column's left edge); SETTINGS sits right.
+    cursorX = (float) col3Left;
+    for (int i = 6; i < 9; ++i)
+    {
         if (i >= 6 && i < 6 + (int) pageToggles.size())
         {
             if (auto* toggle = pageToggles[(size_t) (i - 6)].get())
@@ -3461,58 +3843,73 @@ void SchlagEditorComponent::resized()
         {
             const float textW = GlyphArrangement::getStringWidth(
                 boldTabFont, tab->getButtonText());
-            const int w = roundToInt(textW) + 20;
             tab->setBounds(roundToInt(cursorX) - 10, kTopBarHeight,
-                           w, kNavRowHeight);
+                           roundToInt(textW) + 20, kNavRowHeight);
             cursorX += textW + tabGap;
         }
     }
+    if (auto* settingsTab = allTabs[9].get())
+    {
+        const float textW = GlyphArrangement::getStringWidth(
+            boldTabFont, settingsTab->getButtonText());
+        const float textX = (float) kContentRight - textW;
+        if (pageToggles.size() >= 4)
+            if (auto* toggle = pageToggles[3].get())
+                toggle->setBounds(roundToInt(textX) - roundToInt(toggleWidth),
+                                  kTopBarHeight, roundToInt(toggleWidth),
+                                  kNavRowHeight);
+        settingsTab->setBounds(roundToInt(textX) - 10, kTopBarHeight,
+                               roundToInt(textW) + 20, kNavRowHeight);
+    }
 
-    // First header row: compacted to the width of the three content columns
-    // (x 18 .. 722); all buttons/dropdown share one baseline (y 8..36).
-    undoButton.setBounds(170, 8, 24, 28);
-    redoButton.setBounds(198, 8, 24, 28);
-    presetBox.setBounds(240, 8, 140, 28);
-    prevPresetButton.setBounds(386, 8, 24, 28);
-    nextPresetButton.setBounds(414, 8, 24, 28);
-    saveButton.setBounds(442, 8, 36, 28);
-    saveAsButton.setBounds(484, 8, 48, 28);
+    // First header row: compacted to the content width; all buttons/dropdown
+    // share one baseline (y 8..36), the master knobs sit right-aligned.
+    // First header row follows the 4-column grid: Undo/Redo flush with the
+    // right edge of column 1 (ends at 242), preset dropdown + prev/next span
+    // column 2 (258..482), Save starts at the left edge of column 3 (498).
+    undoButton.setBounds(188, 16, 24, 28);
+    redoButton.setBounds(218, 16, 24, 28);
+    presetBox.setBounds(258, 16, 164, 28);
+    prevPresetButton.setBounds(428, 16, 24, 28);
+    nextPresetButton.setBounds(458, 16, 24, 28);
+    saveButton.setBounds(498, 16, 36, 28);
+    saveAsButton.setBounds(540, 16, 48, 28);
     if (masterTuneKnob != nullptr)
-        masterTuneKnob->setBounds(552, 4, 34, 36);
+        masterTuneKnob->setBounds(kContentRight - 221, 11, 34, 36);
     if (sampleRateKnob != nullptr)
-        sampleRateKnob->setBounds(591, 4, 34, 36);
+        sampleRateKnob->setBounds(kContentRight - 182, 11, 34, 36);
+    if (morphKnob != nullptr)
+        morphKnob->setBounds(kContentRight - 143, 11, 34, 36);
     if (filterKnob != nullptr)
-        filterKnob->setBounds(630, 4, 34, 36);
+        filterKnob->setBounds(kContentRight - 104, 11, 34, 36);
     if (masterVolumeKnob != nullptr)
-        masterVolumeKnob->setBounds(669, 4, 34, 36);
-    headerMeter.setBounds(706, 8, 14, 28);
+        masterVolumeKnob->setBounds(kContentRight - 65, 11, 34, 36);
+    headerMeter.setBounds(kContentRight - 16, 16, 14, 28);
 
     // Sections
     for (auto& s : sections)
         s.frame->setBounds(s.x, s.y, s.width, s.height);
 
-    // Voice mixer: directly below the last column-2 section (FILTER/MIX).
+    // Voice mixer: column 4, directly below LFO.
     if (mixerFrame != nullptr)
     {
         const int mixerX = designtokens::edgeMargin
-                           + 2 * (designtokens::columnWidth
+                           + 3 * (designtokens::columnWidth
                                   + designtokens::columnGap);
-        const int voiceBottom = kBodyTop + kBodyHeight - 6;
-        const int buttonY = voiceBottom - 28;
         int columnBottom = kBodyTop;
         for (const auto& s : sections)
-            if (s.visible && s.column == 2)
+            if (s.visible && s.column == 3)
                 columnBottom = jmax(columnBottom, s.y + s.height);
         const int mixerY = columnBottom + designtokens::sectionGap;
         const int mixerW = designtokens::columnWidth;
-        const int minMixerH = designtokens::contentTop + kMixerFaderH + 18;
-        const int mixerH = jmax(minMixerH,
-                                buttonY - designtokens::sectionGap - mixerY);
+        // VOICE MIXER: slightly taller than the compact minimum.
+        const int mixerH = designtokens::contentTop + kMixerFaderH + 18 + 48;
+        const int buttonY = kBodyTop + kBodyHeight - 6 - 28;
         mixerFrame->setBounds(mixerX, mixerY, mixerW, mixerH);
         layoutMixer();
 
-        // Load Voice / Copy Voice / Paste Voice sit under the Voice Mixer,
-        // flush with the common bottom edge. Load Voice is first (left) so the
+        // Load Voice / Copy Voice / Paste Voice sit at the common bottom edge
+        // (flush with LFO and SCOPE). Load Voice is first (left) so the
         // preset browser opens cleanly to its right.
         const int buttonW = 70;
         const int buttonGap = 7;
@@ -3636,7 +4033,15 @@ void SchlagEditorComponent::buildHeader()
     for (int i = 0; i < 6; ++i)
     {
         voiceTabs[(size_t) i] = allTabs[(size_t) i].get();
-        voiceTabs[(size_t) i]->onClick = [this, i] { setVoice(i); };
+        voiceTabs[(size_t) i]->onClick = [this, i]
+        {
+            // On the current voice, clicking its title again opens the
+            // voice-type dropdown; otherwise the tab switches the voice.
+            if (currentPage == 0 && currentVoice == i)
+                showVoiceTypeMenu(*voiceTabs[(size_t) i]);
+            else
+                setVoice(i);
+        };
     }
     fxTab = allTabs[6].get();
     fxTab->onClick = [this] { setPage(1); };
@@ -3779,10 +4184,30 @@ void SchlagEditorComponent::buildHeader()
     };
     masterTuneKnob = addHeaderKnob("masterTune", 0);
     sampleRateKnob = addHeaderKnob("p114", 1);
-    filterKnob = addHeaderKnob("fxFilter", 2);
+    morphKnob = addHeaderKnob("morph", 2);
+    if (morphKnob != nullptr)
+    {
+        // Header MORPH is the same master amount as on the Morph page:
+        // moving it sets the global morph and all six per-voice amounts.
+        morphKnob->onUserValueChange = [this](double, double newValue)
+        {
+            const int percent = jlimit(0, 100, (int) std::lround(newValue));
+            for (int voice = 1; voice <= 6; ++voice)
+            {
+                const String paramId = "voiceMorph" + String(voice);
+                const auto* raw = apvts.getRawParameterValue(paramId);
+                if (raw != nullptr
+                    && std::abs((double) raw->load() - (double) percent) < 0.001)
+                    continue;
+                if (auto* param = apvts.getParameter(paramId))
+                    param->setValueNotifyingHost(param->convertTo0to1((float) percent));
+            }
+        };
+    }
+    filterKnob = addHeaderKnob("fxFilter", 3);
     if (filterKnob != nullptr)
         filterKnob->setZeroMarkerValue (64.0); // default = filter bypassed
-    masterVolumeKnob = addHeaderKnob("masterVolume", 3);
+    masterVolumeKnob = addHeaderKnob("masterVolume", 4);
 
     addAndMakeVisible(headerMeter);
 }
@@ -3831,6 +4256,7 @@ void SchlagEditorComponent::buildSections()
         {
             s.frame = std::make_unique<MacroSixSectionFrame>(s.title);
         }
+        s.frame->setPrimarySection (isPrimaryVoiceSectionGroup (group));
         // The frame itself is passive, but its controls must receive clicks.
         s.frame->setInterceptsMouseClicks(false, true);
         addAndMakeVisible(*s.frame);
@@ -3851,15 +4277,17 @@ void SchlagEditorComponent::buildSections()
     const Def leftDefs[8] = {
         { "OSC", 0, 6 },
         { "FM", 3, 6 },
-        { "CLICK", 4, 3 },
-        { "AEG", 1, 4 },
+        // Column 2: MOD, CLICK (and AEG on Cymbal/Hi-Hat); column 3: FILTER,
+        // LFO (Drum/Snare: FILTER, AEG; LFO sits in column 2); column 4: MIX.
         { "MOD", 2, 6 },
-        { "LFO", 6, 8 },
+        { "CLICK", 4, 3 },
         { "FILTER", 5, 4 },
+        { "AEG", 1, 4 },
+        { "LFO", 6, 8 },
         { "MIX", 7, 6 },
     };
-    const int leftColumn[8] = { 0, 0, 0, 1, 1, 1, 2, 2 };
-    int columnY[3] = { kBodyTop, kBodyTop, kBodyTop };
+    const int leftColumn[8] = { 0, 0, 1, 1, 2, 2, 1, 3 };
+    int columnY[4] = { kBodyTop, kBodyTop, kBodyTop, kBodyTop };
 
     for (int i = 0; i < 8; ++i)
     {
@@ -3927,27 +4355,110 @@ void SchlagEditorComponent::buildMixer()
     mixerCurveOverlay = std::make_unique<MixerCurveOverlay>(apvts);
     mixerCurveOverlay->onUserEditStart = [this] { exitMorphForManualEdit(); };
     mixerFrame->addAndMakeVisible(*mixerCurveOverlay);
+
+    // Solo toggles live inside the VOICE MIXER section, one per channel strip.
+    // A normal click selects only that voice; Shift-click toggles it into/out
+    // of a multi-solo set.
+    for (int i = 0; i < 6; ++i)
+    {
+        auto solo = std::make_unique<MacroSixPushButton>("S");
+        solo->setClickingTogglesState(false);
+        solo->setDrawsBox(true);
+        solo->setCalmText(false);
+        solo->setInverseActive(true);
+        solo->setV05MaxFontHeight(7.5f);
+        solo->setTooltip("Solo voice (Shift-click: multi).");
+        auto* raw = solo.get();
+        raw->onClick = [this, i]
+        {
+            const bool shift = ModifierKeys::getCurrentModifiers().isShiftDown();
+            clickMixerSolo (i, shift);
+        };
+        mixerFrame->addAndMakeVisible(*raw);
+        mixerSoloButtons[(size_t) i] = std::move(solo);
+    }
+    refreshMixerSoloButtons();
+}
+
+void SchlagEditorComponent::clickMixerSolo(int voice, bool shiftDown)
+{
+    if (voice < 0 || voice >= 6)
+        return;
+    if (controller != nullptr)
+    {
+        controller->clickVoiceSolo (voice, shiftDown);
+        refreshMixerSoloButtons();
+        return;
+    }
+    // Mock mode: mirror the same exclusive / Shift-multi logic on the buttons.
+    auto isOn = [this] (int i)
+    {
+        auto* b = mixerSoloButtons[(size_t) i].get();
+        return b != nullptr && b->getToggleState();
+    };
+    auto setOn = [this] (int i, bool on)
+    {
+        if (auto* b = mixerSoloButtons[(size_t) i].get())
+        {
+            b->setToggleState (on, dontSendNotification);
+            b->repaint();
+        }
+    };
+    if (shiftDown)
+    {
+        setOn (voice, ! isOn (voice));
+        return;
+    }
+    bool anyOther = false;
+    for (int i = 0; i < 6; ++i)
+        if (i != voice && isOn (i))
+            anyOther = true;
+    if (! anyOther && isOn (voice))
+    {
+        setOn (voice, false);
+        return;
+    }
+    for (int i = 0; i < 6; ++i)
+        setOn (i, i == voice);
+}
+
+void SchlagEditorComponent::refreshMixerSoloButtons()
+{
+    if (controller == nullptr)
+        return;
+    for (int i = 0; i < 6; ++i)
+    {
+        if (auto* button = mixerSoloButtons[(size_t) i].get())
+        {
+            const bool on = controller->isVoiceSolo(i);
+            if (button->getToggleState() != on)
+            {
+                button->setToggleState(on, dontSendNotification);
+                button->repaint();
+            }
+        }
+    }
 }
 
 void SchlagEditorComponent::layoutMixer()
 {
     // Per channel: fader (24 px, drawn slider 16 px centred) with the thin level
     // meter line (2 px) right at its edge (2 px beside the drawn slider), pitch 34 px.
-    // The fader grows with the VOICE MIXER card so its bottom edge can align
-    // with the other columns.
+    // The VOICE MIXER card also contains the caption row and a SOLO row below.
     const int faderW = 24;
     const int channelPitch = 34;
     const int meterW = 2;
     const int labelH = 12;
+    const int soloW = 30;
+    const int soloH = 20;
+    const int soloBottomPad = 8;
     const int cardH = mixerFrame != nullptr && mixerFrame->getHeight() > 0
                           ? mixerFrame->getHeight()
                           : designtokens::contentTop + kMixerFaderH + 18;
-    const int faderH = jmax (64, cardH - designtokens::contentTop - 18);
+    const int soloY = cardH - soloBottomPad - soloH;
+    const int labelY = soloY - 4 - labelH;
+    const int faderH = jmax (64, labelY - 4 - 32);
     const int meterH = jmax (24, faderH - 25);
-    // Captions sit centred between the lower end of the drawn fader (the track
-    // bottom, 12.5 px above the fader component's bottom) and the card border.
-    const int visibleFaderBottom = 32 + faderH - kMixerMeterTop;
-    const int labelY = (visibleFaderBottom + cardH) / 2 - labelH / 2;
     for (int i = 0; i < 6; ++i)
     {
         const int faderX = 12 + i * channelPitch;
@@ -3960,6 +4471,9 @@ void SchlagEditorComponent::layoutMixer()
 
         if (auto* label = mixerCaptionLabels[(size_t) i].get())
             label->setBounds(faderX - 5, labelY, channelPitch, labelH);
+
+        if (auto* solo = mixerSoloButtons[(size_t) i].get())
+            solo->setBounds(faderX - 3, soloY, soloW, soloH);
     }
 
     if (mixerCurveOverlay != nullptr)
@@ -3998,28 +4512,43 @@ void SchlagEditorComponent::rebuildVoiceControls()
         s.splitCount = 0;
     }
 
+    const int currentEngine = schlag::voiceEngineForSlot(apvts, currentVoice);
     if (oscFrame != nullptr)
     {
-        const bool hiHat = currentVoice == 5;
+        const bool hiHat = currentEngine == schlag::voiceEngineHiHat;
         oscFrame->setTitleClickable (false);
         oscFrame->showSubTitles = false;
         oscFrame->clearDualTitle();
         oscFrame->setTitle (hiHat ? "HI-HAT" : "OSC");
     }
 
+    // The MIX card is named after the current voice (e.g. DRUM 1 MIX).
+    const String voiceTitle = schlag::voiceEngineTabTitle(currentVoice, currentEngine);
+    for (auto& s : sections)
+        if (s.group == 7 && s.frame != nullptr)
+            s.frame->setTitle (voiceTitle + " MIX");
+
     const int pageIndex = currentVoice;
     const auto& page = mockVoicePages()[(size_t) pageIndex];
 
-    auto makeControl = [&](const MockSlot& slot,
+    struct UiSlot
+    {
+        String paramId;
+        int paramIndex = -1;
+        MockParamDef def;
+        String caption;
+        bool waveChoice = false;
+        bool captionlessChoice = false;
+        bool stepped = false;
+    };
+
+    auto makeControl = [&](const UiSlot& slot,
                            bool& isChoice) -> std::unique_ptr<Component>
     {
         isChoice = false;
-        const auto* def = findParamDef(slot.param);
-        if (def == nullptr)
-            return nullptr;
-
-        const String id = "p" + String(slot.param);
-        const String caption = slot.longName;
+        const auto* def = &slot.def;
+        const String id = slot.paramId;
+        const String caption = slot.caption;
 
         // LFO Sync is a 12-choice engine parameter (off + divisions). In the
         // UI it becomes an Off/On switch; the Freq knob selects the division.
@@ -4044,14 +4573,19 @@ void SchlagEditorComponent::rebuildVoiceControls()
             isChoice = true;
             auto choice = std::make_unique<MacroSixChoice>(apvts, id, caption);
             auto* choiceRaw = choice.get();
-            const MockParamDef* defPtr = def;
-            choice->setOnShowPopup([this, id, choiceRaw, defPtr]
+            // UiSlot::def is a temporary copy inside rebuildVoiceControls();
+            // capture the definition by value so the popup/menu callbacks stay
+            // valid after the slot vector is destroyed.
+            MockParamDef defCopy = *def;
+            choice->setOnShowPopup([this, id, choiceRaw, defCopy]
             {
                 Component::SafePointer<MacroSixChoice> safeChoice(choiceRaw);
                 auto* parameter = dynamic_cast<AudioParameterChoice*>(apvts.getParameter(id));
-                if (safeChoice == nullptr || parameter == nullptr || defPtr == nullptr)
+                if (safeChoice == nullptr || parameter == nullptr)
                     return;
-                auto menu = makeDestinationPopup(*defPtr, parameter->getIndex());
+                auto menu = makeDestinationPopup(
+                    defCopy, parameter->getIndex(),
+                    schlag::voiceEnginesFromApvts (apvts));
                 Component::SafePointer<SchlagEditorComponent> safeThis(this);
                 menu.showMenuAsync(
                     PopupMenu::Options().withTargetComponent(&safeChoice->comboBox()),
@@ -4071,7 +4605,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
         {
             isChoice = true;
             auto choice = std::make_unique<MacroSixChoice>(apvts, id, caption);
-            if (schlag::isOscWaveParamIndex (def->index))
+            if (slot.waveChoice)
             {
                 // Wave controls keep the parameter's natural choice order
                 // (stock waveforms then samples) and open the structured
@@ -4097,14 +4631,15 @@ void SchlagEditorComponent::rebuildVoiceControls()
                     };
                 }
             }
-            const bool stepped = (def->index >= 191 && def->index <= 196);
-            if (stepped)
+            if (slot.captionlessChoice)
+                choice->setLabelVisible(false); // no caption heading
+            if (slot.stepped)
             {
-                const MockParamDef* defPtr = def;
-                choice->setStepCallback([this, id, defPtr](int delta)
+                MockParamDef defCopy = *def;
+                choice->setStepCallback([this, id, defCopy](int delta)
                 {
                     exitMorphForManualEdit();
-                    stepChoiceParameter(apvts, id, *defPtr, delta);
+                    stepChoiceParameter(apvts, id, defCopy, delta);
                 });
             }
             return choice;
@@ -4186,6 +4721,29 @@ void SchlagEditorComponent::rebuildVoiceControls()
     static constexpr int kLfoRetrigParam[6] = { 173, 174, 175, 176, 177, 178 };
     static constexpr int kLfoPhaseParam[6] = { 185, 186, 187, 188, 189, 190 };
     static constexpr int kLfoDestParam[6] = { 167, 168, 169, 170, 171, 172 };
+    static constexpr int kVoiceAttackParam[6] = { 49, 51, 53, 55, 57, 59 };
+    static constexpr int kVoiceDecayParam[6] = { 50, 52, 54, 56, 58, 60 };
+    static constexpr int kVoiceSlopeParam[6] = { 62, 63, 64, 65, 66, 67 };
+
+    auto makeCommonSlot = [](int param, const String& caption, int engine) -> UiSlot
+    {
+        UiSlot out;
+        const auto* def = findParamDef(param);
+        if (def == nullptr)
+            return out;
+        out.paramId = "p" + String (param);
+        out.paramIndex = param;
+        out.def = *def;
+        out.caption = caption;
+        out.waveChoice = schlag::isOscWaveParamIndex (param);
+        out.captionlessChoice = isCaptionlessChoiceParam (param);
+        const bool mainOscWave = param >= 1 && param <= 7;
+        out.stepped = (param >= 191 && param <= 196)
+                      || (mainOscWave
+                          && (engine == schlag::voiceEngineDrum
+                              || engine == schlag::voiceEngineHiHat));
+        return out;
+    };
 
     for (auto& s : sections)
     {
@@ -4194,159 +4752,165 @@ void SchlagEditorComponent::rebuildVoiceControls()
         s.hatAegCount = 0;
         s.rowWeights.clear();
 
-        // Hi-Hat: the classic two-column card (OSC + AEG), one AEG block with
-        // the extra red Decay Open curve/knob; Filter/Mix/Voice Mixer stay in
-        // the third column beside it.
-        if (currentVoice == 5 && s.group == 0)
-        {
-            s.width = 2 * designtokens::columnWidth + designtokens::columnGap;
-            s.column = 0;
-            auto addSlots = [&] (const MockSubPage& sub) -> int
-            {
-                int added = 0;
-                for (const auto& slot : sub)
-                {
-                    if (slot.param < 0)
-                        continue;
-                    bool isChoice = false;
-                    auto comp = makeControl (slot, isChoice);
-                    if (comp == nullptr)
-                        continue;
-                    auto* raw = comp.get();
-                    s.frame->addAndMakeVisible (*raw);
-                    s.controls.push_back ({ std::move (comp), isChoice, slot.param });
-                    ++added;
-                }
-                return added;
-            };
-            const MockSubPage hatOsc {
-                MockSlot{ 7, "", "Osc Wave" },
-                MockSlot{ 233, "", "PWM" },
-                MockSlot{ 18, "", "Coarse" },
-                MockSlot{ 19, "", "Fine" }
-            };
-            s.hatOscCount = addSlots (hatOsc);
-            s.hatAegCount = addSlots (page[1]);
-            const auto& openPage = mockVoicePages()[6];
-            for (const auto& slot : openPage[1])
-            {
-                if (slot.param != 61)
-                    continue;
-                bool isChoice = false;
-                auto comp = makeControl (slot, isChoice);
-                if (comp != nullptr)
-                {
-                    auto* raw = comp.get();
-                    s.frame->addAndMakeVisible (*raw);
-                    s.controls.push_back ({ std::move (comp), isChoice, slot.param });
-                    ++s.hatAegCount;
-                }
-            }
-            s.frame->addAndMakeVisible (aegCurve);
-            applyHiHatOpenLabelColour();
-            s.visible = ! s.controls.empty();
-            s.rowCount = 2;
-            s.height = designtokens::contentTop
-                       + 2 * designtokens::rowKnobs
-                       + designtokens::knobRowGap2
-                       + designtokens::contentBottom;
-            layoutSectionControls (s);
-            continue;
-        }
-
-        if (currentVoice == 5 && s.group == 1)
-        {
-            s.visible = false;
-            s.width = designtokens::columnWidth;
-            continue;
-        }
-
         if (s.group == 0)
             s.width = designtokens::columnWidth;
 
-        std::vector<MockSlot> slots;
-        auto addSlot = [&slots](int param, const char* caption)
+        std::vector<UiSlot> slots;
+        const int v = currentVoice;
+        auto addSlot = [&slots, &makeCommonSlot, v, currentEngine](int param, const char* caption)
         {
-            slots.push_back(MockSlot{ param, "", caption });
+            auto slot = makeCommonSlot (param, caption, currentEngine);
+            if (slot.paramId.isNotEmpty())
+                slots.push_back (std::move (slot));
+        };
+        auto addRole = [&slots, v, currentEngine](int role, const char* caption,
+                                               bool stepped = false)
+        {
+            const String id = schlag::voiceRoleParamId (v, currentEngine, role);
+            if (id.isEmpty())
+                return;
+            const auto kind = schlag::voiceRoleKind (currentEngine, role);
+            if (kind == schlag::VoiceRoleKind::None)
+                return;
+            UiSlot slot;
+            slot.paramId = id;
+            slot.paramIndex = -1;
+            slot.caption = caption;
+            if (kind == schlag::VoiceRoleKind::Wave)
+            {
+                slot.def.index = 20;
+                slot.def.kind = 2;
+                slot.def.choices = { "Sin", "Tri", "Saw", "Rec", "Noi", "PWM" };
+                slot.waveChoice = true;
+                slot.captionlessChoice = true;
+                slot.stepped = stepped;
+            }
+            else if (kind == schlag::VoiceRoleKind::Mode)
+            {
+                slot.def.kind = 2;
+                slot.def.choices = { "FM", "Mix" };
+            }
+            else
+            {
+                slot.def.kind = 0;
+                slot.def.minValue = 0;
+                slot.def.maxValue = 127;
+            }
+            slots.push_back (std::move (slot));
         };
         if (s.group == 0)
         {
-            const int v = currentVoice;
-            if (currentVoice == 3)
+            if (currentEngine == schlag::voiceEngineSnare)
             {
-                addSlot(4, "Osc Wave");
-                addSlot(231, "PWM");
-                addSlot(27, "Noise Frq");
-                addSlot(14, "Coarse");
-                addSlot(15, "Fine");
-                addSlot(28, "Noise Mix");
+                addSlot(kVoiceOscWaveParam[v], "Osc Wave");
+                addSlot(kVoicePwmParam[v], "PWM");
+                addRole(5, "Noise Frq");
+                addSlot(kVoiceCoarseParam[v], "Coarse");
+                addSlot(kVoiceFineParam[v], "Fine");
+                addRole(4, "Noise Mix");
                 s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
             }
             else
             {
                 addSlot(kVoiceOscWaveParam[v], "Osc Wave");
-                addSlot(kVoicePwmParam[v], "PWM");
-                addSlot(kVoiceCoarseParam[v], "Coarse");
-                addSlot(kVoiceFineParam[v], "Fine");
-                s.rowWeights = { { 1.0f, 1.0f }, { 1.0f, 1.0f } };
+                if (currentEngine == schlag::voiceEngineHiHat)
+                {
+                    // Hi-Hat: Coarse / Fine first, PWM after FINE.
+                    addSlot(kVoiceCoarseParam[v], "Coarse");
+                    addSlot(kVoiceFineParam[v], "Fine");
+                    addSlot(kVoicePwmParam[v], "PWM");
+                }
+                else
+                {
+                    addSlot(kVoicePwmParam[v], "PWM");
+                    addSlot(kVoiceCoarseParam[v], "Coarse");
+                    addSlot(kVoiceFineParam[v], "Fine");
+                }
+                // Osc Wave gets < / > steppers like Filter Type, so it takes
+                // the full first row and the knobs follow below.
+                s.rowWeights = { { 1.0f }, { 1.0f, 1.0f, 1.0f } };
+            }
+        }
+        else if (s.group == 1)
+        {
+            if (currentEngine == schlag::voiceEngineHiHat)
+            {
+                addSlot(kVoiceAttackParam[v], "Attack");
+                if (v == 5)
+                {
+                    addSlot(kVoiceDecayParam[v], "Dec Cl");
+                    addSlot(kVoiceSlopeParam[v], "Slope");
+                    addSlot(61, "Dec Op");
+                }
+                else
+                {
+                    addSlot(kVoiceDecayParam[v], "Decay");
+                    addSlot(kVoiceSlopeParam[v], "Slope");
+                }
+            }
+            else if (currentEngine == schlag::voiceEngineSnare
+                     || currentEngine == schlag::voiceEngineCymbal)
+            {
+                addSlot(kVoiceAttackParam[v], "Attack");
+                addSlot(kVoiceDecayParam[v], "Decay");
+                addRole(6, "Repeat");
+                addSlot(kVoiceSlopeParam[v], "Slope");
+            }
+            else
+            {
+                addSlot(kVoiceAttackParam[v], "Attack");
+                addSlot(kVoiceDecayParam[v], "Decay");
+                addSlot(kVoiceSlopeParam[v], "Slope");
             }
         }
         else if (s.group == 2)
         {
-            const int v = currentVoice;
-            if (v <= 3)
+            if (currentEngine == schlag::voiceEngineDrum
+                || currentEngine == schlag::voiceEngineSnare)
             {
-                addSlot(kPitchDecParam[v], "Pitch Dec");
-                addSlot(kPitchSlpParam[v], "Pitch Slp");
-                addSlot(kPitchAmtParam[v], "Amt");
+                addRole(1, "Pitch Dec");
+                addRole(3, "Pitch Slp");
+                addRole(2, "Pitch Amt");
                 addSlot(kVeloDestParam[v], "Velo Dest");
-                addSlot(kVeloAmtParam[v], "Velo Amt");
                 addSlot(kVeloVolParam[v], "Velo>Vol");
+                addSlot(kVeloAmtParam[v], "Velo Amt");
                 s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
             }
             else
             {
                 addSlot(kVeloDestParam[v], "Velo Dest");
-                addSlot(kVeloAmtParam[v], "Velo Amt");
                 addSlot(kVeloVolParam[v], "Velo>Vol");
+                addSlot(kVeloAmtParam[v], "Velo Amt");
                 s.rowWeights = { { 1.0f, 1.0f, 1.0f } };
             }
         }
         else if (s.group == 3)
         {
-            const int v = currentVoice;
-            if (v <= 2)
+            if (currentEngine == schlag::voiceEngineDrum)
             {
-                addSlot(kDrumFmWaveParam[v], "FM Wave");
-                addSlot(kDrumFmModeParam[v], "FM Mode");
-                addSlot(kDrumFmAmtParam[v], "FM Amt");
-                addSlot(kDrumFmFreqParam[v], "FM Freq");
-                s.rowWeights = { { 1.0f, 1.0f }, { 1.0f, 1.0f } };
+                addRole(0, "FM Wave", true);
+                addRole(6, "FM Mode");
+                addRole(4, "FM Amt");
+                addRole(5, "FM Freq");
+                // FM Wave gets < / > steppers like Filter Type, so it takes
+                // the full first row and FM Mode leads the knob row below.
+                s.rowWeights = { { 1.0f }, { 1.0f, 1.0f, 1.0f } };
             }
-            else if (v == 4)
+            else if (currentEngine == schlag::voiceEngineCymbal
+                     || currentEngine == schlag::voiceEngineHiHat)
             {
-                addSlot(23, "Osc1 Wave");
-                addSlot(29, "Osc1 Freq");
-                addSlot(31, "Osc1 Gain");
-                addSlot(24, "Osc2 Wave");
-                addSlot(30, "Osc2 Freq");
-                addSlot(32, "Osc2 Gain");
-                s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
-            }
-            else if (v == 5)
-            {
-                addSlot(25, "Osc1 Wave");
-                addSlot(33, "Osc1 Freq");
-                addSlot(35, "Osc1 Gain");
-                addSlot(26, "Osc2 Wave");
-                addSlot(34, "Osc2 Freq");
-                addSlot(36, "Osc2 Gain");
-                s.rowWeights = { { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
+                addRole(0, "Osc1 Wave");
+                addRole(5, "Freq 1");
+                addRole(4, "Gain 1");
+                addRole(1, "Osc2 Wave");
+                addRole(2, "Freq 2");
+                addRole(3, "Gain 2");
+                s.rowWeights = { { 2.0f, 1.0f, 1.0f },
+                                 { 2.0f, 1.0f, 1.0f } };
             }
         }
         else if (s.group == 5)
         {
-            const int v = currentVoice;
             addSlot(kVoiceFilterTypeParam[v], "Filter Type");
             addSlot(kVoiceFilterFreqParam[v], "Cutoff");
             addSlot(kVoiceFilterResoParam[v], "Resonance");
@@ -4355,20 +4919,19 @@ void SchlagEditorComponent::rebuildVoiceControls()
         }
         else if (s.group == 6)
         {
-            const int v = currentVoice;
+            // Row 1: Wave, Sync, Retrig; row 2: Freq, Amt, Phase, Dest.
             addSlot(kLfoWaveParam[v], "Wave");
-            addSlot(kLfoFreqParam[v], "Freq");
-            addSlot(kLfoAmtParam[v], "Amt");
             addSlot(kLfoSyncParam[v], "Sync");
             addSlot(kLfoRetrigParam[v], "Retrig");
+            addSlot(kLfoFreqParam[v], "Freq");
+            addSlot(kLfoAmtParam[v], "Amt");
             addSlot(kLfoPhaseParam[v], "Phase");
             addSlot(kLfoDestParam[v], "Dest");
             // The old hardware "LFO Dest Voice" helper knob (p161..166) is
             // hidden: SCHLAG's Dest menu already offers every voice, and the
             // preset's destination index directly selects its dropdown entry.
             s.rowWeights = { { 1.0f, 1.0f, 1.0f },
-                             { 1.0f, 1.0f, 1.0f },
-                             { 1.0f } };
+                             { 1.0f, 1.0f, 1.0f, 1.35f } };
 
             // Second knob bound to the Sync parameter: shown in the Freq cell
             // while Sync is on, with the note-division labels.
@@ -4387,7 +4950,11 @@ void SchlagEditorComponent::rebuildVoiceControls()
             for (const auto& slot : sub)
             {
                 if (slot.param >= 0)
-                    slots.push_back(slot);
+                {
+                    auto ui = makeCommonSlot (slot.param, slot.longName, currentEngine);
+                    if (ui.paramId.isNotEmpty())
+                        slots.push_back (std::move (ui));
+                }
                 if (s.group == 7 && slots.size() == 5)
                     break;
             }
@@ -4399,10 +4966,10 @@ void SchlagEditorComponent::rebuildVoiceControls()
             // per-voice Output routing (p215..p220) moved to Settings.
             const int volumeParam = kMixerVolumeParam[currentVoice];
             slots.erase(std::remove_if(slots.begin(), slots.end(),
-                                       [volumeParam](const MockSlot& slot)
+                                       [volumeParam](const UiSlot& slot)
                                        {
-                                           return slot.param == volumeParam
-                                                  || schlag::isLegacyOutputParam (slot.param);
+                                           return slot.paramIndex == volumeParam
+                                                  || schlag::isLegacyOutputParam (slot.paramIndex);
                                        }),
                         slots.end());
         }
@@ -4424,7 +4991,10 @@ void SchlagEditorComponent::rebuildVoiceControls()
 
             auto* raw = comp.get();
             s.frame->addAndMakeVisible(*raw);
-            s.controls.push_back({ std::move(comp), isChoice, slots[(size_t) i].param });
+            const auto& slot = slots[(size_t) i];
+            s.controls.push_back({ std::move(comp), isChoice, slot.paramIndex,
+                                   slot.paramId, slot.captionlessChoice,
+                                   slot.waveChoice });
         }
 
         if (s.group == 6 && lfoSyncDivisionKnob != nullptr)
@@ -4449,16 +5019,43 @@ void SchlagEditorComponent::rebuildVoiceControls()
             // MOD reserves its two rows on the other voices so column 2
             // ends flush with the Copy/Paste buttons. On the Hi-Hat it
             // shrinks to one row and moves below the CL/OP group.
-            if (s.group == 2 && currentVoice != 5)
+            if (s.group == 2 && currentEngine != schlag::voiceEngineHiHat)
                 rows = jmax(2, rows);
-            const int rowGap = (s.group == 2 && currentVoice != 5)
+            const int rowGap = (s.group == 2 && currentEngine != schlag::voiceEngineHiHat)
                                    ? 16
                                    : designtokens::knobRowGap2;
             s.rowCount = rows;
-            s.height = designtokens::contentTop + rows * designtokens::rowKnobs
+            const auto controlHeight = [&] (const SlotControl& control, int row)
+            {
+                (void) row;
+                if (control.captionlessChoice && control.isChoice)
+                    return designtokens::choiceBoxHeight;
+                return control.isChoice
+                           ? (designtokens::choiceLabelHeight
+                              + designtokens::choiceBoxHeight)
+                           : designtokens::rowKnobs;
+            };
+            int rowsHeight = rows * designtokens::rowKnobs;
+            if (! s.rowWeights.empty())
+            {
+                rowsHeight = 0;
+                int controlIndex = 0;
+                for (int row = 0; row < (int) s.rowWeights.size(); ++row)
+                {
+                    const int count = (int) s.rowWeights[(size_t) row].size();
+                    int rowHeight = 0;
+                    for (int c = 0; c < count
+                                    && controlIndex < (int) s.controls.size();
+                         ++c, ++controlIndex)
+                        rowHeight = jmax (rowHeight,
+                                          controlHeight (s.controls[(size_t) controlIndex], row));
+                    rowsHeight += rowHeight > 0 ? rowHeight : designtokens::rowKnobs;
+                }
+            }
+            s.height = designtokens::contentTop + rowsHeight
                        + (rows - 1) * rowGap
                        + designtokens::contentBottom;
-            if (s.group == 2 && currentVoice == 5)
+            if (s.group == 2 && currentEngine == schlag::voiceEngineHiHat)
                 s.height = designtokens::contentTop
                            + designtokens::rowKnobs
                            + designtokens::contentBottom;
@@ -4470,57 +5067,132 @@ void SchlagEditorComponent::rebuildVoiceControls()
     }
 
     // Reflow each left column so hidden or shorter sections leave no gap.
-    int nextY[3] = { kBodyTop, kBodyTop, kBodyTop };
+    int nextY[4] = { kBodyTop, kBodyTop, kBodyTop, kBodyTop };
     for (auto& s : sections)
     {
-        if (s.column < 0 || s.column > 2 || !s.visible)
+        if (s.column < 0 || s.column > 3 || !s.visible)
             continue;
         s.y = nextY[s.column];
         const int next = s.y + s.height + designtokens::sectionGap;
-        if (currentVoice == 5 && s.group == 0)
-        {
-            // Two-column HI-HAT card: columns 0 and 1 continue below it; the
-            // third column (FILTER/MIX/VOICE MIXER) stays at the top.
-            nextY[0] = next;
-            nextY[1] = next;
-        }
-        else
-        {
-            nextY[s.column] = next;
-        }
+        nextY[s.column] = next;
         s.frame->setBounds(s.x, s.y, s.width, s.height);
     }
 
-    // Nudge the LFO card down to the common bottom edge when it is only a
-    // small step away (regular voice pages: 8 px). Columns with a large
-    // natural gap (e.g. Hi-Hat) stay as they are; SCOPE is never stretched.
+    // Stretch the last visible card of columns 2 and 3 down to the common
+    // bottom edge so every column ends flush (column 1 SCOPE is pinned below,
+    // column 4 VOICE MIXER fills the remaining space above the buttons).
     const int voiceBottom = kBodyTop + kBodyHeight - 6;
-    for (auto& s : sections)
+    const int scopeTop = voiceBottom - kScopeHeight;
+
+    // Stretch FILTER and AEG evenly (their curve plots grow) so column 3
+    // ends flush with LFO / SCOPE / buttons on every voice page.
     {
-        if (s.visible && s.group == 6)
+        VoiceSection* filter = nullptr;
+        VoiceSection* aeg = nullptr;
+        int colBottom = kBodyTop;
+        for (auto& s : sections)
         {
-            const int deficit = voiceBottom - (s.y + s.height);
-            if (deficit > 0 && deficit <= 40)
+            if (! s.visible || s.column != 2)
+                continue;
+            colBottom = jmax(colBottom, s.y + s.height);
+            if (s.group == 5)
+                filter = &s;
+            else if (s.group == 1)
+                aeg = &s;
+        }
+        const int extra = voiceBottom - colBottom;
+        if (filter != nullptr && aeg != nullptr && extra > 0)
+        {
+            const int addFilter = extra / 2;
+            const int addAeg = extra - addFilter;
+            filter->height += addFilter;
+            filter->frame->setBounds(filter->x, filter->y,
+                                      filter->width, filter->height);
+            layoutSectionControls(*filter);
+            aeg->y += addFilter;
+            aeg->height += addAeg;
+            aeg->frame->setBounds(aeg->x, aeg->y, aeg->width, aeg->height);
+            layoutSectionControls(*aeg);
+        }
+    }
+
+    // Keep the LFO card bottom-aligned with SCOPE and the voice buttons.
+    {
+        for (auto& s : sections)
+        {
+            if (! s.visible || s.group != 6)
+                continue;
+            s.y = voiceBottom - s.height;
+            s.frame->setBounds(s.x, s.y, s.width, s.height);
+        }
+    }
+
+    // Drum engine: FM grows so its bottom edge is flush with the CLICK card.
+    if (currentEngine == schlag::voiceEngineDrum)
+    {
+        VoiceSection* fm = nullptr;
+        VoiceSection* click = nullptr;
+        for (auto& s : sections)
+        {
+            if (! s.visible)
+                continue;
+            if (s.group == 3)
+                fm = &s;
+            else if (s.group == 4)
+                click = &s;
+        }
+        if (fm != nullptr && click != nullptr)
+        {
+            const int clickBottom = click->y + click->height;
+            const int fmBottom = fm->y + fm->height;
+            if (clickBottom > fmBottom)
             {
-                s.height += deficit;
-                s.frame->setBounds (s.x, s.y, s.width, s.height);
-                layoutSectionControls (s);
+                fm->height += clickBottom - fmBottom;
+                fm->frame->setBounds(fm->x, fm->y, fm->width, fm->height);
+                layoutSectionControls(*fm);
             }
         }
     }
+
+    // Cymbal / Hi-Hat: let the FM card grow so its bottom spacing to SCOPE
+    // matches the regular section gap.
+    if (currentEngine == schlag::voiceEngineCymbal
+        || currentEngine == schlag::voiceEngineHiHat)
+    {
+        for (auto& s : sections)
+        {
+            if (! s.visible || s.group != 3)
+                continue;
+            const int targetHeight = scopeTop - designtokens::sectionGap - s.y;
+            if (targetHeight > s.height)
+            {
+                s.height = targetHeight;
+                s.frame->setBounds(s.x, s.y, s.width, s.height);
+                layoutSectionControls(s);
+            }
+        }
+    }
+
     if (scopeSection != nullptr)
     {
-        // SCOPE stays pinned to the common bottom edge on every voice page;
-        // shorter columns (e.g. Snare) simply leave their extra space above it.
-        int colBottom = kBodyTop;
+        // SCOPE is pinned bottom-left and may grow up to the LFO card height,
+        // capped by the space below the last column-1 section.
+        int lfoHeight = kScopeHeight;
+        int col1Bottom = kBodyTop;
         for (const auto& s : sections)
-            if (s.visible && s.column == 0)
-                colBottom = jmax(colBottom, s.y + s.height);
-        const int minScopeY = colBottom + designtokens::sectionGap;
-        const int pinnedScopeY = voiceBottom - kScopeHeight;
-        scopeSection->setBounds(designtokens::edgeMargin,
-                                jmax(minScopeY, pinnedScopeY),
-                                designtokens::columnWidth, kScopeHeight);
+        {
+            if (! s.visible)
+                continue;
+            if (s.group == 6)
+                lfoHeight = s.height;
+            if (s.column == 0)
+                col1Bottom = jmax(col1Bottom, s.y + s.height);
+        }
+        const int available = voiceBottom
+                              - (col1Bottom + designtokens::sectionGap);
+        const int scopeH = jmax(80, jmin(lfoHeight, available));
+        scopeSection->setBounds(designtokens::edgeMargin, voiceBottom - scopeH,
+                                designtokens::columnWidth, scopeH);
         scopeSection->setVoice(currentVoice);
     }
 
@@ -4528,16 +5200,16 @@ void SchlagEditorComponent::rebuildVoiceControls()
     {
         int colBottom = kBodyTop;
         for (const auto& s : sections)
-            if (s.visible && s.column == 2)
+            if (s.visible && s.column == 3)
                 colBottom = jmax(colBottom, s.y + s.height);
         const int mixerX = designtokens::edgeMargin
-                           + 2 * (designtokens::columnWidth
+                           + 3 * (designtokens::columnWidth
                                   + designtokens::columnGap);
         const int mixerY = colBottom + designtokens::sectionGap;
-        const int buttonY = kBodyTop + kBodyHeight - 6 - 28;
-        const int minMixerH = designtokens::contentTop + kMixerFaderH + 18;
-        const int mixerH = jmax(minMixerH,
-                                buttonY - designtokens::sectionGap - mixerY);
+        // VOICE MIXER: slightly taller than the compact minimum; the buttons
+        // align with the LFO/SCOPE bottom edge.
+        const int mixerH = designtokens::contentTop + kMixerFaderH + 18 + 48;
+        const int buttonY = voiceBottom - 28;
         mixerFrame->setBounds(mixerX, mixerY, designtokens::columnWidth, mixerH);
         layoutMixer();
         const int buttonW = 70;
@@ -4551,7 +5223,33 @@ void SchlagEditorComponent::rebuildVoiceControls()
     updatePageVisibility();
     updateLfoSyncUi();
     refreshOscWaveChoices();
+    refreshDestinationMenuLabels();
     refreshMorphPreview();
+    applyHiHatOpenLabelColour();
+    if (hoverExplanationTips != nullptr)
+        setupHoverExplanationTips();
+    repaint();
+}
+
+void SchlagEditorComponent::setupHoverExplanationTips()
+{
+    // KLANG-style hover card for the closed preset dropdown: shows the
+    // description stored with the current preset. Voice pages rebuild their
+    // controls on every page change, so the controller and all control
+    // anchors are recreated together with the current voice controls.
+    hoverExplanationTips = std::make_unique<polyui::HoverExplanationTipController>(*this);
+    comboAnchors.clear();
+    hoverExplanationTips->addAnchor(
+        &presetBox,
+        [this]
+        {
+            if (isComboTextTruncated (presetBox))
+                return presetBox.getText();
+            return currentPresetDescription.isNotEmpty()
+                       ? currentPresetDescription
+                       : juce::String ("Load preset");
+        },
+        [this] { return juce::jmax (220, saveAsButton.getRight() - presetBox.getX()); });
     registerDropdownTooltipAnchors();
 }
 
@@ -4568,11 +5266,36 @@ void SchlagEditorComponent::registerDropdownTooltipAnchors()
                         }),
         comboAnchors.end());
 
+    // FM / MOD control tooltips: combos inside a tooltipped control skip the
+    // generic truncated-text anchor so the control tooltip takes over.
+    std::vector<std::pair<Component*, String>> controlAnchors;
+    for (const auto& s : sections)
+    {
+        if (s.group != 2 && s.group != 3)
+            continue;
+        for (const auto& c : s.controls)
+        {
+            const String text = voiceControlTooltipForParam (c.paramIndex);
+            if (c.comp != nullptr && text.isNotEmpty())
+                controlAnchors.push_back ({ c.comp.get(), text });
+        }
+    }
+    auto insideControlAnchor = [&controlAnchors](Component* component)
+    {
+        for (auto* c = component; c != nullptr; c = c->getParentComponent())
+            for (const auto& entry : controlAnchors)
+                if (entry.first == c)
+                    return true;
+        return false;
+    };
+
     std::vector<Component*> combos;
     collectComboBoxes (*this, combos);
     for (auto* combo : combos)
     {
         if (combo == &presetBox)
+            continue;
+        if (insideControlAnchor(combo))
             continue;
         const bool alreadyRegistered = std::any_of (
             comboAnchors.begin(), comboAnchors.end(),
@@ -4595,6 +5318,12 @@ void SchlagEditorComponent::registerDropdownTooltipAnchors()
                 return box->getText();
             });
     }
+
+    for (const auto& entry : controlAnchors)
+        hoverExplanationTips->addAnchor (
+            entry.first,
+            [text = entry.second] { return text; },
+            [] { return designtokens::columnWidth; });
 }
 
 void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
@@ -4643,40 +5372,97 @@ void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
     }
 
     const bool hasCurve = s.group == 1 || s.group == 5;
-    if (hasCurve)
-    {
-        const juce::Rectangle<int> curveBounds (
-            contentX, designtokens::contentTop,
-            s.width - 2 * contentX, kCurveHeight);
-        if (s.group == 1)
-            aegCurve.setBounds (curveBounds);
-        else
-            filterCurve.setBounds (curveBounds);
-    }
-
     const int cols = s.group == 1
                          ? ((int) s.controls.size() >= 4 ? 4 : 3)
                          : 3;
     const int gap = designtokens::knobRowGap2;
     const int rowGap = s.group == 2 ? 16 : gap;
-    const int curveOffset = hasCurve ? kCurveOffset : 0;
+    // Stretched AEG/FILTER cards give their extra height to the curve plot
+    // instead of leaving an empty strip under the knobs.
+    int curveHeight = kCurveHeight;
+    if (hasCurve)
+    {
+        int knobArea = 0;
+        if (! s.rowWeights.empty())
+        {
+            int controlIndex = 0;
+            for (int row = 0; row < (int) s.rowWeights.size(); ++row)
+            {
+                const int count = (int) s.rowWeights[(size_t) row].size();
+                int rowHeight = 0;
+                for (int c = 0; c < count
+                                && controlIndex < (int) s.controls.size();
+                     ++c, ++controlIndex)
+                {
+                    const auto& control = s.controls[(size_t) controlIndex];
+                    const int h = (control.captionlessChoice
+                                   && control.isChoice)
+                                      ? designtokens::choiceBoxHeight
+                                      : (control.isChoice
+                                             ? (designtokens::choiceLabelHeight
+                                                + designtokens::choiceBoxHeight)
+                                             : designtokens::rowKnobs);
+                    rowHeight = jmax(rowHeight, h);
+                }
+                knobArea += rowHeight > 0 ? rowHeight : designtokens::rowKnobs;
+                if (row > 0)
+                    knobArea += rowGap;
+            }
+        }
+        else
+        {
+            const int rowCount = jmax(1, ((int) s.controls.size() + cols - 1) / cols);
+            knobArea = rowCount * designtokens::rowKnobs
+                       + (rowCount - 1) * rowGap;
+        }
+        const int naturalHeight = designtokens::contentTop + kCurveHeight
+                                  + kCurveGap + knobArea
+                                  + designtokens::contentBottom;
+        curveHeight = kCurveHeight + jmax(0, s.height - naturalHeight);
+        const juce::Rectangle<int> curveBounds (
+            contentX, designtokens::contentTop,
+            s.width - 2 * contentX, curveHeight);
+        if (s.group == 1)
+            aegCurve.setBounds (curveBounds);
+        else
+            filterCurve.setBounds (curveBounds);
+    }
+    const int curveOffset = hasCurve ? curveHeight + kCurveGap : 0;
 
     if (! s.rowWeights.empty())
     {
         const int contentW = s.width - 2 * contentX;
+        const auto controlHeight = [&] (const SlotControl& control, int row)
+        {
+            (void) row;
+            if (control.captionlessChoice && control.isChoice)
+                return designtokens::choiceBoxHeight;
+            return control.isChoice
+                       ? (designtokens::choiceLabelHeight
+                          + designtokens::choiceBoxHeight)
+                       : designtokens::rowKnobs;
+        };
         int controlIndex = 0;
+        int rowY = designtokens::contentTop + curveOffset;
         for (int row = 0; row < (int) s.rowWeights.size(); ++row)
         {
             const auto& weights = s.rowWeights[(size_t) row];
             const int count = (int) weights.size();
             if (count <= 0)
                 continue;
+            const int rowStart = controlIndex;
+            int rowHeight = 0;
+            for (int c = 0; c < count
+                            && rowStart + c < (int) s.controls.size(); ++c)
+                rowHeight = jmax (rowHeight,
+                                  controlHeight (s.controls[(size_t) (rowStart + c)], row));
+            if (rowHeight <= 0)
+                rowHeight = designtokens::rowKnobs;
             float totalWeight = 0.0f;
             for (float weight : weights)
                 totalWeight += jmax(0.01f, weight);
             const int available = contentW - (count - 1) * gap;
-            const int y = designtokens::contentTop + curveOffset
-                          + row * (designtokens::rowKnobs + rowGap);
+            const int y = rowY;
             int left = contentX;
             float cumulative = 0.0f;
             for (int col = 0; col < count && controlIndex < (int) s.controls.size(); ++col)
@@ -4691,13 +5477,23 @@ void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
                 const int right = contentX + sumWidths + col * gap;
                 const int width = jmax(1, right - left);
                 auto& control = s.controls[(size_t) controlIndex++];
-                control.comp->setBounds(left, y, width,
-                                        control.isChoice ? 46 : designtokens::rowKnobs);
+                const int controlH = controlHeight (control, row);
+                // Design rule: a captionless dropdown next to knobs aligns
+                // vertically with the centre of the knob circle (same as
+                // CLICK WAVE), not with the top of the row.
+                int controlY = y;
+                if (control.captionlessChoice
+                    && control.isChoice
+                    && rowHeight > designtokens::choiceBoxHeight)
+                    controlY += (rowHeight - designtokens::knobLabelHeight
+                                 - designtokens::choiceBoxHeight) / 2;
+                control.comp->setBounds(left, controlY, width, controlH);
                 if (s.group == 6 && lfoSyncDivisionKnob != nullptr
                     && control.paramIndex == 115 + currentVoice)
                     lfoSyncDivisionKnob->setBounds(control.comp->getBounds());
                 left = right + gap;
             }
+            rowY += rowHeight + rowGap;
         }
         return;
     }
@@ -4713,7 +5509,19 @@ void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
         const int x = contentX + col * (colW + gap);
         const int y = designtokens::contentTop + curveOffset
                       + row * (designtokens::rowKnobs + rowGap);
-        const int h = s.controls[(size_t) i].isChoice ? 46 : designtokens::rowKnobs;
-        s.controls[(size_t) i].comp->setBounds(x, y, colW, h);
+        const auto& control = s.controls[(size_t) i];
+        const bool centredCombo = control.captionlessChoice
+                                  && control.isChoice;
+        const int h = centredCombo
+                          ? designtokens::choiceBoxHeight
+                          : (control.isChoice ? 46 : designtokens::rowKnobs);
+        // Centre the captionless combo on the knob circle (the rotary cell
+        // reserves knobLabelHeight at the bottom for its caption).
+        const int controlY = centredCombo
+                                 ? y + (designtokens::rowKnobs
+                                        - designtokens::knobLabelHeight
+                                        - designtokens::choiceBoxHeight) / 2
+                                 : y;
+        control.comp->setBounds(x, controlY, colW, h);
     }
 }

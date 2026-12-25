@@ -8,6 +8,8 @@
 #include "OscWaveParams.h"
 #include "SampleLibrary.h"
 #include "SampleRefs.h"
+#include "VoiceDestinations.h"
+#include "VoiceEngines.h"
 #include "VoiceGroups.h"
 
 #include "SchlagPatternsData.h"
@@ -915,6 +917,9 @@ bool PresetManager::applyKit (const unsigned char* kit, juce::AudioProcessorValu
     // needed here.
     apvts.state.removeProperty ("morphTarget", nullptr);
     apvts.state.removeProperty ("sampleRefs", nullptr);
+    // Embedded kits have no engine assignment: they use the stock engines.
+    schlag::resetVoiceEngineChoicesToStock (apvts);
+    schlag::sanitizeDestinationsForAllEngines (apvts);
     if (onMorphTargetChanged)
         onMorphTargetChanged();
     return true;
@@ -932,8 +937,12 @@ bool PresetManager::loadUserFile (const juce::File& file, juce::AudioProcessorVa
     if (! tree.isValid() || tree.getType() != apvts.state.getType())
         return false;
     const juce::var morphTarget = tree.getProperty ("morphTarget");
+    const bool hasEngines = schlag::stateHasVoiceEngineChoices (tree);
     samplerefs::resolveSampleRefsInStateTree (tree);
     apvts.replaceState (tree);
+    if (! hasEngines)
+        schlag::resetVoiceEngineChoicesToStock (apvts);
+    schlag::sanitizeDestinationsForAllEngines (apvts);
     // Own Catalyst morph target (base64 of 220 parameter bytes), if present.
     if (morphTarget.isVoid() || morphTarget.toString().isEmpty())
         apvts.state.removeProperty ("morphTarget", nullptr);
@@ -1008,6 +1017,29 @@ bool PresetManager::loadPresetVoice (int index, int voice,
         if (! tree.isValid())
             return 0;
 
+        auto findChild = [&tree] (const juce::String& id)
+        {
+            for (int c = 0; c < tree.getNumChildren(); ++c)
+            {
+                const auto child = tree.getChild (c);
+                if (child.getProperty ("id").toString() == id)
+                    return child;
+            }
+            return juce::ValueTree();
+        };
+        auto copyParamValue = [&apvts, &findChild] (const juce::String& id) -> bool
+        {
+            const auto child = findChild (id);
+            if (! child.isValid() || ! child.hasProperty ("value"))
+                return false;
+            auto* param = apvts.getParameter (id);
+            if (param == nullptr)
+                return false;
+            const int stored = (int) std::lround ((double) child.getProperty ("value"));
+            param->setValueNotifyingHost (param->convertTo0to1 ((float) stored));
+            return true;
+        };
+
         int applied = 0;
         for (const auto& p : mockParams())
         {
@@ -1015,16 +1047,7 @@ bool PresetManager::loadPresetVoice (int index, int voice,
                 || voiceOfParam (p.index) != voice)
                 continue;
             const auto id = "p" + juce::String (p.index);
-            juce::ValueTree paramTree;
-            for (int c = 0; c < tree.getNumChildren(); ++c)
-            {
-                const auto child = tree.getChild (c);
-                if (child.getProperty ("id").toString() == id)
-                {
-                    paramTree = child;
-                    break;
-                }
-            }
+            const auto paramTree = findChild (id);
             if (! paramTree.isValid()
                 || ! paramTree.hasProperty ("value"))
                 continue;
@@ -1066,6 +1089,26 @@ bool PresetManager::loadPresetVoice (int index, int voice,
                     param->convertTo0to1 ((float) stored));
                 ++applied;
             }
+        }
+        if (applied > 0)
+        {
+            // A user preset carries the slot's engine assignment and the
+            // alternate role values for non-stock engines.
+            const auto engineChild = findChild (schlag::voiceEngineParamId (voice));
+            if (engineChild.isValid() && engineChild.hasProperty ("value"))
+            {
+                const int engine = juce::jlimit (
+                    0, schlag::kNumVoiceEngines - 1,
+                    (int) std::lround ((double) engineChild.getProperty ("value")));
+                if (auto* param = apvts.getParameter (schlag::voiceEngineParamId (voice)))
+                    param->setValueNotifyingHost (param->convertTo0to1 ((float) engine));
+            }
+            copyParamValue (schlag::voiceRoleWaveId (voice, 0));
+            copyParamValue (schlag::voiceRoleWaveId (voice, 1));
+            for (int role = 1; role <= 6; ++role)
+                copyParamValue (schlag::voiceRoleIntId (voice, role));
+            copyParamValue (schlag::voiceRoleModeId (voice));
+            schlag::sanitizeDestinationsForAllEngines (apvts);
         }
         return applied;
     };
@@ -1123,6 +1166,14 @@ bool PresetManager::loadPresetVoice (int index, int voice,
                 param->convertTo0to1 ((float) (v - offset)));
             ++applied;
         }
+    }
+    if (applied > 0)
+    {
+        // Embedded kits use the stock engine on the loaded slot.
+        if (auto* param = apvts.getParameter (schlag::voiceEngineParamId (voice)))
+            param->setValueNotifyingHost (param->convertTo0to1 (
+                (float) schlag::stockVoiceEngine (voice)));
+        schlag::sanitizeDestinationsForAllEngines (apvts);
     }
     return applied > 0;
 }

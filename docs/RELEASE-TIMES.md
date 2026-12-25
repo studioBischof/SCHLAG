@@ -1,6 +1,6 @@
 # SCHLAG / KLANG – Release- und Check-Zeiten
 
-Stand: 22.12.2026
+Stand: 25.12.2026
 
 Gemessene Laufzeiten für die Release-/Verifikationspipelines. GitHub-Actions-Zeiten
 sind Cold-Builds auf `windows-latest` ohne Build-Cache; lokale Zeiten sind mit
@@ -14,8 +14,8 @@ vorhandenem Build-Verzeichnis gemessen.
 |---|---|---|---:|
 | `51088944752` (UI-Graphen, Scope, MIDI Solo, Audit-Fixes) | `0971d5f` | erfolgreich | **17m 16s** (Job `pinned-checks`) |
 
-Lokal mit vorhandenem Build: `pwsh tools/run-checks.ps1` (23 Gates inkl.
-5280 Unit-Checks und Audio-Safety) ca. **90–95 s**.
+Lokal mit vorhandenem Build: `pwsh tools/run-checks.ps1` (24 Gates inkl.
+5280 Unit-Checks und Audio-Safety) ca. **90-110 s** (v1.1: 110,2 s).
 
 ### GitHub Actions `release-checks` (Release `v0.1.0-alpha`)
 
@@ -44,8 +44,8 @@ Paketierung/Upload.
 
 Lokal mit vorhandenem Build:
 
-- `pwsh tools/run-checks.ps1` (23 Gates inkl. 5280 Unit-Checks und Audio-Safety):
-  ca. **90–95 s**
+- `pwsh tools/run-checks.ps1` (24 Gates inkl. 5280 Unit-Checks und Audio-Safety):
+  ca. **90-110 s**
 - `pwsh tools/run-checks.ps1 -SkipBuild -SafetyOnly`: ca. **1 s**
 - `SCHLAGRender --check-audio-safety quick` (6 Fälle): ca. **1 s**
 

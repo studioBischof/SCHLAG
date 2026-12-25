@@ -57,6 +57,8 @@
 #include "model/PresetManager.h"
 #include "model/SampleLibrary.h"
 #include "model/SampleRefs.h"
+#include "model/VoiceDestinations.h"
+#include "model/VoiceEngines.h"
 #include "model/VoiceGroups.h"
 #include "model/VisualCurves.h"
 #include "engine/LxrEngine.h"
@@ -532,8 +534,11 @@ int runGraphsTest()
                                            juce::Time::getCurrentTime(), at,
                                            juce::Time::getCurrentTime(), 1, false);
                 modeSwitch->mouseDown (ev);
+                check (scope->getMode() == 1,
+                       "clicking the scope mode line cycles PRE -> POST");
+                modeSwitch->mouseDown (ev);
                 check (scope->getMode() == 2,
-                       "clicking LFO on the scope mode switch activates LFO mode");
+                       "clicking the scope mode line cycles POST -> LFO");
             }
             scope->setMode (2);
             juce::AudioBuffer<float> buffer (2, kBlockSize);
@@ -1441,8 +1446,8 @@ int runSeqEditTest()
         // steps); the cell is drawn with the accent ink, while track 1 step 0
         // stays empty and darker.
         const int activeX = 112 + 4;
-        const int activeY = 52 + 56 + 12;
-        const int emptyY = 52 + 56 + 24 + 12;
+        const int activeY = 52 + 36 + 12;
+        const int emptyY = 52 + 36 + 24 + 12;
         const int activePixel = pixel (activeX, activeY);
         const int emptyPixel = pixel (activeX, emptyY);
         std::cout << "seqedit: project 0 slot 0 step0 pixel=" << activePixel
@@ -1679,8 +1684,8 @@ int runSeqEditTest()
         component.setPage (2);
         const auto image = component.createComponentSnapshot (component.getLocalBounds());
         const int x = designtokens::edgeMargin + 112 + 4;
-        const int activeY = schlagui::kBodyTop + 52 + 56 + 12;
-        const int emptyY = schlagui::kBodyTop + 52 + 56 + 24 + 12;
+        const int activeY = schlagui::kBodyTop + 52 + 36 + 12;
+        const int emptyY = schlagui::kBodyTop + 52 + 36 + 24 + 12;
         const int activePixel = image.getPixelAt (x, activeY).getARGB();
         const int emptyPixel = image.getPixelAt (x, emptyY).getARGB();
         std::cout << "seqedit: preset-associated pattern active=" << activePixel
@@ -1927,8 +1932,8 @@ int runSeqEditTest()
         page.patternSetLoaded();
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
-        const float cellW = 588.0f / 64.0f;
-        const juce::Point<float> at (112.0f + 0.5f * cellW, 288.0f + 168.0f - 12.0f);
+        const float cellW = 828.0f / 64.0f;
+        const juce::Point<float> at (112.0f + 0.5f * cellW, 268.0f + 168.0f - 12.0f);
         const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
                                      0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                      now, at, now, 1, false);
@@ -1961,8 +1966,8 @@ int runSeqEditTest()
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
         // All tracks have length <= 32 here, so 32 steps fill the grid width.
-        const float cellW = 588.0f / 32.0f;
-        const float y = 288.0f + 168.0f - 8.0f - 0.35f * 152.0f; // ~35% velocity
+        const float cellW = 828.0f / 32.0f;
+        const float y = 268.0f + 168.0f - 8.0f - 0.35f * 152.0f; // ~35% velocity
         const juce::Point<float> start (112.0f + 1.5f * cellW, y);
         const juce::Point<float> end (112.0f + 5.5f * cellW, y);
         const juce::MouseEvent down (source, start, juce::ModifierKeys(), 1.0f,
@@ -2011,8 +2016,8 @@ int runSeqEditTest()
         page.patternSetLoaded();
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
-        const float cellW32 = 588.0f / 32.0f;
-        const juce::Point<float> at (112.0f + 10.5f * cellW32, 98.0f + 12.0f);
+        const float cellW32 = 828.0f / 32.0f;
+        const juce::Point<float> at (112.0f + 10.5f * cellW32, 88.0f + 12.0f);
         const juce::MouseEvent click (source, at, juce::ModifierKeys(), 1.0f,
                                       0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                       now, at, now, 1, false);
@@ -2083,8 +2088,8 @@ int runSeqEditTest()
         page.setSize (720, 560);
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
-        const float cellW = 588.0f / 32.0f;
-        const float rowY = 108.0f + 12.0f;
+        const float cellW = 828.0f / 32.0f;
+        const float rowY = 88.0f + 12.0f;
         auto dragTo = [&] (float startX, float endX)
         {
             const juce::Point<float> start (startX, rowY);
@@ -2223,8 +2228,8 @@ int runSeqEditTest()
             noteTab->onClick();
             const auto source = juce::Desktop::getInstance().getMainMouseSource();
             const auto now = juce::Time::getCurrentTime();
-            const float cellW = 588.0f / 32.0f;
-            const float topY = 288.0f + 168.0f - 8.0f - 0.9f * 152.0f; // high note
+            const float cellW = 828.0f / 32.0f;
+            const float topY = 268.0f + 168.0f - 8.0f - 0.9f * 152.0f; // high note
             const juce::Point<float> at (112.0f + 0.5f * cellW, topY);
             const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
                                          0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
@@ -2283,8 +2288,8 @@ int runSeqEditTest()
         page.patternSetLoaded();
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         const auto now = juce::Time::getCurrentTime();
-        const float cellW = 588.0f / 64.0f;
-        const juce::Point<float> at (112.0f + 0.5f * cellW, 288.0f + 168.0f - 12.0f);
+        const float cellW = 828.0f / 64.0f;
+        const juce::Point<float> at (112.0f + 0.5f * cellW, 268.0f + 168.0f - 12.0f);
         const juce::MouseEvent down (source, at, juce::ModifierKeys(), 1.0f,
                                      0.0f, 0.0f, 0.0f, 0.0f, &page, &page,
                                      now, at, now, 1, false);
@@ -4263,28 +4268,28 @@ int runHiHatTest()
     component.setSize (component.getWidth(), component.getHeight());
     component.setVoice (5);
 
-    ClickableSectionFrame* frame = nullptr;
-    auto findFrame = [&frame] (juce::Component& c, auto&& self) -> void
+    std::vector<polyui::MacroSixSectionFrame*> frames;
+    auto collectFrames = [&frames] (juce::Component& c, auto&& self) -> void
     {
         for (auto* child : c.getChildren())
         {
-            if (auto* f = dynamic_cast<ClickableSectionFrame*> (child))
-            {
-                frame = f;
-                return;
-            }
+            if (auto* f = dynamic_cast<polyui::MacroSixSectionFrame*> (child))
+                frames.push_back (f);
             self (*child, self);
         }
     };
-    findFrame (component, findFrame);
-    if (frame == nullptr)
+    collectFrames (component, collectFrames);
+    if (frames.empty())
     {
         std::cout << "hihat: title frame not found\n";
         return 2;
     }
 
-    auto clickAt = [frame] (float x)
+    auto clickAt = [frame = dynamic_cast<ClickableSectionFrame*> (frames.front())]
+                   (float x)
     {
+        if (frame == nullptr)
+            return;
         const juce::Point<float> pos (x, 12.0f);
         juce::MouseEvent ev (juce::Desktop::getInstance().getMainMouseSource(), pos,
                              juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -4293,23 +4298,39 @@ int runHiHatTest()
         frame->mouseDown (ev);
     };
 
-    const int children = frame->getNumChildComponents();
-    int curves = 0;
-    for (auto* child : frame->getChildren())
-        if (dynamic_cast<schlagui::CurvePlot*> (child) != nullptr)
-            ++curves;
+    // 4-column layout: the HI-HAT page shows a normal OSC card (Osc Wave,
+    // Coarse, Fine, PWM) and its own AEG card below FILTER with the white
+    // Decay Closed + red Decay Open curves and 4 knobs (Attack, Dec Cl,
+    // Slope, Dec Op). The old CL/OP title toggle is gone.
+    auto countCurves = [] (juce::Component& frame)
+    {
+        int curves = 0;
+        for (auto* child : frame.getChildren())
+            if (dynamic_cast<schlagui::CurvePlot*> (child) != nullptr)
+                ++curves;
+        return curves;
+    };
+    polyui::MacroSixSectionFrame* oscFrame = frames.front();
+    polyui::MacroSixSectionFrame* aegFrame = nullptr;
+    for (auto* f : frames)
+        if (countCurves (*f) == 1 && aegFrame == nullptr)
+            aegFrame = f;
 
-    // Old CL/OP title toggle is gone: the wide HI-HAT card shows shared OSC
-    // and one AEG block (Decay Closed white curve + Decay Open red curve,
-    // 4 knobs) simultaneously. 8 controls + 1 curve plot = 9 children.
-    const int width = frame->getWidth();
-    clickAt ((float) width * 0.5f);
-    const int afterClick = frame->getNumChildComponents();
-    std::cout << "hihat: width=" << width << " children=" << children
-              << " curves=" << curves << " afterTitleClick=" << afterClick << "\n";
-    const int expectedWidth = 2 * designtokens::columnWidth + designtokens::columnGap;
-    const bool ok = width == expectedWidth && children == 9
-                    && curves == 1 && afterClick == children;
+    const int oscWidth = oscFrame->getWidth();
+    const int oscChildren = oscFrame->getNumChildComponents();
+    const int oscCurves = countCurves (*oscFrame);
+    clickAt ((float) oscWidth * 0.5f);
+    const int afterClick = oscFrame->getNumChildComponents();
+    std::cout << "hihat: oscWidth=" << oscWidth << " oscChildren=" << oscChildren
+              << " oscCurves=" << oscCurves << " afterTitleClick=" << afterClick
+              << " aegWidth=" << (aegFrame != nullptr ? aegFrame->getWidth() : -1)
+              << " aegChildren=" << (aegFrame != nullptr ? aegFrame->getNumChildComponents() : -1)
+              << "\n";
+    const int expectedWidth = designtokens::columnWidth;
+    const bool ok = oscWidth == expectedWidth && oscChildren == 4
+                    && oscCurves == 0 && afterClick == oscChildren
+                    && aegFrame != nullptr && aegFrame->getWidth() == expectedWidth
+                    && aegFrame->getNumChildComponents() == 5;
     std::cout << "hihat: " << (ok ? "OK" : "FAILED") << "\n";
     return ok ? 0 : 2;
 }
@@ -4687,18 +4708,24 @@ int runFxTest()
         component.setSize (component.getWidth(), component.getHeight());
         component.setPage (1);
 
-        bool headerFilter = false;
-        bool headerMorph = false;
+        int tuneX = -1, sampleRateX = -1, morphX = -1, filterX = -1, masterX = -1;
         for (auto* child : component.getChildren())
             if (auto* knob = dynamic_cast<polyui::MacroSixKnob*> (child))
             {
-                if (knob->getParameterId() == "fxFilter" && knob->getX() == 630)
-                    headerFilter = true;
-                if (knob->getParameterId() == "morph")
-                    headerMorph = true;
+                if (knob->getParameterId() == "masterTune")
+                    tuneX = knob->getX();
+                else if (knob->getParameterId() == "p114")
+                    sampleRateX = knob->getX();
+                else if (knob->getParameterId() == "morph")
+                    morphX = knob->getX();
+                else if (knob->getParameterId() == "fxFilter")
+                    filterX = knob->getX();
+                else if (knob->getParameterId() == "masterVolume")
+                    masterX = knob->getX();
             }
-        check (headerFilter && ! headerMorph,
-               "header shows Master Filter between SMP RATE and MASTER (no Morph knob)");
+        check (tuneX >= 0 && sampleRateX > tuneX && morphX > sampleRateX
+               && filterX > morphX && masterX > filterX,
+               "header shows TUNE, SMP RATE, MORPH, FILTER, MASTER in order");
 
         auto countKnobs = [&] (const juce::String& id)
         {
@@ -4850,7 +4877,7 @@ int runResizeTest()
 
     std::cout << "resize: start=" << editor->getWidth() << "x" << editor->getHeight() << "\n";
     check (editor->getWidth() == schlagui::kEditorW && editor->getHeight() == schlagui::kEditorH,
-           "start size 740x776");
+           "start size matches the 4-column design size");
 
     auto* constrainer = editor->getConstrainer();
     check (constrainer != nullptr, "constrainer present");
@@ -4861,11 +4888,13 @@ int runResizeTest()
         std::cout << "resize: aspect=" << ratio << " expected=" << expected
                   << " min=" << constrainer->getMinimumWidth() << "x" << constrainer->getMinimumHeight()
                   << " max=" << constrainer->getMaximumWidth() << "x" << constrainer->getMaximumHeight() << "\n";
-        check (std::abs (ratio - expected) <= 1e-6, "fixed aspect ratio 740/776");
-    check (constrainer->getMinimumWidth() == 555 && constrainer->getMinimumHeight() == 582,
-           "minimum size 555x582");
-    check (constrainer->getMaximumWidth() == 1480 && constrainer->getMaximumHeight() == 1552,
-           "maximum size 1480x1552");
+        check (std::abs (ratio - expected) <= 1e-6, "fixed aspect ratio matches the design size");
+    check (constrainer->getMinimumWidth() == schlagui::kEditorW * 3 / 4
+           && constrainer->getMinimumHeight() == schlagui::kEditorH * 3 / 4,
+           "minimum size is 0.75x the design size");
+    check (constrainer->getMaximumWidth() == schlagui::kEditorW * 2
+           && constrainer->getMaximumHeight() == schlagui::kEditorH * 2,
+           "maximum size is 2x the design size");
     }
 
     SchlagEditorComponent* content = nullptr;
@@ -4892,13 +4921,16 @@ int runResizeTest()
                   << " content=" << content->getWidth() << "x" << content->getHeight()
                   << " scale=" << sx << "," << sy << " (expected " << expectedScale << ")\n";
         check (content->getWidth() == schlagui::kEditorW && content->getHeight() == schlagui::kEditorH,
-               "content keeps design size 740x776");
+               "content keeps the design size");
         check (std::abs (sx - expectedScale) <= 1e-4f && std::abs (sy - expectedScale) <= 1e-4f,
                what);
     };
-    checkScale (555, 582, 0.75f, "scale 0.75x at 555x582");
-    checkScale (1110, 1164, 1.5f, "scale 1.5x at 1110x1164");
-    checkScale (1480, 1552, 2.0f, "scale 2.0x at 1480x1552");
+    checkScale (schlagui::kEditorW * 3 / 4, schlagui::kEditorH * 3 / 4, 0.75f,
+                "scale 0.75x");
+    checkScale (schlagui::kEditorW * 3 / 2, schlagui::kEditorH * 3 / 2, 1.5f,
+                "scale 1.5x");
+    checkScale (schlagui::kEditorW * 2, schlagui::kEditorH * 2, 2.0f,
+                "scale 2.0x");
 
     if (constrainer != nullptr)
     {
@@ -5775,6 +5807,60 @@ int runMidiInputTest()
                "voice tab highlight clears when MIDI Solo turns off");
     }
 
+    // Editor integration: Settings toggle "Voice View follows MIDI+CTRL"
+    // switches to the matching voice on MIDI input and external parameter
+    // changes, and stays put when switched off.
+    {
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        proc->prepareToPlay (kSampleRate, kBlockSize);
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+
+        auto* followButton = findComponentIf<polyui::MacroSixPushButton> (
+            editor, [] (polyui::MacroSixPushButton* b)
+            { return b->getButtonText() == "Voice View follows MIDI+CTRL"; });
+        check (followButton != nullptr, "Settings voice-view follow button present");
+        check (! editor.isVoiceViewFollowing(),
+               "voice-view follow defaults to off");
+
+        if (followButton != nullptr && followButton->onClick != nullptr)
+            followButton->onClick();
+        check (editor.isVoiceViewFollowing() && followButton != nullptr
+               && followButton->getToggleState(),
+               "clicking the follow button enables voice-view follow");
+
+        editor.setVoice (0);
+        editor.setPage (4);
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (3, 60, (juce::uint8) 100), 0);
+        buffer.clear();
+        proc->processBlock (buffer, midi);
+        editor.pollInputFollow();
+        check (editor.getCurrentPage() == 0 && editor.getCurrentVoice() == 1,
+               "MIDI input follows to the matching voice view");
+
+        editor.pollInputFollow();
+        if (auto* param = proc->getAPVTS().getParameter ("p53"))
+            param->setValueNotifyingHost (param->convertTo0to1 (64.0f));
+        editor.pollInputFollow();
+        check (editor.getCurrentVoice() == 2,
+               "external controller parameter change follows to its voice");
+
+        if (followButton != nullptr && followButton->onClick != nullptr)
+            followButton->onClick();
+        check (! editor.isVoiceViewFollowing(),
+               "clicking the follow button again disables it");
+        midi.clear();
+        midi.addEvent (juce::MidiMessage::noteOn (6, 60, (juce::uint8) 100), 0);
+        buffer.clear();
+        proc->processBlock (buffer, midi);
+        editor.pollInputFollow();
+        check (editor.getCurrentVoice() == 2,
+               "disabled follow ignores incoming MIDI input");
+    }
+
     std::cout << "midiinput: " << (failures == 0 ? "OK" : "FAILED") << "\n";
     return failures == 0 ? 0 : 2;
 }
@@ -5874,9 +5960,9 @@ int runMorphDisplayTest()
     {
         auto* fmWave = findChoice ("p20");
         check (fmWave != nullptr
-                   && ! fmWave->previousStepButton().isVisible()
-                   && ! fmWave->nextStepButton().isVisible(),
-               "FM Wave has no < / > step buttons");
+                   && fmWave->previousStepButton().isVisible()
+                   && fmWave->nextStepButton().isVisible(),
+               "FM Wave has < / > step buttons");
         auto* oscWave = findChoice ("p1");
         auto* combo = oscWave != nullptr
                           ? dynamic_cast<juce::ComboBox*> (&oscWave->comboBox())
@@ -5930,6 +6016,19 @@ int runMorphDisplayTest()
         check (! spaceHandled,
                "shared PresetComboBox does not consume Space (reaches the DAW)");
     }
+    // The keyboard step test above edits Osc Wave while the morph preview is
+    // active; manual edits commit the morph to Kit A by design. Restore the
+    // Init Kit and morph setup before checking the morphed displays below.
+    pm.loadPreset (0, st);
+    setChoice ("morphKitB", 1);
+    for (int i = 1; i <= 6; ++i)
+    {
+        setChoice (("morphVoice" + juce::String (i)).toRawUTF8(), 0);
+        setInt (("voiceMorph" + juce::String (i)).toRawUTF8(), i == 1 ? 100 : 0);
+    }
+    setInt ("morph", 0);
+    component.refreshMorphPreview();
+
     const uint8_t* kitB = schlag::embeddedPresetKitData (1);
     const int base50 = (int) std::lround ((double) rawOf ("p50"));
     const int expected50 = schlag::morphedEngineValue (base50, *findDef (50), kitB, 100, 0x01);
@@ -7235,6 +7334,461 @@ static int runCatalystTest()
     return ok ? 0 : 1;
 }
 
+// Per-slot voice engines: assign drum/snare/cymbal/hi-hat to any slot,
+// multiple hi-hats in one kit, engine defaults, role mapping, presets.
+int runVoiceEngineTest()
+{
+    int failures = 0;
+    auto check = [&failures] (bool ok, const char* what)
+    {
+        std::cout << "engines: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+        if (! ok)
+            ++failures;
+    };
+
+    auto tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                          .getChildFile ("schlag_engines_test");
+    tempFolder.deleteRecursively();
+    schlag::PresetManager pm (tempFolder);
+
+    auto proc = std::make_unique<SchlagAudioProcessor>();
+    proc->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+    proc->prepareToPlay (kSampleRate, kBlockSize);
+    auto& st = proc->getAPVTS();
+
+    {
+        bool enginesOk = true;
+        for (int slot = 0; slot < 6; ++slot)
+        {
+            auto* p = dynamic_cast<juce::AudioParameterChoice*> (
+                st.getParameter (schlag::voiceEngineParamId (slot)));
+            if (p == nullptr || p->choices.size() != 4
+                || p->getIndex() != schlag::stockVoiceEngine (slot))
+                enginesOk = false;
+        }
+        check (enginesOk, "voiceEngine1..6 choices Drum/Snare/Cymbal/Hi-Hat, stock defaults");
+        check (schlag::roleOwnerSlotOfParam (20) == 0
+               && schlag::roleOwnerSlotOfParam (69) == 4
+               && schlag::slotRoleParamIndex (3, 0) == 223,
+               "engine role table matches the firmware slot_rolePar layout");
+    }
+
+    SchlagEditorComponent editor (st, 0, proc.get());
+    editor.setSize (editor.getWidth(), editor.getHeight());
+
+    editor.setVoiceEngine (0, schlag::voiceEngineHiHat);
+    {
+        const int e = schlag::voiceEngineForSlot (st, 0);
+        check (e == schlag::voiceEngineHiHat,
+               "editor setVoiceEngine changes slot 1 to hi-hat");
+        auto* decay = st.getParameter ("p50");
+        check (decay != nullptr
+               && std::abs (decay->convertFrom0to1 (decay->getValue()) - 5.0f) < 0.51f,
+               "changing the engine resets the slot to the new engine defaults");
+        const auto* role5 = st.getRawParameterValue (
+            schlag::voiceRoleIntId (0, 5));
+        check (role5 != nullptr && std::abs (role5->load() - 56.0f) < 0.51f,
+               "hi-hat role defaults are written to the alternate role params");
+        auto* roleWave = dynamic_cast<juce::AudioParameterChoice*> (
+            st.getParameter (schlag::voiceRoleWaveId (0, 1)));
+        check (roleWave != nullptr && roleWave->choices.size() >= 6,
+               "alternate role wave parameter exists");
+    }
+
+    if (auto* p = st.getParameter (schlag::voiceRoleIntId (0, 5)))
+        p->setValueNotifyingHost (p->convertTo0to1 (42.0f));
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (
+            st.getParameter (schlag::voiceRoleWaveId (0, 1))))
+        p->setValueNotifyingHost (p->convertTo0to1 (1.0f));
+
+    auto processBlocks = [&] (int channel, int note, int blocks)
+    {
+        juce::AudioBuffer<float> buffer (2, kBlockSize);
+        juce::MidiBuffer midi;
+        float peak = 0.0f;
+        for (int b = 0; b < blocks; ++b)
+        {
+            buffer.clear();
+            midi.clear();
+            if (b == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (channel, note,
+                                                          (juce::uint8) 110), 0);
+            proc->processBlock (buffer, midi);
+            peak = std::max (peak, buffer.getMagnitude (0, kBlockSize));
+        }
+        return peak;
+    };
+
+    const float hatPeak = processBlocks (2, 60, 24);
+    {
+        auto& eng = proc->getEngine();
+        check (eng.getVoiceEngine (0) == 3,
+               "engine receives the slot 1 hi-hat assignment");
+        check (eng.getParam ((uint16_t) schlag::slotRoleParamIndex (0, 5)) == 42
+               && eng.getParam ((uint16_t) schlag::slotRoleParamIndex (0, 1)) == 1,
+               "alternate role params map onto the engine role parameters");
+        check (hatPeak > 0.002f, "a hi-hat engine assigned to slot 1 is audible");
+    }
+
+    // Multiple hi-hats in one kit.
+    editor.setVoiceEngine (1, schlag::voiceEngineHiHat);
+    processBlocks (3, 60, 24);
+    check (proc->getEngine().getVoiceEngine (1) == 3
+           && proc->getEngine().getVoiceEngine (0) == 3,
+           "a kit can contain multiple hi-hat voices");
+
+    // User preset round-trip keeps engine assignment and alternate roles.
+    const int savedIdx = pm.saveUserPreset ("HiHat Engine Test", st);
+    check (savedIdx >= 0, "user preset with custom engine saved");
+    check (pm.loadPreset (0, st), "embedded Init Kit reload succeeds");
+    check (schlag::voiceEngineForSlot (st, 0) == schlag::voiceEngineDrum,
+           "embedded kits reset custom engines to the stock engine");
+    pm.rescan();
+    int reloadIdx = -1;
+    for (int i = 0; i < (int) pm.getPresets().size(); ++i)
+        if (pm.getPresets()[(size_t) i].name == "HiHat Engine Test")
+            reloadIdx = i;
+    check (reloadIdx >= 0 && pm.loadPreset (reloadIdx, st),
+           "user preset with custom engines reloads");
+    check (schlag::voiceEngineForSlot (st, 0) == schlag::voiceEngineHiHat
+           && schlag::voiceEngineForSlot (st, 1) == schlag::voiceEngineHiHat,
+           "preset keeps per-slot engine assignments");
+    {
+        const auto* role5 = st.getRawParameterValue (
+            schlag::voiceRoleIntId (0, 5));
+        check (role5 != nullptr && std::abs (role5->load() - 42.0f) < 0.51f,
+               "preset keeps alternate engine role values");
+    }
+
+    // Host state round-trip keeps the engine assignment and alternate roles.
+    {
+        juce::MemoryBlock state;
+        proc->getStateInformation (state);
+        auto proc2 = std::make_unique<SchlagAudioProcessor>();
+        proc2->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+        proc2->prepareToPlay (kSampleRate, kBlockSize);
+        proc2->setStateInformation (state.getData(), (int) state.getSize());
+        auto& st2 = proc2->getAPVTS();
+        check (schlag::voiceEngineForSlot (st2, 0) == schlag::voiceEngineHiHat
+               && schlag::voiceEngineForSlot (st2, 1) == schlag::voiceEngineHiHat,
+               "host state keeps per-slot engine assignments");
+        juce::AudioBuffer<float> b2 (2, kBlockSize);
+        juce::MidiBuffer m2;
+        b2.clear();
+        m2.clear();
+        m2.addEvent (juce::MidiMessage::noteOn (2, 60, (juce::uint8) 110), 0);
+        proc2->processBlock (b2, m2);
+        auto& eng2 = proc2->getEngine();
+        check (eng2.getVoiceEngine (0) == 3 && eng2.getVoiceEngine (1) == 3
+               && eng2.getParam ((uint16_t) schlag::slotRoleParamIndex (0, 5)) == 42,
+               "restored state drives the engine with the saved engines and roles");
+        const float peak2 = b2.getMagnitude (0, kBlockSize);
+        check (peak2 > 0.002f, "restored custom-engine slot is audible");
+    }
+
+    // Load Voice from a user preset carries that slot's engine and roles.
+    {
+        editor.setVoiceEngine (0, schlag::voiceEngineDrum);
+        check (schlag::voiceEngineForSlot (st, 0) == schlag::voiceEngineDrum,
+               "slot 1 switched back to drum before Load Voice");
+        check (pm.loadPresetVoice (reloadIdx, 0, st),
+               "Load Voice from a user preset succeeds");
+        check (schlag::voiceEngineForSlot (st, 0) == schlag::voiceEngineHiHat,
+               "Load Voice restores the preset slot's engine assignment");
+        const auto* role5 = st.getRawParameterValue (schlag::voiceRoleIntId (0, 5));
+        check (role5 != nullptr && std::abs (role5->load() - 42.0f) < 0.51f,
+               "Load Voice restores the alternate engine roles");
+    }
+
+    // Engine-aware voice labels in LFO/Velo destinations, lock targets, FX
+    // sends, sequencer lanes and the Morph page.
+    {
+        auto p = std::make_unique<SchlagAudioProcessor>();
+        auto& s = p->getAPVTS();
+        const auto stockEngines = schlag::voiceEnginesFromApvts (s);
+        check (schlag::voiceEngineTrackCaption (0, stockEngines) == "DRUM1"
+               && schlag::voiceEngineTrackCaption (6, stockEngines) == "OP HH",
+               "stock sequencer lane captions unchanged");
+
+        const MockParamDef* destDef = nullptr;
+        for (const auto& d : mockParams())
+            if (d.index == 149)
+                destDef = &d;
+        const int fmAmtChoice = schlag::modTargetChoiceForParam (0, 82);
+        const int waveChoice = schlag::modTargetChoiceForParam (0, 20);
+        int cSlot = -1, cParam = -1;
+        check (fmAmtChoice >= 0 && waveChoice >= 0
+               && schlag::modTargetChoiceInfo (fmAmtChoice, cSlot, cParam)
+               && cSlot == 0 && cParam == 82,
+               "mod target choice indices map back to slot role parameters");
+        check (schlag::destinationChoiceDisplayLabel (fmAmtChoice, destDef,
+                                                      stockEngines) == "FMAmt",
+               "destination label uses the stock drum role label");
+        auto snareOn0 = stockEngines;
+        snareOn0[0] = schlag::voiceEngineSnare;
+        check (schlag::destinationChoiceDisplayLabel (fmAmtChoice, destDef,
+                                                      snareOn0) == "N.Mix",
+               "destination label follows a reassigned snare engine");
+        const auto snareEntries = schlag::voiceDestinationEntries (
+            0, schlag::voiceEngineSnare, false);
+        bool hasNoiseMix = false, hasNoiseFreq = false, hasFmAmt = false;
+        for (const auto& e : snareEntries)
+        {
+            if (e.label == "Noise Mix")
+                hasNoiseMix = true;
+            if (e.label == "Noise Frq")
+                hasNoiseFreq = true;
+            if (e.label == "FM Amt")
+                hasFmAmt = true;
+        }
+        check (hasNoiseMix && hasNoiseFreq && ! hasFmAmt,
+               "snare engine destination menu lists noise targets, not FM");
+
+        // The two formerly missing engine role targets are available in
+        // engine mode without disturbing the hardware index range.
+        check (schlag::kModTargetChoiceCount == 231
+               && destDef != nullptr && destDef->maxValue == 230
+               && destDef->choices.size() == 231,
+               "mod target list keeps hardware indices 0..228 and appends two engine roles");
+        auto mixed = stockEngines;
+        mixed[3] = schlag::voiceEngineDrum;
+        mixed[5] = schlag::voiceEngineDrum;
+        const int slot4Role0 = schlag::slotRoleParamIndex (3, 0);
+        const int slot6Role6 = schlag::slotRoleParamIndex (5, 6);
+        check (schlag::modTargetChoiceForParam (3, slot4Role0)
+                   == schlag::kSlot4Role0Choice
+               && schlag::modTargetChoiceForParam (5, slot6Role6)
+                      == schlag::kSlot6Role6Choice,
+               "new engine-role mod targets map to distinct appended choices");
+        auto slot4Entries = schlag::voiceDestinationEntries (
+            3, schlag::voiceEngineDrum, false);
+        auto slot6Entries = schlag::voiceDestinationEntries (
+            5, schlag::voiceEngineDrum, false);
+        bool slot4HasFmWave = false, slot6HasFmMode = false;
+        for (const auto& e : slot4Entries)
+            if (e.param == slot4Role0 && e.label == "FM Wave")
+                slot4HasFmWave = true;
+        for (const auto& e : slot6Entries)
+            if (e.param == slot6Role6 && e.label == "FM Mode")
+                slot6HasFmMode = true;
+        check (slot4HasFmWave && slot6HasFmMode,
+               "drum engine exposes FM Wave (slot 4) and FM Mode (slot 6) as targets");
+        check (schlag::destinationChoiceDisplayLabel (
+                   schlag::kSlot4Role0Choice, destDef, mixed) == "FMWav"
+               && schlag::destinationChoiceDisplayLabel (
+                      schlag::kSlot4Role0Choice, destDef, stockEngines) == "Unused",
+               "slot 4 FM Wave label follows the engine and is hidden for stock snare");
+        auto stockLock = schlag::lockChoiceForVoiceParam (3, slot4Role0);
+        auto stockLock6 = schlag::lockChoiceForVoiceParam (5, slot6Role6);
+        check (stockLock == schlag::kSlot4Role0LockChoice
+               && stockLock6 == schlag::kSlot6Role6LockChoice
+               && schlag::lockTargetParamForChoice (stockLock)
+                      == schlag::kSlot4Role0LockPseudo
+               && schlag::lockTargetParamForChoice (stockLock6)
+                      == schlag::kSlot6Role6LockPseudo,
+               "engine-only role locks use dedicated pattern pseudo ids");
+        check (schlag::lockTargetDisplayLabel (stockLock, mixed)
+                   == "V4 Drum FM Wave"
+               && schlag::lockTargetDisplayLabel (stockLock6, mixed)
+                      == "V6 Drum FM Mode",
+               "lock labels expose the engine-only role names");
+        {
+            // Persistence of choices 229/230 and pseudo lock ids through the
+            // engine pattern read/write translation.
+            auto procP = std::make_unique<SchlagAudioProcessor>();
+            procP->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            procP->prepareToPlay (kSampleRate, kBlockSize);
+            schlag::PatternModel patModel;
+            schlag::PatternBytes pat = patModel.pattern (0);
+            auto put = [&pat] (int track, int step, int d0, int d1)
+            {
+                auto s = schlag::getStep (pat, track, step);
+                s.dest[0] = (int16_t) d0;
+                s.dest[1] = (int16_t) d1;
+                s.value[0] = 64;
+                s.value[1] = 65;
+                schlag::setStep (pat, track, step, s);
+            };
+            put (3, 0, schlag::kSlot4Role0LockPseudo, schlag::kSlot6Role6LockPseudo);
+            put (3, 1, 223, 224); // legacy morph pseudo ids D3/Snare
+            procP->getEngine().seqReadPattern (0, pat.data(), pat.size());
+            schlag::PatternBytes out {};
+            procP->getEngine().seqWritePattern (0, out.data());
+            const auto r0 = schlag::getStep (out, 3, 0);
+            const auto r1 = schlag::getStep (out, 3, 1);
+            check (r0.dest[0] == schlag::kSlot4Role0LockPseudo
+                   && r0.dest[1] == schlag::kSlot6Role6LockPseudo
+                   && r1.dest[0] == 223 && r1.dest[1] == 224,
+                   "engine pattern roundtrip keeps engine-role and morph lock ids");
+        }
+
+        const int lockFmAmt = schlag::lockChoiceForVoiceParam (0, 82);
+        check (lockFmAmt >= 0
+               && schlag::lockTargetDisplayLabel (lockFmAmt, stockEngines)
+                      == "D1 FM Amt"
+               && schlag::lockTargetDisplayLabel (lockFmAmt, snareOn0)
+                      == "V1 Snare Noise Mix",
+               "lock target labels follow the slot's engine");
+
+        check (juce::String (schlag::voiceEngineSendLabel (0, schlag::voiceEngineHiHat))
+                   == "HH"
+               && juce::String (schlag::voiceEngineSendLabel (5, schlag::voiceEngineSnare))
+                      == "SN",
+               "FX sends labels follow reassigned engines");
+        auto lanes = stockEngines;
+        lanes[0] = schlag::voiceEngineHiHat;
+        lanes[5] = schlag::voiceEngineSnare;
+        check (schlag::voiceEngineTrackCaption (0, lanes) == "HIHAT"
+               && schlag::voiceEngineTrackCaption (5, lanes) == "SNARE"
+               && schlag::voiceEngineTrackCaption (6, lanes) == "SNR 2",
+               "sequencer lanes follow reassigned engines");
+        check (juce::String (schlag::voiceEngineMorphLabel (0, schlag::voiceEngineHiHat))
+                   == "HAT",
+               "morph label follows the reassigned engine");
+
+        // Cross-voice destinations: an inactive role target turns off, a
+        // still-valid role target stays and is relabelled.
+        SchlagEditorComponent ed (s, 0, p.get());
+        ed.setSize (ed.getWidth(), ed.getHeight());
+        if (auto* p168 = dynamic_cast<juce::AudioParameterChoice*> (
+                s.getParameter ("p168")))
+            p168->setValueNotifyingHost (p168->convertTo0to1 ((float) fmAmtChoice));
+        if (auto* p169 = dynamic_cast<juce::AudioParameterChoice*> (
+                s.getParameter ("p169")))
+            p169->setValueNotifyingHost (p169->convertTo0to1 ((float) waveChoice));
+        ed.setVoice (1); // show slot 2 LFO Dest control (p168)
+        ed.setVoiceEngine (0, schlag::voiceEngineSnare);
+        check (std::abs (s.getRawParameterValue ("p168")->load()
+                         - (float) fmAmtChoice) < 0.01f
+               && std::abs (s.getRawParameterValue ("p169")->load()) < 0.01f,
+               "engine change clears invalid destinations and keeps valid roles");
+        bool sawNoiseLabel = false;
+        std::function<void (juce::Component&)> findNoise =
+            [&] (juce::Component& c)
+        {
+            if (auto* choice = dynamic_cast<polyui::MacroSixChoice*> (&c))
+                if (auto* box = dynamic_cast<juce::ComboBox*> (&choice->comboBox()))
+                    if (box->getText() == "N.Mix")
+                        sawNoiseLabel = true;
+            for (auto* child : c.getChildren())
+                findNoise (*child);
+        };
+        findNoise (ed);
+        check (sawNoiseLabel,
+               "LFO destination dropdown shows the reassigned engine's target name");
+
+        // Morph page labels update live when an engine changes.
+        bool sawHatButton = false;
+        std::function<void (juce::Component&)> findHat =
+            [&] (juce::Component& c)
+        {
+            if (auto* b = dynamic_cast<juce::Button*> (&c))
+                if (b->getButtonText() == "HAT")
+                    sawHatButton = true;
+            for (auto* child : c.getChildren())
+                findHat (*child);
+        };
+        ed.setVoiceEngine (1, schlag::voiceEngineHiHat);
+        findHat (ed);
+        check (sawHatButton, "Morph RANDOM voice toggles follow the engine assignment");
+    }
+
+    // Voice Mixer solo buttons: one per channel under the mixer card, multiple
+    // solos allowed, non-soloed voices silent on the engine faders.
+    {
+        auto soloProc = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent soloEd (soloProc->getAPVTS(), 0, soloProc.get());
+        soloEd.setSize (soloEd.getWidth(), soloEd.getHeight());
+        std::vector<polyui::MacroSixPushButton*> soloButtons;
+        std::function<void (juce::Component&)> findSolo =
+            [&] (juce::Component& c)
+        {
+            if (auto* b = dynamic_cast<polyui::MacroSixPushButton*> (&c))
+                if (b->getButtonText() == "S")
+                    soloButtons.push_back (b);
+            for (auto* child : c.getChildren())
+                findSolo (*child);
+        };
+        findSolo (soloEd);
+        check (soloButtons.size() == 6, "six Voice Mixer S buttons present");
+        if (soloButtons.size() == 6)
+        {
+            soloEd.clickMixerSolo (0, false);
+            check (soloProc->isVoiceSolo (0) && ! soloProc->isVoiceSolo (3)
+                   && soloButtons[0]->getToggleState()
+                   && ! soloButtons[3]->getToggleState(),
+                   "normal solo click selects only that voice");
+            soloEd.clickMixerSolo (3, false);
+            check (! soloProc->isVoiceSolo (0) && soloProc->isVoiceSolo (3)
+                   && ! soloButtons[0]->getToggleState()
+                   && soloButtons[3]->getToggleState(),
+                   "normal solo click switches to another voice");
+            soloEd.clickMixerSolo (1, true);
+            check (soloProc->isVoiceSolo (3) && soloProc->isVoiceSolo (1)
+                   && ! soloProc->isVoiceSolo (0)
+                   && soloButtons[1]->getToggleState()
+                   && soloButtons[3]->getToggleState(),
+                   "Shift-click adds a second solo voice");
+            soloEd.clickMixerSolo (3, true);
+            check (! soloProc->isVoiceSolo (3) && soloProc->isVoiceSolo (1),
+                   "Shift-click removes one solo voice again");
+            soloEd.clickMixerSolo (1, false);
+            check (! soloProc->isVoiceSolo (1)
+                   && ! soloButtons[1]->getToggleState(),
+                   "normal click on the sole solo switches it off");
+            soloEd.clickMixerSolo (2, false);
+            soloEd.clickMixerSolo (2, false);
+            check (! soloProc->isVoiceSolo (2), "all solos off again");
+        }
+
+        auto renderPeak = [] (int soloVoiceA, int soloVoiceB, int triggerVoice)
+        {
+            auto p = std::make_unique<SchlagAudioProcessor>();
+            p->setPlayConfigDetails (0, 2, kSampleRate, kBlockSize);
+            p->prepareToPlay (kSampleRate, kBlockSize);
+            if (soloVoiceA >= 0)
+                p->setVoiceSolo (soloVoiceA, true);
+            if (soloVoiceB >= 0)
+                p->setVoiceSolo (soloVoiceB, true);
+            juce::AudioBuffer<float> b (2, kBlockSize);
+            juce::MidiBuffer m;
+            // Let fader smoothing settle before the note.
+            for (int blk = 0; blk < 16; ++blk)
+            {
+                b.clear();
+                m.clear();
+                p->processBlock (b, m);
+            }
+            float peak = 0.0f;
+            for (int blk = 0; blk < 24; ++blk)
+            {
+                b.clear();
+                m.clear();
+                if (blk == 0)
+                    m.addEvent (juce::MidiMessage::noteOn (2 + triggerVoice, 60,
+                                                           (juce::uint8) 110), 0);
+                p->processBlock (b, m);
+                peak = std::max (peak, b.getMagnitude (0, 0, kBlockSize));
+            }
+            return peak;
+        };
+        const float refPeak = renderPeak (-1, -1, 0);
+        const float soloOwnPeak = renderPeak (0, -1, 0);
+        const float soloOtherPeak = renderPeak (0, -1, 1);
+        const float multiSoloPeak = renderPeak (0, 2, 2);
+        check (refPeak > 0.01f && soloOwnPeak > 0.01f,
+               "a soloed voice remains audible");
+        check (soloOtherPeak < 0.001f,
+               "a non-soloed voice is silent while another voice is soloed");
+        check (multiSoloPeak > 0.01f,
+               "multiple soloed voices are all audible");
+    }
+
+    tempFolder.deleteRecursively();
+    std::cout << "engines: " << (failures == 0 ? "OK" : "FAILED") << "\n";
+    return failures == 0 ? 0 : 2;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
@@ -7293,6 +7847,93 @@ int main (int argc, char** argv)
 
     if (mode == "--midiinput")
         return runMidiInputTest();
+
+    if (mode == "--engines")
+        return runVoiceEngineTest();
+
+    if (mode == "--enginesnap")
+    {
+        const juce::String out = argc > 2 ? juce::String (argv[2])
+                                          : juce::String ("enginesnap.png");
+        const int slot = argc > 3 ? std::atoi (argv[3]) : 0;
+        const int engine = argc > 4 ? std::atoi (argv[4]) : 3;
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        editor.setVoiceEngine (slot, engine);
+        editor.setVoice (slot);
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds());
+        juce::File (out).deleteFile();
+        if (auto stream = juce::File (out).createOutputStream())
+            juce::PNGImageFormat().writeImageToStream (image, *stream);
+        return 0;
+    }
+
+    if (mode == "--seq64snap")
+    {
+        // Preview the 4-bar (64-column) sequencer grid.
+        const juce::String out = argc > 2 ? juce::String (argv[2])
+                                          : juce::String ("seq64.png");
+        const int theme = argc > 3 ? std::atoi (argv[3]) : polytheme::themeMidDark;
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        if (auto* model = proc->getPatternModel())
+        {
+            std::lock_guard<std::mutex> lock (model->getMutex());
+            auto& pat = model->pattern (0);
+            for (int t = 0; t < schlag::kNumTracks; ++t)
+                schlag::setTrackLength (pat, t, 64);
+        }
+        SchlagEditorComponent editor (proc->getAPVTS(), 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        editor.setTheme (theme);
+        editor.setPage (2);
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds());
+        juce::File (out).deleteFile();
+        if (auto stream = juce::File (out).createOutputStream())
+            juce::PNGImageFormat().writeImageToStream (image, *stream);
+        return 0;
+    }
+
+    if (mode == "--enginesnapshot")
+    {
+        // Snapshots with mixed per-slot engines for LFO destinations, FX
+        // sends, SEQ lanes/locks and the Morph page.
+        const juce::String prefix = argc > 2 ? juce::String (argv[2])
+                                             : juce::String ("enginesnap");
+        auto proc = std::make_unique<SchlagAudioProcessor>();
+        auto& st = proc->getAPVTS();
+        SchlagEditorComponent editor (st, 0, proc.get());
+        editor.setSize (editor.getWidth(), editor.getHeight());
+        editor.setTheme (polytheme::themeMidDark);
+        editor.setVoiceEngine (0, schlag::voiceEngineHiHat);
+        editor.setVoiceEngine (1, schlag::voiceEngineSnare);
+        editor.setVoiceEngine (2, schlag::voiceEngineCymbal);
+        editor.setVoiceEngine (3, schlag::voiceEngineDrum);
+        editor.setVoiceEngine (4, schlag::voiceEngineCymbal);
+        editor.setVoiceEngine (5, schlag::voiceEngineSnare);
+        const int noiseMix = schlag::modTargetChoiceForParam (
+            1, schlag::slotRoleParamIndex (1, 4));
+        if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (
+                st.getParameter ("p168")))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) noiseMix));
+        editor.setVoice (1);
+        auto save = [&editor] (const juce::String& out)
+        {
+            const auto image = editor.createComponentSnapshot (
+                editor.getLocalBounds());
+            juce::File (out).deleteFile();
+            if (auto stream = juce::File (out).createOutputStream())
+                juce::PNGImageFormat().writeImageToStream (image, *stream);
+        };
+        save (prefix + "_voice.png");
+        editor.setPage (1);
+        save (prefix + "_fx.png");
+        editor.setPage (2);
+        save (prefix + "_seq.png");
+        editor.setPage (3);
+        save (prefix + "_morph.png");
+        return 0;
+    }
 
     if (mode == "--morphdisplay")
         return runMorphDisplayTest();

@@ -1,10 +1,22 @@
-# SCHLAG — Offene Punkte / Roadmap (Stand 23.12.2026)
+# SCHLAG - Offene Punkte / Roadmap (Stand 25.12.2026)
 
 Dieses Dokument ist die aktuelle Backlog-Liste nach Abschluss von MVP + Presets/Themes/Metering.
 Es ergänzt `docs/HANDOFF.md` (Design/Interaktion) und `docs/ARCHITECTURE.md` (Architektur, Status,
-Nachzügler). Für die nächste Session: unten mit **„Empfohlene Reihenfolge“** starten.
+Nachzügler). Für die nächste Session: unten mit **"Empfohlene Reihenfolge"** starten.
 
-**Release 1.0 (23.12.2026):** gepackt als `SCHLAG-1.0-win64.zip` (Tag `v1.0`; `SCHLAG.vst3`,
+**Release 1.1 (25.12.2026):** gepackt als `SCHLAG-1.1-win64.zip` (Tag `v1.1`; `SCHLAG.vst3`,
+`SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
+`NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
+`docs/RELEASE-NOTES-1.1.md`). Neu: Per-Slot-Voice-Engines (Drum/Snare/Cymbal/Hi-Hat) mit
+Engine-Default-Reset, Rollen-Mapping und Persistenz; engine-abhängige UI (Voice-Seiten,
+LFO/Velo-Ziele, FX-Sends, SEQ-Lanes/LOCK, Morph, Mixer, Load Voice); Voice-Mixer-Solo
+(`S`-Buttons, exklusiv/Shift-Multi, Engine-Fader-basiert); 4-Spalten-Layout/Editor 980×624;
+quadratische 1-Bar-/vollhohe 4-Bar-SEQ-Steps mit flacher Fläche und Bevel-Kanten; kompakte
+Detailzone; SEQ-Highlight unter der Optionszeile; 229 Lock-Ziele inkl. Engine-Rollen; Scope-Modi
+nur fett; KLANG-Pin `f3ea250`; Landing Page v1.1 mit neuen Screenshots. Verifikation:
+`SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün.
+
+**Vorheriger Release 1.0 (23.12.2026):** gepackt als `SCHLAG-1.0-win64.zip` (Tag `v1.0`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`,
 `engine/firmware/LICENSE` + `NOTICE.md`, `docs/SCHLAG-Manual.md`; Release-Notes
 `docs/RELEASE-NOTES-1.0.md`). Enthält den kompletten Stand seit 0.2.0-alpha: TR-Patches-Bank
@@ -218,10 +230,11 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   Sequencer-Noten als Host-MIDI-Out (`producesMidi() == true`), beim Abschalten All Notes Off.
   Test: `--midiinput`.
 - **Tests/Gates:** `SCHLAGTests` (5280 Checks, PatternModel inkl. `testUndoRedo`, 0 failed);
-  `SCHLAGRender` Modi `--engine`, `--smoke`, `--seq`, `--seqedit`, `--state`, `--idle`, `--meter`,
+  `SCHLAGRender` Modi `--engine`, `--engines`, `--smoke`, `--seq`, `--seqedit`, `--state`, `--idle`, `--meter`,
   `--hihat`, `--presets`, `--presetbrowser`, `--fx`, `--resize`, `--morph`, `--morphdisplay`,
   `--voiceclip`, `--midiinput`, `--graphs`, `--skipbench`, `--multiinstance`, `--logo`,
-  `--snapshot`, `--import-lxr01 <folder> [subfolder]`; `tools/run-checks.ps1` bündelt 23 Gates;
+  `--snapshot`, `--import-lxr01 <folder> [subfolder]`; `tools/run-checks.ps1` bündelt **24 Gates**
+  (20 Headless-Modi/Idle-Szenarien inkl. `--engines`);
   Idle zusätzlich `--idle processor-fx-sends`. `--seqedit` prüft: Lock-Liste/Mapping, kitFollow
   (Default ON) / noteLock (Default OFF, NOTE-Lane-Edit setzt noteLock=0), Kit Follow nur aus dem
   Haupt-Dropdown (ON lädt Pattern, OFF lässt es stehen), Pattern-Laden im SEQ
@@ -662,12 +675,12 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    `LXR-02/src/engine.rs`. Test `SCHLAGRender --multiinstance`: zwei LxrEngine gleichzeitig
    (Parameteränderung isoliert, B still) und zwei SchlagAudioProcessor gleichzeitig; Temp-Kopien
    entfernt.
-2. **Release-Paketierung (1.0 erledigt, 23.12.2026):** POST_BUILD-Deploy für
+2. **Release-Paketierung (1.1 erledigt, 25.12.2026):** POST_BUILD-Deploy für
    VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`);
-   Release-Zip `SCHLAG-1.0-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
+   Release-Zip `SCHLAG-1.1-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
    `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
    `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`
-   (Release-Notes `docs/RELEASE-NOTES-1.0.md`; `0.2.0-alpha`-Notes archiviert);
+   (Release-Notes `docs/RELEASE-NOTES-1.1.md`; `1.0`/`0.2.0-alpha`-Notes archiviert);
    Endnutzer-Manual als `docs/SCHLAG-Manual.md` umgesetzt; offen/optional: `pluginval`-Lauf;
    Deploy-Skript liegt in `../KLANG/cmake/deploy-vst3.ps1` (optional ins Projekt `cmake/`
    kopieren).

@@ -97,6 +97,8 @@ struct LxrEngine::Impl
     decltype (&::lxr_init) lxr_init = nullptr;
     decltype (&::lxr_set_param) lxr_set_param = nullptr;
     decltype (&::lxr_get_param) lxr_get_param = nullptr;
+    decltype (&::lxr_set_voice_engine) lxr_set_voice_engine = nullptr;
+    decltype (&::lxr_get_voice_engine) lxr_get_voice_engine = nullptr;
     decltype (&::lxr_set_fader) lxr_set_fader = nullptr;
     decltype (&::lxr_set_direct_mask) lxr_set_direct_mask = nullptr;
     decltype (&::lxr_get_direct_block) lxr_get_direct_block = nullptr;
@@ -200,6 +202,8 @@ bool LxrEngine::load()
     LXR_LOAD_PROC (lxr_init)
     LXR_LOAD_PROC (lxr_set_param)
     LXR_LOAD_PROC (lxr_get_param)
+    LXR_LOAD_PROC (lxr_set_voice_engine)
+    LXR_LOAD_PROC (lxr_get_voice_engine)
     LXR_LOAD_PROC (lxr_set_fader)
     LXR_LOAD_PROC (lxr_set_direct_mask)
     LXR_LOAD_PROC (lxr_get_direct_block)
@@ -300,6 +304,19 @@ void LxrEngine::setParam (uint16_t idx, uint8_t value)
 uint8_t LxrEngine::getParam (uint16_t idx) const
 {
     return impl != nullptr ? impl->lxr_get_param (idx) : 0;
+}
+
+void LxrEngine::setVoiceEngine (uint8_t slot, uint8_t engine)
+{
+    if (impl != nullptr && impl->lxr_set_voice_engine != nullptr)
+        impl->lxr_set_voice_engine (slot, engine);
+}
+
+uint8_t LxrEngine::getVoiceEngine (uint8_t slot) const
+{
+    return impl != nullptr && impl->lxr_get_voice_engine != nullptr
+               ? impl->lxr_get_voice_engine (slot)
+               : 0;
 }
 
 void LxrEngine::setFader (uint8_t voice, float volume)

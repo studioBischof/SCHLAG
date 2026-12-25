@@ -5,6 +5,7 @@
 #include "model/LockTargets.h"
 #include "model/OscWaveParams.h"
 #include "model/SampleLibrary.h"
+#include "model/VoiceEngines.h"
 
 #include <array>
 
@@ -236,6 +237,43 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                 const String name = String ("Send ") + busNames[bus] + " " + voiceNames[voice];
                 addIntParam (layout, id, name, 0, 127, 0);
             }
+    }
+
+    // Per-slot voice engine (Drum / Snare / Cymbal / Hi-Hat), saved in kits,
+    // user presets and host state. Alternate role parameters store the seven
+    // engine-specific values for non-stock engines on a slot.
+    auto addWaveParam = [&layout] (const String& id, const String& name, int def)
+    {
+        auto choices = SampleLibrary::instance().waveChoiceNames();
+        auto attrs = AudioParameterChoiceAttributes().withStringFromValueFunction (
+            [] (int value, int)
+            {
+                const auto names = SampleLibrary::instance().waveChoiceNames();
+                return names[juce::jlimit (0, names.size() - 1, value)];
+            });
+        layout.add (std::make_unique<AudioParameterChoice> (
+            ParameterID { id, 1 }, name, choices,
+            jlimit (0, jmax (0, choices.size() - 1), def), attrs));
+    };
+
+    for (int slot = 0; slot < 6; ++slot)
+    {
+        const int number = slot + 1;
+        addChoiceParam (layout, schlag::voiceEngineParamId (slot),
+                        "Voice " + String (number) + " Engine",
+                        { "Drum", "Snare", "Cymbal", "Hi-Hat" },
+                        schlag::stockVoiceEngine (slot));
+        addWaveParam (schlag::voiceRoleWaveId (slot, 0),
+                      "Voice " + String (number) + " Role 0 Wave", 0);
+        addWaveParam (schlag::voiceRoleWaveId (slot, 1),
+                      "Voice " + String (number) + " Role 1 Wave", 0);
+        for (int role = 1; role <= 6; ++role)
+            addIntParam (layout, schlag::voiceRoleIntId (slot, role),
+                         "Voice " + String (number) + " Role " + String (role),
+                         0, 127, 0);
+        addChoiceParam (layout, schlag::voiceRoleModeId (slot),
+                        "Voice " + String (number) + " Role 6 Mode",
+                        { "FM", "Mix" }, 0);
     }
 
     return layout;

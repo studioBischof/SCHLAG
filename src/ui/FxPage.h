@@ -25,6 +25,8 @@ public:
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseDoubleClick(const juce::MouseEvent& e) override;
 
+    void refreshVoiceEngines() { repaint(); }
+
 private:
     static juce::String paramId(int bus, int voice);
     bool cellAt(const juce::MouseEvent& e, int& bus, int& voice) const;
@@ -47,10 +49,11 @@ public:
               std::function<void()> onCloseIn);
 
     void paint(juce::Graphics& g) override;
-    void paintOverChildren(juce::Graphics&) override {}
+    void paintOverChildren(juce::Graphics& g) override;
+    void refreshVoiceEngines();
 
 private:
-    static constexpr int kPageWidth = 704;
+    static constexpr int kPageWidth = schlagui::kContentWidth;
 
     polyui::MacroSixSectionFrame* addCard(const juce::String& title, int x, int y,
                                           int w = 224, int h = 216,
@@ -71,7 +74,6 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
     std::function<void()> onClose;
     juce::Component panel;
-    juce::Label titleLabel;
     std::vector<std::unique_ptr<polyui::MacroSixSectionFrame>> cards;
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::unique_ptr<juce::Component> ownedSendMatrix;

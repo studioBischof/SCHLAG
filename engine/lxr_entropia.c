@@ -19,6 +19,7 @@
 #include "Soundengine/DSPAudio/Snare.h"
 #include "Soundengine/DSPAudio/HiHat.h"
 #include "Soundengine/DSPAudio/CymbalVoice.h"
+#include "Soundengine/DSPAudio/VoiceSlot.h"
 #include "Soundengine/DSPAudio/FX/FxRamBuffer.h"
 
 #define N OUTPUT_DMA_SIZE
@@ -65,14 +66,12 @@ static float sat16(float x)
 
 static void voice_pan(uint8_t voice, float *l, float *r)
 {
-	switch (voice) {
-	case 0:
-	case 1:
-	case 2: *l = voiceArray[voice].triggeredPanL; *r = voiceArray[voice].triggeredPanR; break;
-	case 3: *l = snareVoice.triggeredPanL; *r = snareVoice.triggeredPanR; break;
-	case 4: *l = cymbalVoice.triggeredPanL; *r = cymbalVoice.triggeredPanR; break;
-	default: *l = hatVoice.triggeredPanL; *r = hatVoice.triggeredPanR; break;
+	if (voice >= 6) {
+		*l = *r = 1.0f;
+		return;
 	}
+	*l = voiceSlots[voice].u.c.triggeredPanL;
+	*r = voiceSlots[voice].u.c.triggeredPanR;
 }
 
 void lxr_voice_block(uint8_t voice, const int16_t *data)

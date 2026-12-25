@@ -2,8 +2,11 @@
 
 #include "model/LockTargets.h"
 #include "model/PresetManager.h"
+#include "model/VoiceDestinations.h"
+#include "model/VoiceEngines.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -26,82 +29,11 @@ constexpr int kTrackLengthX = 78;
 constexpr int kTrackLengthW = 18;
 constexpr int kTrackToggleW = 16;
 
-struct LockSection
-{
-    const char* name;
-    int first;
-    int count;
-};
-
-struct LockVoice
-{
-    const char* name;
-    const char* prefix;
-    int start;
-    int count;
-    const LockSection* sections;
-    int sectionCount;
-};
-
-constexpr LockSection kDrumLockSections[] = {
-    { "Oscillator", 0, 4 },
-    { "Amp EG", 4, 3 },
-    { "Modulation", 7, 6 },
-    { "FM", 13, 4 },
-    { "Transient", 17, 3 },
-    { "Filter", 20, 4 },
-    { "LFO", 24, 8 },
-    { "Mix", 32, 4 }
-};
-
-constexpr LockSection kSnareLockSections[] = {
-    { "Oscillator", 0, 6 },
-    { "Amp EG", 6, 4 },
-    { "Modulation", 10, 6 },
-    { "Transient", 16, 3 },
-    { "Filter", 19, 4 },
-    { "LFO", 23, 8 },
-    { "Mix", 31, 4 }
-};
-
-constexpr LockSection kCymbalLockSections[] = {
-    { "Oscillator", 0, 4 },
-    { "Amp EG", 4, 4 },
-    { "Modulation", 8, 3 },
-    { "FM", 11, 6 },
-    { "Transient", 17, 3 },
-    { "Filter", 20, 4 },
-    { "LFO", 24, 8 },
-    { "Mix", 32, 4 }
-};
-
-constexpr LockVoice kLockVoices[] = {
-    { "Drum 1", "D1 ", 2, 36, kDrumLockSections, 8 },
-    { "Drum 2", "D2 ", 42, 36, kDrumLockSections, 8 },
-    { "Drum 3", "D3 ", 78, 36, kDrumLockSections, 8 },
-    { "Snare", "Snare ", 114, 35, kSnareLockSections, 7 },
-    { "Cymbal", "Cym ", 149, 36, kCymbalLockSections, 8 },
-    { "Hi-Hat", "Hat ", 185, 36, kCymbalLockSections, 8 }
-};
-
-String lockTargetLabel(int choiceIndex, const char* prefix = nullptr)
-{
-    if (choiceIndex < 0 || choiceIndex >= schlag::kLockTargetCount)
-        return {};
-    String label(schlag::kLockTargets[(size_t) choiceIndex].label);
-    if (prefix != nullptr)
-    {
-        const String prefixText(prefix);
-        if (prefixText.isNotEmpty() && label.startsWith(prefixText))
-            label = label.substring(prefixText.length()).trim();
-    }
-    return label;
-}
-
-// Sequencer LOCK 1/2 parameter menu: same grouping as the modulation
-// destination menus (voices first in fixed order, sections and entries
+// Sequencer LOCK 1/2 parameter menu: same engine-aware grouping as the
+// modulation destination menus (voices in slot order, sections and entries
 // alphabetically), with the folderless entries alphabetically below.
-PopupMenu makeLockTargetPopup(int currentIndex)
+PopupMenu makeLockTargetPopup(int currentIndex,
+                              const std::array<int, 6>& engines)
 {
     PopupMenu menu;
     menu.setLookAndFeel(&editorLookAndFeel());
@@ -114,55 +46,65 @@ PopupMenu makeLockTargetPopup(int currentIndex)
         target.addItem(choiceIndex + 1, label, true, choiceIndex == currentIndex);
     };
 
-    for (const auto& voice : kLockVoices)
+    for (int slot = 0; slot < 6; ++slot)
     {
-        PopupMenu voiceMenu;
-        std::vector<int> sectionOrder;
-        for (int s = 0; s < voice.sectionCount; ++s)
-            sectionOrder.push_back(s);
-        std::stable_sort(sectionOrder.begin(), sectionOrder.end(),
-                         [&voice](int a, int b)
-        {
-            return String(voice.sections[a].name).compareIgnoreCase(
-                       String(voice.sections[b].name)) < 0;
-        });
+        const int engine = engines[(size_t) slot];
+        const auto entries = schlag::voiceDestinationEntries(slot, engine, true);
+        if (entries.empty())
+            continue;
 
-        for (int sectionIndex : sectionOrder)
+        PopupMenu voiceMenu;
+        std::vector<String> sectionNames;
+        for (const auto& entry : entries)
+            if (std::find(sectionNames.begin(), sectionNames.end(), entry.section)
+                == sectionNames.end())
+                sectionNames.push_back(entry.section);
+        std::stable_sort(sectionNames.begin(), sectionNames.end(),
+                         [](const String& a, const String& b)
+                         {
+                             return a.compareIgnoreCase(b) < 0;
+                         });
+
+        for (const auto& sectionName : sectionNames)
         {
-            const auto& section = voice.sections[sectionIndex];
+            std::vector<const schlag::VoiceDestinationEntry*> items;
+            for (const auto& entry : entries)
+                if (entry.section == sectionName)
+                    items.push_back(&entry);
+            std::stable_sort(items.begin(), items.end(),
+                             [](const auto* a, const auto* b)
+                             {
+                                 return a->label.compareIgnoreCase(b->label) < 0;
+                             });
             PopupMenu sectionMenu;
-            std::vector<int> itemOrder;
-            for (int i = 0; i < section.count; ++i)
-                itemOrder.push_back(i);
-            std::stable_sort(itemOrder.begin(), itemOrder.end(),
-                             [&voice, &section](int a, int b)
+            for (const auto* entry : items)
             {
-                const int ia = voice.start + section.first + a;
-                const int ib = voice.start + section.first + b;
-                return lockTargetLabel(ia, voice.prefix)
-                           .compareIgnoreCase(lockTargetLabel(ib, voice.prefix)) < 0;
-            });
-            for (int offset : itemOrder)
-            {
-                const int choiceIndex = voice.start + section.first + offset;
-                addItem(sectionMenu, choiceIndex,
-                        lockTargetLabel(choiceIndex, voice.prefix));
+                const int choice = schlag::lockChoiceForVoiceParam(slot,
+                                                                   entry->param);
+                if (choice < 0)
+                    continue;
+                sectionMenu.addItem(choice + 1, entry->label, true,
+                                    choice == currentIndex);
             }
-            voiceMenu.addSubMenu(String(section.name), sectionMenu);
+            if (sectionMenu.getNumItems() > 0)
+                voiceMenu.addSubMenu(sectionName, sectionMenu);
         }
-        menu.addSubMenu(String(voice.name), voiceMenu);
+        if (voiceMenu.getNumItems() > 0)
+            menu.addSubMenu(schlag::voiceDestinationFolderLabel(slot, engine),
+                            voiceMenu);
     }
 
     std::vector<int> leaves;
     for (int index : { 0, 1, 38, 39, 40, 41 })
         if (index >= 0 && index < schlag::kLockTargetCount)
             leaves.push_back(index);
-    std::stable_sort(leaves.begin(), leaves.end(), [](int a, int b)
+    std::stable_sort(leaves.begin(), leaves.end(), [engines](int a, int b)
     {
-        return lockTargetLabel(a).compareIgnoreCase(lockTargetLabel(b)) < 0;
+        return schlag::lockTargetDisplayLabel(a, engines)
+                   .compareIgnoreCase(schlag::lockTargetDisplayLabel(b, engines)) < 0;
     });
     for (int index : leaves)
-        addItem(menu, index, lockTargetLabel(index));
+        addItem(menu, index, schlag::lockTargetDisplayLabel(index, engines));
 
     return menu;
 }
@@ -206,11 +148,6 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
                          SchlagController* controllerIn)
     : apvts(state), controller(controllerIn)
 {
-    onToggle = std::make_unique<MacroSixToggle>(apvts, "seqOn", "");
-    onToggle->setLabelVisible(false);
-    addAndMakeVisible(*onToggle);
-    onToggle->setBounds(38, 4, 84, 26);
-
     patternBox.setLookAndFeel(&editorLookAndFeel());
     patternBox.setColour(ComboBox::backgroundColourId, color::surface::controlWell);
     patternBox.setColour(ComboBox::textColourId, color::text::primaryWhite);
@@ -270,14 +207,16 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     nextButton.setBounds(146, patternRowY, 24, 26);
     loadPatternButton.setBounds(174, patternRowY, 42, 26);
     savePatternButton.setBounds(220, patternRowY, 44, 26);
-    copyPatternButton.setBounds(268, patternRowY, 44, 26);
-    pastePatternButton.setBounds(316, patternRowY, 46, 26);
-    duplicateButton.setBounds(366, patternRowY, 64, 26);
-    halveButton.setBounds(434, patternRowY, 58, 26);
-    playButton.setBounds(496, patternRowY, 52, 26);
-    recButton.setBounds(552, patternRowY, 52, 26);
-    syncButton.setBounds(608, patternRowY, 52, 26);
-    resetButton.setBounds(56, detailY, 48, 18);
+    // Wider breathing room around the grouped actions (SAVE | COPY, PASTE |
+    // DUPLICATE x2, HALVE /2 | PLAY) and extra width for DUPLICATE x2.
+    copyPatternButton.setBounds(288, patternRowY, 44, 26);
+    pastePatternButton.setBounds(336, patternRowY, 46, 26);
+    duplicateButton.setBounds(406, patternRowY, 80, 26);
+    halveButton.setBounds(490, patternRowY, 58, 26);
+    playButton.setBounds(572, patternRowY, 52, 26);
+    recButton.setBounds(628, patternRowY, 52, 26);
+    syncButton.setBounds(684, patternRowY, 52, 26);
+    resetButton.setBounds(56, detailTopPx(), 48, 18);
     pastePatternButton.setEnabled(false);
     copyPatternButton.setTooltip("Copy the selected pattern slot to the pattern clipboard.");
     pastePatternButton.setTooltip("Paste the copied pattern into the selected pattern slot.");
@@ -475,8 +414,9 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     // section title; the active lock's target choice sits below the value
     // well, left-aligned with it.
     for (int i = 0; i < (int) detailTabs.size(); ++i)
-        detailTabs[(size_t) i]->setBounds(0, 252 + rowShift + i * 30, 104, 28);
+        detailTabs[(size_t) i]->setBounds(0, detailTopPx() + 20 + i * 28, 104, 26);
     detailTabs[0]->setToggleState(true, dontSendNotification);
+    updateStepLayout();
 
     auto setupLockPopup = [this] (MacroSixChoice& choice, const String& paramId)
     {
@@ -487,7 +427,8 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
             auto* parameter = dynamic_cast<AudioParameterChoice*>(apvts.getParameter(paramId));
             if (safeChoice == nullptr || parameter == nullptr)
                 return;
-            auto menu = makeLockTargetPopup(parameter->getIndex());
+            auto menu = makeLockTargetPopup(
+                parameter->getIndex(), schlag::voiceEnginesFromApvts (apvts));
             Component::SafePointer<PatternPage> safeThis(this);
             menu.showMenuAsync(
                 PopupMenu::Options().withTargetComponent(&safeChoice->comboBox()),
@@ -514,6 +455,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     addChildComponent(*lock2Choice);
     lock2Choice->setBounds(112, 408 + rowShift, 200, 46);
     updateLockChooser();
+    rebuildLockChooserLabels();
 
     // PRESETS CHANGE KITS / PRESETS SET NOTES segment pairs below the lock row.
     auto setupOptionButton = [this](int index, const String& text, int segment)
@@ -575,7 +517,7 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     presetPatternButton.setDrawsBox(true);
     presetPatternButton.setCalmText(false);
     presetPatternButton.setV05MaxFontHeight(9.5f);
-    presetPatternButton.setBounds(410, 486 + rowShift, 250, 26);
+    presetPatternButton.setBounds(410, 434 + rowShift, 250, 26);
     presetPatternButton.setTooltip("Switch between the patterns that belong to the selected preset kit.");
     presetPatternButton.onClick = [this]
     {
@@ -739,16 +681,36 @@ void PatternPage::paint(Graphics& g)
 {
     g.fillAll(color::bg::saturnBlack);
 
-    // Page title left of the ON/OFF switch, matching the FX page heading.
-    g.setFont(Font(klangfont::options(15.0f, Font::bold)));
-    g.setColour(polytheme::accent);
-    g.drawText("SEQ", 0, 4, 36, 26, Justification::centredLeft, false);
+    const int stepsShown = visibleSteps();
+    const int laneH = laneHeightPx();
+    const int detailY = detailTopPx();
+    const int detailH = detailHeightPx();
+
+    // Upper step-sequencer area (pattern row + grid) sits on the primary
+    // highlight panel; the PRESETS CHANGE KITS / PRESETS SET NOTES row above
+    // and the detail/velocity area below stay on the page background.
+    {
+        const int highlightTop = rowShift - 2;
+        const auto upper = Rectangle<int>(0, highlightTop, getWidth(),
+                                          detailY - 10 - highlightTop).toFloat();
+        g.setColour(klangtheme::sectionHighlight::highlightPanel());
+        g.fillRoundedRectangle(upper, klangtheme::geometry::radiusPanel);
+        g.setColour(klangtheme::color::border::hairline);
+        g.drawRoundedRectangle(upper.reduced(0.5f),
+                               klangtheme::geometry::radiusPanel,
+                               klangtheme::geometry::strokeHairline);
+    }
 
     // 32 steps fill the whole section width while every track fits into 32;
     // the grid only expands to 64 columns when a track needs more than 32.
-    const int stepsShown = visibleSteps();
     const int barCount = stepsShown / 16;
     const float cellW = (float) gridW / (float) stepsShown;
+    const float cellSide = jmax (1.0f, cellW - 1.0f);
+    // 1-bar view (32 steps): square cells. 4-bar view (64 steps): the columns
+    // get narrow, so use the full lane height to keep the steps readable.
+    const float cellHeight = stepsShown > 32
+                                 ? jmax (1.0f, (float) laneH - 1.0f)
+                                 : cellSide;
 
     // Bar headings.
     g.setFont(Font(klangfont::options(9.0f)));
@@ -778,7 +740,7 @@ void PatternPage::paint(Graphics& g)
         g.setColour(t == selectedTrack ? color::accent::red
                                        : (silenced ? color::text::mutedGray
                                                    : color::text::labelGray));
-        g.drawText(trackNames[t], kTrackLabelX, y, kTrackLabelW, laneH,
+        g.drawText(trackLabelFor(t), kTrackLabelX, y, kTrackLabelW, laneH,
                    Justification::centredLeft, false);
 
         auto drawSmallToggle = [&](int x, const String& text, bool active)
@@ -814,11 +776,13 @@ void PatternPage::paint(Graphics& g)
 
         for (int s = 0; s < stepsShown; ++s)
         {
+            const float cellY = (float) y
+                                + ((float) laneH - cellHeight) * 0.5f;
             const auto cell = Rectangle<float>(
-                gridX + s * cellW + 0.5f, y + 2.0f,
-                cellW - 1.0f, laneH - 4.0f);
+                gridX + s * cellW + 0.5f, cellY, cellSide, cellHeight);
             const bool inside = s < lengthAt(t);
             const bool on = inside && isOn(t, s);
+            const float radius = 2.0f;
 
             if (on)
             {
@@ -826,7 +790,30 @@ void PatternPage::paint(Graphics& g)
                 const float alpha = silenced ? 0.30f : 0.45f + 0.55f * v;
                 const auto stepColour = t == selectedTrack ? color::accent::red
                                                            : color::indicator::ink;
-                g.setColour(stepColour.withAlpha(alpha));
+
+                // Flat face like the knobs; only the rim gets a bevel
+                // (darker outline, light top edge, darker lower edge).
+                g.setColour (stepColour.withAlpha (alpha));
+                g.fillRoundedRectangle (cell, radius);
+
+                g.setColour (stepColour.withMultipliedBrightness (0.52f).withAlpha (
+                    juce::jmin (1.0f, alpha * 0.9f)));
+                g.drawRoundedRectangle (cell.reduced (0.5f), radius, 1.0f);
+
+                if (cell.getWidth() > 5.0f)
+                {
+                    g.setColour (juce::Colours::white.withAlpha (0.42f * alpha));
+                    g.fillRoundedRectangle (
+                        Rectangle<float> (cell.getX() + 2.0f, cell.getY() + 1.1f,
+                                          cell.getWidth() - 4.0f, 1.0f),
+                        0.6f);
+                    g.setColour (juce::Colours::black.withAlpha (
+                        silenced ? 0.08f : 0.22f * alpha));
+                    g.fillRoundedRectangle (
+                        Rectangle<float> (cell.getX() + 2.0f, cell.getBottom() - 1.9f,
+                                          cell.getWidth() - 4.0f, 0.9f),
+                        0.5f);
+                }
             }
             else
             {
@@ -834,19 +821,38 @@ void PatternPage::paint(Graphics& g)
                                 ? klangtheme::segmented::activeFill
                                 : klangtheme::segmented::inactiveFill;
                 if (! inside)
-                    base = base.withMultipliedAlpha(0.4f);
+                    base = base.withMultipliedAlpha (0.4f);
                 if (silenced)
-                    base = base.withMultipliedAlpha(0.6f);
-                g.setColour(base);
+                    base = base.withMultipliedAlpha (0.6f);
+
+                g.setColour (base);
+                g.fillRoundedRectangle (cell, radius);
+
+                g.setColour (klangtheme::segmented::inactiveBorder.withAlpha (
+                    inside ? 0.9f : 0.4f));
+                g.drawRoundedRectangle (cell.reduced (0.5f), radius, 1.0f);
+
+                if (cell.getWidth() > 5.0f && inside)
+                {
+                    g.setColour (juce::Colours::black.withAlpha (0.20f));
+                    g.fillRoundedRectangle (
+                        Rectangle<float> (cell.getX() + 2.0f, cell.getY() + 1.1f,
+                                          cell.getWidth() - 4.0f, 0.9f),
+                        0.5f);
+                    g.setColour (color::border::bevelTop.withAlpha (0.55f));
+                    g.fillRoundedRectangle (
+                        Rectangle<float> (cell.getX() + 2.0f, cell.getBottom() - 1.9f,
+                                          cell.getWidth() - 4.0f, 0.9f),
+                        0.5f);
+                }
             }
-            g.fillRoundedRectangle(cell, 1.5f);
 
             // Each lane has its own playhead: a shorter track wraps without
             // moving the playhead markers of the longer tracks.
             if (playing && playheads[(size_t) t] == s)
             {
                 g.setColour(color::text::primaryWhite);
-                g.drawRoundedRectangle(cell.expanded(0.5f), 1.5f, 1.2f);
+                g.drawRoundedRectangle(cell.expanded(0.5f), radius, 1.2f);
             }
         }
     }
@@ -864,7 +870,7 @@ void PatternPage::paint(Graphics& g)
     g.setFont(Font(klangfont::options(
         designtokens::typography::heading, Font::bold)));
     g.setColour(color::text::primaryWhite);
-    g.drawText(trackNames[selectedTrack], 0, detailY, 54, 18,
+    g.drawText(trackLabelFor(selectedTrack), 0, detailY, 54, 18,
                Justification::centredLeft, false);
 
     // Detail lane well.
@@ -918,7 +924,7 @@ void PatternPage::paint(Graphics& g)
     g.drawText("PRESETS SET NOTES", optionRow.noteLabelX, 4,
                optionRow.noteLabelW, 26, Justification::centredLeft, false);
     if (presetPatternChoices.size() > 1)
-        g.drawText("PRESET PATTERN", 410, 462 + rowShift, 180, 16,
+        g.drawText("PRESET PATTERN", 410, 412 + rowShift, 180, 16,
                    Justification::centredLeft, false);
 }
 
@@ -1035,7 +1041,7 @@ void PatternPage::mouseDown(const MouseEvent& e)
     }
 
     if (e.x >= gridX && e.x < gridX + gridW
-        && e.y >= detailY && e.y < detailY + detailH)
+        && e.y >= detailTopPx() && e.y < detailTopPx() + detailHeightPx())
     {
         const int step = stepAt(e.x);
         // Start anywhere in the detail lane (also on inactive steps); the
@@ -1149,7 +1155,7 @@ void PatternPage::mouseDrag(const MouseEvent& e)
     {
         if (detailDragTrack < 0)
             return;
-        if (e.y < detailY || e.y >= detailY + detailH)
+        if (e.y < detailTopPx() || e.y >= detailTopPx() + detailHeightPx())
             return;
         int step = stepAt(e.x);
         if (e.x < gridX)
@@ -1183,6 +1189,7 @@ void PatternPage::mouseUp(const MouseEvent&)
 
 int PatternPage::trackAt(int y) const
 {
+    const int laneH = laneHeightPx();
     if (y < lanesY || y >= lanesY + 7 * laneH)
         return -1;
     return (y - lanesY) / laneH;
@@ -1242,6 +1249,7 @@ void PatternPage::refreshFromModel()
         std::lock_guard<std::mutex> lock(model->getMutex());
         cached = model->pattern(patternIndex);
     }
+    updateStepLayout();
 }
 
 int PatternPage::lengthAt(int track) const
@@ -1351,10 +1359,12 @@ void PatternPage::applyStep(int track, int step)
 
 void PatternPage::setDetailAt(int track, int step, int y)
 {
+    const int detailTop = detailTopPx();
+    const int detailHeight = detailHeightPx();
     const float v = jlimit(
         0.0f, 1.0f,
-        ((float) (detailY + detailH - 8) - (float) y)
-            / ((float) detailH - 16.0f));
+        ((float) (detailTop + detailHeight - 8) - (float) y)
+            / ((float) detailHeight - 16.0f));
 
     auto* model = activeModel();
     if (model == nullptr)
@@ -1479,6 +1489,81 @@ void PatternPage::updateLockChooser()
         lock1Choice->setVisible(activeLock == 0);
     if (lock2Choice != nullptr)
         lock2Choice->setVisible(activeLock == 1);
+}
+
+juce::String PatternPage::trackLabelFor(int track) const
+{
+    return schlag::voiceEngineTrackCaption (track,
+                                            schlag::voiceEnginesFromApvts (apvts));
+}
+
+void PatternPage::rebuildLockChooserLabels()
+{
+    const auto engines = schlag::voiceEnginesFromApvts (apvts);
+    enum
+    {
+        kLockVoiceBlockCount = schlag::kLockTargetCount
+    };
+    auto refreshChoice = [this, &engines] (MacroSixChoice* choice,
+                                            const String& paramId)
+    {
+        if (choice == nullptr)
+            return;
+        auto* box = dynamic_cast<ComboBox*> (&choice->comboBox());
+        if (box == nullptr)
+            return;
+        box->clear (dontSendNotification);
+        for (int i = 0; i < (int) kLockVoiceBlockCount; ++i)
+            box->addItem (schlag::lockTargetDisplayLabel (i, engines), i + 1);
+        const auto* raw = apvts.getRawParameterValue (paramId);
+        const int selected = raw != nullptr
+                                 ? (int) std::lround ((double) raw->load())
+                                 : 0;
+        box->setSelectedItemIndex (
+            jlimit (0, (int) kLockVoiceBlockCount - 1, selected),
+            dontSendNotification);
+    };
+    refreshChoice (lock1Choice.get(), "lock1Dest");
+    refreshChoice (lock2Choice.get(), "lock2Dest");
+}
+
+void PatternPage::refreshVoiceEngines()
+{
+    rebuildLockChooserLabels();
+    repaint();
+}
+
+int PatternPage::laneHeightPx() const
+{
+    const float cellW = (float) gridW / (float) jmax (1, visibleSteps());
+    // Square cells use the full cell width; lane rows keep at least the
+    // height needed by the track row controls.
+    return jmax (24, roundToInt (cellW));
+}
+
+int PatternPage::detailTopPx() const
+{
+    return lanesY + 7 * laneHeightPx() + 12;
+}
+
+int PatternPage::detailHeightPx() const
+{
+    return jmax (48, detailBottom - detailTopPx());
+}
+
+void PatternPage::updateStepLayout()
+{
+    if (detailTabs.empty())
+        return;
+    const int steps = visibleSteps();
+    if (laidOutSteps == steps)
+        return;
+    laidOutSteps = steps;
+    resetButton.setBounds (56, detailTopPx(), 48, 18);
+    for (int i = 0; i < (int) detailTabs.size(); ++i)
+        if (auto* tab = detailTabs[(size_t) i].get())
+            tab->setBounds (0, detailTopPx() + 20 + i * 28, 104, 26);
+    repaint();
 }
 
 void PatternPage::timerCallback()

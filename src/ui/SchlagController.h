@@ -26,6 +26,35 @@ public:
     virtual float getVoiceLevel (int /*voice*/) const { return 0.0f; }
     // Master output peak (0..1) for the header meter, published once per audio block.
     virtual float getOutputLevel() const { return 0.0f; }
+    // Voice mixer solo: any active solo silences all non-soloed voices.
+    virtual void setVoiceSolo (int /*voice*/, bool /*soloed*/) {}
+    virtual bool isVoiceSolo (int /*voice*/) const { return false; }
+    // Solo button click: normal click selects only this voice (or turns the
+    // sole active solo off); Shift-click toggles this voice into/out of a
+    // multi-solo set.
+    virtual void clickVoiceSolo (int voice, bool shiftDown)
+    {
+        if (voice < 0 || voice >= 6)
+            return;
+        if (shiftDown)
+        {
+            setVoiceSolo (voice, ! isVoiceSolo (voice));
+            return;
+        }
+        bool anyOther = false;
+        for (int i = 0; i < 6; ++i)
+            if (i != voice && isVoiceSolo (i))
+                anyOther = true;
+        if (! anyOther && isVoiceSolo (voice))
+        {
+            setVoiceSolo (voice, false);
+            return;
+        }
+        for (int i = 0; i < 6; ++i)
+            if (i != voice)
+                setVoiceSolo (i, false);
+        setVoiceSolo (voice, true);
+    }
     // Voice copy/paste: the clip holds the source voice's normalized sound
     // parameters; pasting is only allowed into a voice of the same kind.
     virtual void copyVoice (int /*voice*/) {}
@@ -58,6 +87,11 @@ public:
     virtual void setMidiSolo (bool /*active*/) {}
     virtual bool isMidiSoloActive() const { return false; }
     virtual void setMidiSoloVoice (int /*engineVoice*/) {}
+
+    // Voice view follows MIDI/controller input: the processor stores the UI
+    // voice index (0..5) of the last incoming trigger; the editor consumes it
+    // from its timer and switches the voice page when the Settings toggle is on.
+    virtual int takeMidiFollowVoice() { return -1; }
 
     // No pattern-triggered kit follow: only the main preset dropdown changes
     // the kit, and the editor handles that preset -> pattern association.

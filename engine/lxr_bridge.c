@@ -10,6 +10,7 @@
 #include "Soundengine/DSPAudio/Snare.h"
 #include "Soundengine/DSPAudio/HiHat.h"
 #include "Soundengine/DSPAudio/CymbalVoice.h"
+#include "Soundengine/DSPAudio/VoiceSlot.h"
 #include "Soundengine/DSPAudio/SampleMemory.h"
 #include "Soundengine/DSPAudio/modulationNode.h"
 #include "Soundengine/MIDI/MidiParser.h"
@@ -114,14 +115,9 @@ static void send_mod_target(uint16_t idx, uint8_t value)
 		modNode_setDestination(&velocityModulators[idx - PAR_VEL_DEST_1], dest);
 		return;
 	}
-	switch (idx - PAR_TARGET_LFO1) {
-	case 0:
-	case 1:
-	case 2: modNode_setDestination(&voiceArray[idx - PAR_TARGET_LFO1].lfo.modTarget, dest); break;
-	case 3: modNode_setDestination(&snareVoice.lfo.modTarget, dest); break;
-	case 4: modNode_setDestination(&cymbalVoice.lfo.modTarget, dest); break;
-	case 5: modNode_setDestination(&hatVoice.lfo.modTarget, dest); break;
-	}
+	const int voice = (int) idx - PAR_TARGET_LFO1;
+	if (voice >= 0 && voice < 6)
+		modNode_setDestination(&voiceSlots[voice].u.c.lfo.modTarget, dest);
 }
 
 // Same path the front panel uses (frontPanel_sendData -> CortexParser -> midiParser_ccHandler).
@@ -172,16 +168,11 @@ void lxr_get_pre_block(uint8_t voice, float *out)
 
 float lxr_get_lfo_value(uint8_t voice)
 {
-	switch (voice) {
-	case 0:
-	case 1:
-	case 2: return voiceArray[voice].lfo.modTarget.lastVal;
-	case 3: return snareVoice.lfo.modTarget.lastVal;
-	case 4: return cymbalVoice.lfo.modTarget.lastVal;
-	case 5:
-	case 6: return hatVoice.lfo.modTarget.lastVal;
-	default: return 0.0f;
-	}
+	if (voice == 6)
+		voice = 5;
+	if (voice >= 6)
+		return 0.0f;
+	return voiceSlots[voice].u.c.lfo.modTarget.lastVal;
 }
 
 // Current amp envelope value of a voice (0..1, read-only). Used to gate the
@@ -189,33 +180,30 @@ float lxr_get_lfo_value(uint8_t voice)
 // actually sounds.
 float lxr_get_voice_gain(uint8_t voice)
 {
-	switch (voice) {
-	case 0:
-	case 1:
-	case 2: return (float)voiceArray[voice].ampFilterInput;
-	case 3: return snareVoice.egValueOscVol;
-	case 4: return cymbalVoice.egValueOscVol;
-	case 5:
-	case 6: return hatVoice.egValueOscVol;
-	default: return 0.0f;
+	if (voice == 6)
+		voice = 5;
+	if (voice >= 6)
+		return 0.0f;
+	VoiceSlot *slot = &voiceSlots[voice];
+	if (slot->engine == ENGINE_DRUM) {
+#if (AMP_EG_SYNC==0)
+		return (float) slot->u.drum.ampFilterInput;
+#else
+		return slot->u.drum.egValueOscVol;
+#endif
 	}
+	return slot->u.c.egValueOscVol;
 }
 
 int lxr_get_voice_envelope(uint8_t voice, LxrEnvelopeState *out)
 {
 	if (out == NULL)
 		return 0;
-	const SlopeEg2 *eg = NULL;
-	switch (voice) {
-	case 0:
-	case 1:
-	case 2: eg = &voiceArray[voice].oscVolEg; break;
-	case 3: eg = &snareVoice.oscVolEg; break;
-	case 4: eg = &cymbalVoice.oscVolEg; break;
-	case 5:
-	case 6: eg = &hatVoice.oscVolEg; break;
-	default: return 0;
-	}
+	if (voice == 6)
+		voice = 5;
+	if (voice >= 6)
+		return 0;
+	const SlopeEg2 *eg = &voiceSlots[voice].u.c.oscVolEg;
 	out->state = eg->state;
 	out->repeat = eg->repeat;
 	out->repeatCnt = eg->repeatCnt;
@@ -282,7 +270,7 @@ uint8_t lxr_samples_count(void)
 	return lxr_sample_count;
 }
 
-// ---- per-voice morph (Catalyst step locks 230..235 mapped to slots 221..226)
+// ---- per-voice morph (Catalyst step locks 230..235 mapped to engine slots 250..255)
 static uint8_t lxr_voice_morph[6] = { 0, 0, 0, 0, 0, 0 };
 static uint8_t lxr_voice_morph_base[6] = { 0, 0, 0, 0, 0, 0 };
 
@@ -300,8 +288,8 @@ void lxr_set_voice_morph_base(uint8_t voice, uint8_t raw)
 	lxr_voice_morph_base[voice] = raw;
 	lxr_voice_morph[voice] = raw;
 	// autoNode_setDestination() restores the previous destination from this
-	// table when a step lock ends; keep the baseline there for slots 221..226.
-	midiParser_originalCcValues[221 + voice] = raw;
+	// table when a step lock ends; keep the baseline there for slots 250..255.
+	midiParser_originalCcValues[250 + voice] = raw;
 }
 
 uint8_t lxr_get_voice_morph(uint8_t voice)
@@ -344,10 +332,7 @@ void lxr_init(void)
 		modNode_init(&velocityModulators[i]);
 	memset(midi_MidiChannels, 0, 8);
 
-	initDrumVoice();
-	Snare_init();
-	HiHat_init();
-	Cymbal_init();
+	slot_init();
 	lxr_seq_init();
 	lxr_fx_init();
 
@@ -369,6 +354,17 @@ void lxr_set_param(uint16_t idx, uint8_t value)
 		send_mod_target(idx, value);
 	else if (!is_ignored_param(idx))
 		send_param(idx, value);
+}
+
+void lxr_set_voice_engine(uint8_t slot, uint8_t engine)
+{
+	if (slot < 6 && engine < 4)
+		slot_setEngine(slot, engine);
+}
+
+uint8_t lxr_get_voice_engine(uint8_t slot)
+{
+	return slot < 6 ? voiceSlots[slot].engine : 0;
 }
 
 uint8_t lxr_get_param(uint16_t idx)
@@ -470,6 +466,25 @@ int lxr_seq_read_pattern(uint8_t nr, const uint8_t *d, size_t len)
 		NEED(1);
 		seq_patternSet.kitNr[nr] = d[pos++];
 	}
+	// SCHLAG: plugin pattern locks keep 221..226 for per-voice morph; the
+	// engine's CC handler listens on 250..255 (unused sequencer globals;
+	// 221..227 hold engine role/audio params and 240..245 are FX params).
+	// Pseudo ids 227/246 are the two engine-only role params without a
+	// hardware lock entry: slot 4 role 0 (firmware 223) and slot 6 role 6
+	// (firmware 224).
+#define SCHLAG_XLATE_READ(nr_) do { \
+		if ((nr_) >= 221 && (nr_) <= 226) (nr_) = (uint8_t)((nr_) + 29); \
+		else if ((nr_) == 227) (nr_) = 223; \
+		else if ((nr_) == 246) (nr_) = 224; \
+	} while (0)
+	for (int trk = 0; trk < NUM_TRACKS; trk++) {
+		for (int s = 0; s < NUM_STEPS; s++) {
+			Step *step = &seq_patternSet.seq_subStepPattern[nr][trk][s];
+			SCHLAG_XLATE_READ(step->param1Nr);
+			SCHLAG_XLATE_READ(step->param2Nr);
+		}
+	}
+#undef SCHLAG_XLATE_READ
 	ok = 1;
 #undef NEED
 done:
@@ -492,12 +507,23 @@ void lxr_seq_write_pattern(uint8_t nr, uint8_t *out)
 	pos = 8;
 	memcpy(out + pos, "PatV03", 6);
 	pos += 6;
+#define SCHLAG_XLATE_WRITE(nr_) do { \
+		if ((nr_) >= 250 && (nr_) <= 255) (nr_) = (uint8_t)((nr_) - 29); \
+		else if ((nr_) == 223) (nr_) = 227; \
+		else if ((nr_) == 224) (nr_) = 246; \
+	} while (0)
 	for (int trk = 0; trk < NUM_TRACKS; trk++) {
-		memcpy(out + pos, &seq_patternSet.seq_subStepPattern[nr][trk][0], sizeof(Step) * NUM_STEPS);
-		pos += sizeof(Step) * NUM_STEPS;
+		for (int s = 0; s < NUM_STEPS; s++) {
+			Step step = seq_patternSet.seq_subStepPattern[nr][trk][s];
+			SCHLAG_XLATE_WRITE(step.param1Nr);
+			SCHLAG_XLATE_WRITE(step.param2Nr);
+			memcpy(out + pos, &step, sizeof(Step));
+			pos += sizeof(Step);
+		}
 		memcpy(out + pos, &seq_patternSet.seq_stepTiming[nr][trk][0], NUM_STEPS);
 		pos += NUM_STEPS;
 	}
+#undef SCHLAG_XLATE_WRITE
 	for (int trk = 0; trk < NUM_TRACKS; trk++)
 		for (int bar = 0; bar < NUM_BARS; bar++) {
 			const uint16_t v = seq_patternSet.seq_mainSteps[bar][nr][trk];

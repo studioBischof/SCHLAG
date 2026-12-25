@@ -22,22 +22,23 @@ Abschnitt 9).
 
 | Komponente | Datei(en) | Verantwortung |
 |---|---|---|
-| `SchlagAudioProcessor : juce::AudioProcessor` | `src/PluginProcessor.h/.cpp` | Besitzer von APVTS, Engine-Wrapper, Sequencer-Modell, Preset/Kit/Morph-Zustand und Multi-Out-Bussen (Hauptbus Stereo + 6 optionale Mono-Busse); `processBlock`, `get/setStateInformation`; Host-Metadaten Tail **8 s** (`kTailLengthSeconds`) / Latenz **1 Sample**; MIDI-Output (`producesMidi() == true`, Sequencer-Noten aus der Engine-Queue als Host-MIDI-Out, All Notes Off beim Abschalten); Kit Follow nur im Editor (Haupt-Preset-Dropdown), nicht mehr im Processor; State-Mutes (`mutes`) + Payload-Validierung; CLAP-Block-Split-Kompensation (`hostSplitOffsetBeats`); MIDI Solo (`midiSoloEnabled`/`midiSoloVoice`); Scope-Ringpuffer (`scopeRing`, `scopeRevision`) |
-| `LxrEngine` (C++-Facade) | `src/engine/LxrEngine.h/.cpp` | RAII-Kapsel der C-Engine; `init/setParam/getParam/setFader/noteOn/render` + Sequencer-/FX-Facade (`seqSetPattern`, `seqSetPatternImmediate` → `lxr_seq_set_pattern_immediate`, MIDI-Out-Queue `resetMidiOut`/`popMidiOut` → `lxr_midi_out_reset/pop`), `setDirectMask/getDirectBlock`; hält Resampler + Block-Puffer. Lädt pro Instanz eine private Kopie der eingebetteten `lxr_engine.dll` (`%TEMP%/SCHLAG/engines/lxr_engine_<pid>_<counter>.dll`, `LoadLibraryW` + `GetProcAddress`), Destruktor `FreeLibrary` + Datei löschen (alte Kopien >24h werden aufgeräumt); `Impl`-Pimpl (22.12.2026) |
-| C-Engine `lxr_engine_dll` (SHARED, eingebettet) | `engine/**` (Kopie aus LXR-02) + `engine/lxr_dll_anchor.c` | Firmware-DSP-Subset + `lxr_bridge.c` (inkl. `lxr_midi_out_*` Queue und `lxr_seq_set_pattern_immediate`) + `lxr_entropia.c` + `lxr_stubs.c` (`usb_sendMidi` pusht Sequencer-Noten in die MIDI-Out-Queue) + `shim/`; als DLL gebaut (`WINDOWS_EXPORT_ALL_SYMBOLS TRUE`), per `tools/embed_binary.py` als `LxrEngineDllData.cpp` in `SCHLAG` + `SCHLAGRender` eingebettet (nicht Mockup); C-Globals, nicht thread-safe — daher DLL-Kopie pro Instanz (Mehrinstanz-Isolation E.1) |
+| `SchlagAudioProcessor : juce::AudioProcessor` | `src/PluginProcessor.h/.cpp` | Besitzer von APVTS, Engine-Wrapper, Sequencer-Modell, Preset/Kit/Morph-Zustand und Multi-Out-Bussen (Hauptbus Stereo + 6 optionale Mono-Busse); `processBlock`, `get/setStateInformation`; Host-Metadaten Tail **8 s** (`kTailLengthSeconds`) / Latenz **1 Sample**; MIDI-Output (`producesMidi() == true`, Sequencer-Noten aus der Engine-Queue als Host-MIDI-Out, All Notes Off beim Abschalten); Kit Follow nur im Editor (Haupt-Preset-Dropdown), nicht mehr im Processor; State-Mutes (`mutes`) + Payload-Validierung; CLAP-Block-Split-Kompensation (`hostSplitOffsetBeats`); MIDI Solo (`midiSoloEnabled`/`midiSoloVoice`); Per-Slot-Voice-Engine-Sync (`voiceEngine1..6` + Rollenparameter via `voiceEngineRuntime`/`sentVoiceEngines`), Voice-Mixer-Solo (`voiceSoloMask`, UI-only, über Engine-Fader); Scope-Ringpuffer (`scopeRing`, `scopeRevision`) |
+| `LxrEngine` (C++-Facade) | `src/engine/LxrEngine.h/.cpp` | RAII-Kapsel der C-Engine; `init/setParam/getParam/setFader/setVoiceEngine/getVoiceEngine/noteOn/render` + Sequencer-/FX-Facade (`seqSetPattern`, `seqSetPatternImmediate` → `lxr_seq_set_pattern_immediate`, MIDI-Out-Queue `resetMidiOut`/`popMidiOut` → `lxr_midi_out_reset/pop`), `setDirectMask/getDirectBlock`; hält Resampler + Block-Puffer. Lädt pro Instanz eine private Kopie der eingebetteten `lxr_engine.dll` (`%TEMP%/SCHLAG/engines/lxr_engine_<pid>_<counter>.dll`, `LoadLibraryW` + `GetProcAddress`), Destruktor `FreeLibrary` + Datei löschen (alte Kopien >24h werden aufgeräumt); `Impl`-Pimpl (22.12.2026) |
+| C-Engine `lxr_engine_dll` (SHARED, eingebettet) | `engine/**` (Kopie aus LXR-02) + `engine/lxr_dll_anchor.c` | Firmware-DSP-Subset (**49** C-Quellen inkl. `VoiceSlot.c`/`VoiceCommon.h`/`VoiceSlot.h`) + `lxr_bridge.c` (inkl. Per-Slot-Engine-API, Rollen-Mapping, Lock-Pseudo-ID-Übersetzung 227/246→223/224, `lxr_midi_out_*` Queue und `lxr_seq_set_pattern_immediate`) + `lxr_entropia.c` + `lxr_stubs.c` (`usb_sendMidi` pusht Sequencer-Noten in die MIDI-Out-Queue) + `shim/`; als DLL gebaut (`WINDOWS_EXPORT_ALL_SYMBOLS TRUE`), per `tools/embed_binary.py` als `LxrEngineDllData.cpp` in `SCHLAG` + `SCHLAGRender` eingebettet (nicht Mockup); C-Globals, nicht thread-safe — daher DLL-Kopie pro Instanz (Mehrinstanz-Isolation E.1) |
 | `LxrResampler` | `src/engine/LxrResampler.h/.cpp` | 44,14 kHz → Host-Rate (Port von `engine.rs:304–383`), **10 Kanäle**: Out1 L/R, Out2 L/R + 6 dezimierte Mono-Voice-Blöcke (`lxr_direct_block[6][64]`) für Multi-Out; Ringpuffer (`kRingSize = 4096`) statt wiederholter History-Kopien |
 | `SeqClock` | `src/engine/SeqClock.h/.cpp` | Host-synchroner 96-PPQ-Takt (Port von `engine.rs:226–298`): Step alle 24 Ticks, Shuffle, `lxr_seq_skip_steps` beim Positionieren; Large-Locate-Skip bewusst als O(steps)-Fast-Forward belassen (`--skipbench`) |
 | `PatternModel` | `src/model/PatternModel.h/.cpp` | 64 Patterns × 7 Tracks × 64 Steps, PatV03 (3663 B); Step-Daten, Locks, Längen, Kit-Nr. (Port von `seq.rs`); Pattern-Undo/Redo-Historie (max. 32 `PatternBytes`-Kopien als `std::deque` inkl. 64-Slot-Snapshot + Kit-Map + `loadedProjectIndex`), `kitPresets`, `loadedProjectIndex` (Projekt des zuletzt geladenen Pattern-Sets, Reset -1 bei State-Restore); Pattern-Wechsel-Request `requestPattern(nr, immediate=false)` (Immediate = Bit 7 im `select`-Atomic), `takeRequestWithMode(bool& immediate)`, `takeRequest()` (kompatibel) |
-| `LockTargets` | `src/model/LockTargets.h` | generierte volle Mod-Target-Liste `schlag::kLockTargets` (221 Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c`) für `lock1Dest`/`lock2Dest`; Mapping Choice → Firmware-Paramnummer |
+| `LockTargets` | `src/model/LockTargets.h` | generierte volle Mod-Target-Liste `schlag::kLockTargets` (**229** Einträge inkl. OFF aus Firmware `modTargets`/`Cc2Text.c` + zwei angehängte Engine-Rollen-Ziele) für `lock1Dest`/`lock2Dest`; Mapping Choice → Firmware-Paramnummer/Pseudo-ID |
+| `VoiceEngines` / `VoiceDestinations` | `src/model/VoiceEngines.h`, `src/model/VoiceDestinations.h` | Header-only: vier Engine-IDs (`Drum`/`Snare`/`Cymbal`/`Hi-Hat`), Stock-Zuordnung, Rollentabelle `kVoiceSlotRoleParams` (7 Rollen pro Slot, identisch zu Firmware `slot_rolePar`), Alt-Parameter-IDs (`voiceRole<slot>Wave0/1`, `Int1..6`, `Mode6`), Label-Helfer (Tab/Mixer/FX-Send/SEQ/Morph), Defaults/Reset pro Engine, `voiceEngineForSlot`/`voiceEnginesFromApvts`; engine-abhängige LFO-/Velo-/Lock-Ziele, Labels, Gruppierung, Sanitizer (`sanitizeDestinationsForAllEngines`) und Choice-Mapping (Hardware 0..228 + zwei Engine-Choices 229/230) |
 | `PresetManager` / `Morph` | `src/model/PresetManager.*`, `src/model/Morph.*` | Factory-/User-Presets (`PresetInfo` mit `folderKey` + `description`; User-Preset-Scan rekursiv via `RangedDirectoryIterator` recursive mit mtime/size-Cache; `description` als XML-Attribut am `<SCHLAGPRESET>`-Root; `saveUserPreset(name, apvts, description={}, folderKey={})` + `saveUserPresetToFile(file, name, apvts, description)`; `sanitizeFileStem` erlaubt `+` und `&`, Folder-Key-Sanitizing), KIT A/B, Morph-Interpolation, `bakeMorphIntoKitA` (Save Morph to Kit A); `saveMorphPreset` bleibt für Tests; `applyKit` mit Parameter-Pointer-Cache; `loadProjectPatterns` (mit `beginEditAll()`, setzt `loadedProject`, mappt `kProjectKitNames` → `PatternModel::kitPresets`), `saveUserPatternSet(name, model)` (aktuelle 64 Slots + Kit-Map als User Pattern Set unter `.pattern_sets/<Name>/`; gleicher Name überschreibt, leeres Set abgelehnt), `importPresetFile`/`importFolder`/`importLxr01Folder` (LXR-01/Catalyst `.ALL`/`.PRF`/`.PAT`/`.SND`), `makeImportedPresetXmlFromLxrKit` (User-Sample-Wave-Fallback auf Sine + Description-Warnung), `loadPatternKit`, `findPresetIndexByName`, `getProjectTrackLength(project, slot, track)`, `getPatternLocationsForPreset` (ALLE nicht-leeren passenden Slots) / `getPatternLocationForPreset` (`locations.front()`) / `PatternLocation` (Preset → Pattern: 10 Factory-Projektsets aus `patterns_bin` + `elabs_patterns_bin` (inkl. INIT für Init Kit) sowie User-Pattern-Sets) |
 | `Routing` / `GuiState` / `RandomKit` | `src/model/Routing.h`, `src/model/GuiState.h`, `src/model/RandomKit.h` | Header-only: Legacy-Output-Normalisierung (`p215..p220` → Stereo 1) + Routing-Helfer; persistente Settings (`gui-state.json`: Theme, `midiStartNote`, `midiPadKeyLayout`, `midiOut`, `voiceOut1..6`, `animationMode`, `aegAnim`, `filterAnim`; unbekannte Properties bleiben; GuiState-Cache); CLATTER-basierter Zufallsgenerator `I feel lucky` |
 | `VisualCurves` | `src/model/VisualCurves.h` | Header-only, reine Mathematik für die UI: exakte Firmware-`slopeEg2`-Simulation (`aegCurve`/`aegGraph`, log-Zeitachse 1 ms–30 s, Repeat-Zyklen, Attack 0) + `aegLogX` für den Live-Playhead und Filter-Betragsfrequenzgang (`filterMagnitude`) |
 | `GraphToggleButton` | `src/ui/GraphToggleButton.h` | Kleiner Hover-Schalter oben rechts in den AEG-/FILTER-Graphen (Playhead-/Spektrum-Icon, wie KLANG) |
 | `EnvelopeDisplay` (Engine/Processor) | `engine/lxr_bridge.c/.h`, `src/engine/LxrEngine.*`, `src/PluginProcessor.*`, `src/ui/SchlagController.h` | Audio-Thread veröffentlicht pro 64-Frame-Engine-Block den realen `SlopeEg2`-Zustand (`lxr_get_voice_envelope`) als AEG-Playhead-Zeit/Level und den Post-Voice-Block (decimated mono) in einen Lock-free-Spektrumsring für die Filter-Spektrumanimation; Editor liest per `getVoiceAegDisplay`/`readVoiceSpectrumSamples` |
-| `SchlagAudioProcessorEditor : AudioProcessorEditor` | `src/PluginEditor.h/.cpp` | Hostet die UI; delegiert an `SchlagEditorComponent`; 740×776, skalierbar 555×582..1480×1552, festes Seitenverhältnis `kEditorW/kEditorH` |
+| `SchlagAudioProcessorEditor : AudioProcessorEditor` | `src/PluginEditor.h/.cpp` | Hostet die UI; delegiert an `SchlagEditorComponent`; **980×624**, skalierbar **735×468..1960×1248**, festes Seitenverhältnis `kEditorW/kEditorH` (980/624) |
 | Catalyst-Edition (Samples, eigene Morph-Ziele, Per-Voice-Morph) | `src/model/SampleLibrary.*`, `src/model/SampleRefs.h`, `src/model/OscWaveParams.h`, `src/model/Morph.h`, `engine/firmware/Core/.../Oscillator.c`, `engine/lxr_bridge.c`, `src/PluginProcessor.*`, `src/ui/MorphPage.*`, `src/ui/SettingsPage.*` | 9 Catalyst-WAVs + 16 TR-Patches-WAVs eingebettet (`SchlagSamples`), `Documents/SCHLAG/samples` wird automatisch angelegt/beim Start gescannt, Settings-`SCAN SAMPLE FOLDER`, Engine-Sample-Pool + Wiedergabe (waves 6..253); Sample-Speed: `SampleInfo.sampleRate` (aus WAV), `osc_calcUserSampleFreq` spielt bei Coarse/Fine-Mitte (Note 60) mit Originalgeschwindigkeit, Coarse/Fine skalieren 2^(Halbtöne/12) (12 = 2x/0.5x); Sample-Dropdowns zeigen nur den Namen ohne `sN`-Slot-Präfix und ohne führende Laufnummer samt Bindestrich (`00-cut.wav` → `cut`, empfohlene Ordnerbenennung `NN-name.wav`); zu lange Dropdown-Werte zeigen den vollen Text als Hover-Tooltip, der aktive Listenplatz hat einen roten Balken und fetten Text in normaler Schriftfarbe (keine rote Schrift); Pfeiltasten in allen Dropdowns/Preset-Browser (shared `PresetComboBox`/`ModelComboBox`/`BrowserPopup`, `onStepByKey` für SCHLAGs Browser-Reihenfolge, Home/End, Return/Leertaste öffnet, Browser gibt Fokus an das Dropdown zurück); Sample-Referenzen in Presets/State zusätzlich per Dateiname (`sampleRefs`), fehlende Samples → Sine + `MISSING SAMPLE`-Overlay (Ersatzsample/Cancel); `<PARAMETERS morphTarget="...">` wird importiert/gespeichert; Voice-Morph auf der `VOICE MORPH`-Karte: Master (`morph`, Default 0) + `voiceMorph1..6` (0–100 %, Default 0), immer Ziel `KIT B`, `morphVoice1..6` nur Würfel-Auswahl; `MorphContext`/`morphContextValue`; Locks 230–235 → Slots 221–226 → `lxr_voice_morph` (Details `docs/CATALYST-FEATURES.md` §4a) |
-| `SchlagEditorComponent` (+ Seiten) | `src/ui/*` | Port von `SchlagMockupComponent`; HeaderBar (inkl. MIDI SOLO), VoicePage, FxPage, SeqPage (LOAD/SAVE/COPY/PASTE, Pattern-Ablage, LOAD-Browser mit `Pattern Sets` → `Factory`/`User Patterns`), MorphPage, SettingsPage (IMPORT-Zeile, MIDI-Karte mit MIDI OUTPUT, klickbarer GitHub-Link), Theme; `SchlagGraphWidgets.*` mit `CurvePlot` (AEG/Filter), `ScopeSection` (PRE/POST/LFO, VBlank-Pacing ~60 fps, Hintergrundkurven im LFO-Modus pausiert); Hi-Hat zweispaltige HI-HAT-Karte (OSC + AEG mit Dec OP rot, Spalte 3 FILTER/MIX/VOICE MIXER); Save/Save As über KLANG-`polyui::PresetNameDialog` (`showSavePresetDialog`), Preset-Tooltip über `polyui::HoverExplanationTipController` (`currentPresetDescription`), My-Presets-Gruppierung nach `folderKey`, Browser-Side-Card (`onEntryExplanation`, `dimBehind`, `explanationSectionWidth=260`); `loadPresetAt` wertet `kitFollow` aus (ON → Pattern laden, OFF → Pattern stehen lassen) |
-| `SCHLAGRender` (Console) | `src/RenderTest.cpp` | Headless: Audio-Smoke-Test (WAV) + UI-Snapshot-Vergleich (Port von `--snapshot`) sowie Testmodi (`--seqedit`, `--morph`, `--voiceclip`, `--state`, `--fx`, `--graphs`, `--skipbench`, …; s. §4/§9) |
+| `SchlagEditorComponent` (+ Seiten) | `src/ui/*` | Port von `SchlagMockupComponent`; HeaderBar (inkl. MIDI SOLO), VoicePage, FxPage, SeqPage (LOAD/SAVE/COPY/PASTE, Pattern-Ablage, LOAD-Browser mit `Pattern Sets` → `Factory`/`User Patterns`), MorphPage, SettingsPage (IMPORT-Zeile, MIDI-Karte mit MIDI OUTPUT, klickbarer GitHub-Link), Theme; `SchlagGraphWidgets.*` mit `CurvePlot` (AEG/Filter), `ScopeSection` (PRE/POST/LFO, aktiver Modus nur fett ohne Unterstreichung, VBlank-Pacing ~60 fps, Hintergrundkurven im LFO-Modus pausiert); 4-Spalten-Voice-Layout (980×624) mit engine-abhängigem Neuaufbau (`rebuildVoiceControls`), Voice-Engine-Menü per Klick auf den aktiven Voice-Tab (Reset auf Engine-Defaults + Ziel-Sanitizer), Voice-Mixer-Solo-Buttons `S` (exklusiv/Shift-Multi), Hi-Hat zweispaltige HI-HAT-Karte (OSC+AEG); Save/Save As über KLANG-`polyui::PresetNameDialog` (`showSavePresetDialog`), Preset-Tooltip über `polyui::HoverExplanationTipController` (`currentPresetDescription`), My-Presets-Gruppierung nach `folderKey`, Browser-Side-Card (`onEntryExplanation`, `dimBehind`, `explanationSectionWidth=260`); `loadPresetAt` wertet `kitFollow` aus (ON → Pattern laden, OFF → Pattern stehen lassen) |
+| `SCHLAGRender` (Console) | `src/RenderTest.cpp` | Headless: Audio-Smoke-Test (WAV) + UI-Snapshot-Vergleich (Port von `--snapshot`) sowie Testmodi (`--engines`, `--seqedit`, `--morph`, `--morphdisplay`, `--voiceclip`, `--state`, `--fx`, `--graphs`, `--skipbench`, …; s. §4/§9) |
 
 ### Daten- & Kontrollfluss
 
@@ -57,6 +58,8 @@ UI (Message-Thread)          Audio-Thread                      C-Engine (nur Aud
   Pattern-Set laden (SEQ LOAD-Browser: Pattern Sets → Factory / User Patterns) ──▶ PresetManager::loadProjectPatterns (beginEditAll, kitPresets, loadedProject) ──▶ PatternModel, Kit bleibt
   Pattern SAVE/COPY/PASTE (SEQ) ──▶ saveUserPatternSet(name, model) / page-lokale PatternBytes-Ablage + beginEdit/setPattern
   Preset laden ──▶ setStateInformation ──▶ apvts.replaceState + PatternModel (+ `<PATTERN_KITS>`) + Engine-Abgleich
+  Voice-Engine (UI) ──▶ voiceEngine1..6 + voiceRole... ──▶ syncParameters: setVoiceEngine + Rollen-Mapping auf slotRoleParam (Audio-Thread)
+  Voice-Mixer-Solo (UI) ──▶ voiceSoloMask ──▶ syncParameters: setFader (0 bzw. Volume) für nicht-soloierte Stimmen
   Sequencer-Noten ──▶ lxr_midi_out-Pop im Audio-Thread ──▶ Host-MIDI-Output (`midiOut` ON)
   GuiState (gui-state.json) ──loadSavedSettings──▶ APVTS (MIDI/Routing-Startwerte inkl. `midiOut`; Host-State gewinnt danach)
   Engine ──▶ lxr_render(out1L/R, out2L/R) + lxr_direct_block[6][64] ──▶ LxrResampler (10 Ch)
@@ -231,12 +234,16 @@ darunter warnungsfrei bauen (Risiko 3).
     `lxr_bridge.c:34–38`.
 - **Zusatzparameter (Nicht-LXR):** `masterVolume` (0..100, C++-Gain), `masterTune` (−24..24, auf
   Note), `morph` (0..100), `morphKitA`/`morphKitB` (Preset-Choice, 135 Einträge),
-  `morphVoice1..6` (OFF/ON, Default ON), `voiceOut1..6` (Stereo/Ch3..Ch8, Default Stereo),
+  `morphVoice1..6` (OFF/ON, Default OFF), `voiceOut1..6` (Stereo/Ch3..Ch8, Default Stereo),
+  `voiceEngine1..6` (Drum/Snare/Cymbal/Hi-Hat, Default Stock-Mapping) + Alternativ-Rollen
+  `voiceRole<slot>Wave0/1`, `voiceRole<slot>Int1..6`, `voiceRole<slot>Mode6` (werden nur bei
+  Nicht-Stock-Engines auf `slotRoleParamIndex` gemappt),
   `midiStartNote` (C1..C4), `midiPadKeyLayout` (White + Black / White only),
   `kitFollow` (OFF/ON, Default ON) / `noteLock` (OFF/ON, Default **OFF**; Segmentpaare auf der
   SEQ-Seite, Tooltip erlaubt Abschalten; NOTE-Lane-Edit setzt `noteLock` automatisch OFF),
-  `lock1Dest`/`lock2Dest` (volle Lock-Liste `schlag::kLockTargets`, 221 Einträge inkl. OFF aus
-  `src/model/LockTargets.h`; Mapping Choice → Firmware-Paramnummer; Ziel-Param 128 = CC2 in
+  `lock1Dest`/`lock2Dest` (volle Lock-Liste `schlag::kLockTargets`, **229** Einträge inkl. OFF aus
+  `src/model/LockTargets.h` + zwei angehängte Engine-Rollen-Ziele mit Pattern-Pseudo-IDs 227/246;
+  Mapping Choice → Firmware-Paramnummer; Ziel-Param 128 = CC2 in
   `PatternModel.cpp` `destFromSeq` korrekt), `fxOn`/`seqOn`/`morphOn` (OFF/ON), 18 Sends
   `sendDelay1..6`/`sendRing1..6`/`sendVerb1..6` (0..127, Default 0). **`p114` (Master Sample
   Rate)** hat Range 1..127 (0 wird auf 1 geklemmt, Wert 1 links bleibt hörbar; alte Presets/
@@ -450,7 +457,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 | Play/Stop (`PatternPage` 841–850) | `processor.setTransportPlaying(bool)` → `SeqClock` + `lxr_seq_start/stop` |
 | Rec (851–856) | `processor.setRecording(bool)` → `lxr_seq_set_record` |
 | Undo/Redo (803–815, 2222–2223) | Header (`<`/`>`): auf Page 2 (SEQ) `PatternPage::undoEdit()/redoEdit()` (Pattern-Historie), sonst `controller->undo()/redo()` (APVTS); SEQ-Buttons UNDO/REDO entfernt (C.3) |
-| Detail-Lanes-Drag (SeqPage `setDetailAt`) | `schlag::getStep/setStep` (VELOCITY/PROB/NOTE/RATCHET/SHIFT/LOCK 1/2), `beginEdit` je Drag; Start auch auf inaktiven Steps, alle überstrichenen Spalten inkl. Interpolation mit aktuellem Y-Wert, ein Undo-Schritt pro Geste; Lock-Ziele aus `schlag::kLockTargets` (221 Einträge, `LockTargets.h`); Detail-Tab-Tooltips für alle Lanes (SHIFT: negativ = früher, positiv = später, bis ±7/8 Step); NOTE-Lane-Edit setzt `noteLock` automatisch OFF |
+| Detail-Lanes-Drag (SeqPage `setDetailAt`) | `schlag::getStep/setStep` (VELOCITY/PROB/NOTE/RATCHET/SHIFT/LOCK 1/2), `beginEdit` je Drag; Start auch auf inaktiven Steps, alle überstrichenen Spalten inkl. Interpolation mit aktuellem Y-Wert, ein Undo-Schritt pro Geste; Lock-Ziele aus `schlag::kLockTargets` (229 Einträge, engine-abhängige Labels/Gruppen, `LockTargets.h`); Detail-Tab-Tooltips für alle Lanes (SHIFT: negativ = früher, positiv = später, bis ±7/8 Step); NOTE-Lane-Edit setzt `noteLock` automatisch OFF |
 | Spaltenbreite (SEQ) | `PatternPage::visibleSteps()`: 32 (BAR 1/2) wenn alle Track-Längen ≤ 32, sonst 64 (BAR 1..4); gilt für Grid, Detail-Lane, `stepAt`, Bar-Separatoren |
 | Track-Length-Drag (Length-Box) | 1..64, 2 px/Step → `schlag::setTrackLength`, markDirty, ein Undo-Schritt pro Drag (C.2); Doppelklick setzt auf Original-Länge des Preset-Patterns (`PresetManager::getProjectTrackLength`, 16 bei Custom), ein Undo-Schritt |
 | Pattern-Aktionen Duplicate/Halve/Reset | je ein Pattern-Undo-Schritt (`beginEdit`/`endEdit`, C.3); HALVE /2 zeichnet nur Steps innerhalb der Track-Länge als aktiv (`on = inside && isOn`), Daten unverändert |
@@ -463,21 +470,25 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 | Save/Save As (2227) | `SchlagEditorComponent::showSavePresetDialog` → KLANG-`polyui::PresetNameDialog` (`ui/PresetDialog.h`; Save: Preset-Key + Description in-place per `PresetManager::saveUserPresetToFile`; Save As / eingebettetes Kit: Folder-Auswahl + Name + Description) → XML unter `Documents/SCHLAG/presets/<folderKey>/`; Preset-Tooltip via `polyui::HoverExplanationTipController` (`ui/ExplanationTooltip.h`, Anker `presetBox`, `currentPresetDescription`, Fallback `Load preset`); Browser-Side-Card über `onEntryExplanation` |
 | Morph-Save (1284–1291) | `Save Morph to Kit A` → `schlag::bakeMorphIntoKitA` (MorphPage, eigene Undo-Transaktion) |
 | `I feel lucky` (MorphPage) | `SchlagController::randomizeKit(seed)` → `schlag::randomizeVoices` (`RandomKit.h`, ein Undo-Schritt) |
-| Copy/Paste Voice (1777–1778) | `processor.copyVoice/pasteVoice` (nur gleicher Typ, APVTS + Undo); Buttontexte `Copy Voice`/`Paste Voice`, Tooltip `Works for same Voice Type.`, `CopyHintComponent` entfernt |
+| Copy/Paste Voice (1777–1778) | `processor.copyVoice/pasteVoice` (nur gleiche Engine, APVTS + Undo); Buttontexte `Copy Voice`/`Paste Voice`, Tooltip `Works for same Voice Type.`, `CopyHintComponent` entfernt |
 | Rescan/Open Folder (1486–1497) | `PresetManager::rescan()/revealUserFolder()` |
 | Theme (1475–1476, Titel-Klick 1996–2007) | `applyTheme` (unverändert aus `PolyWidgets`/`klangtheme`) |
 | Pattern Prev/Next (820–835) | `requestPattern(nr, immediate=true)` → `syncSequencer` → `seqSetPatternImmediate`/`lxr_seq_set_pattern_immediate` (sofortiger Wechsel + Step 0); `showPattern`, `loadProjectPatterns` (request 0) und State-Restore ebenfalls Immediate |
 
 ### Layout/Theme/Widgets erhalten
 
-- Konstanten `kEditorW/H` etc. (`src/ui/SchlagLayout.h`): Editor **740×776** (seit
-  0.2.0-alpha, `kEditorH = 776`), 3×224 px + 16 Gap + 18 Rand kommen aus `designtokens`.
+- Konstanten `kEditorW/H` etc. (`src/ui/SchlagLayout.h`): Editor **980×624** (vier
+  Funktionsspalten), 4×224 px + 3×16 Gap + 2×18 Rand kommen aus `designtokens`; Voice-Seiten
+  werden aus der Engine-Zuordnung aufgebaut (`rebuildVoiceControls`), Copy/Paste/Load Voice unten
+  in Spalte 4, Voice-Mixer-Solo-Reihe im Voice-Mixer.
 - KLANG-Widgets (`MacroSixKnob/Choice/Toggle/PushButton/SectionFrame`, `PresetComboBox`) aus
-  `../KLANG/shared/ui/PolyWidgets.h` bleiben; Theme über `klangtheme` + `PluginLookAndFeel.h`
+  `external/KLANG/shared/ui/PolyWidgets.h` bleiben (KLANG-Pin `f3ea250`, v1.6.13 + Popup-/
+  Rec-Dot-Fixes); Theme über `klangtheme` + `PluginLookAndFeel.h`
   (`editorLookAndFeel()/applyEditorPalette()/editorUsesNewTheme()`, dort Z. 41/50/85) mit
   `KLANG_NEW_THEME=1` (wie im Mockup-CMake 36–43).
-- `SchlagAudioProcessorEditor` setzt `setResizable(false)`, Größe `kEditorW×kEditorH`, `createEditor()`
-  liefert es zurück.
+- `SchlagAudioProcessorEditor` setzt `setResizable(true, true)`, Resize-Limits
+  `kEditorW*3/4 .. kEditorW*2` / `kEditorH*3/4 .. kEditorH*2` (735×468 .. 1960×1248) und festes
+  Seitenverhältnis `kEditorW/kEditorH`; `createEditor()` liefert die Größe `kEditorW×kEditorH`.
 
 ### Headless-Snapshot / Render-Test
 
@@ -490,7 +501,9 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
     (`setPlayConfigDetails(0,2,sr,bs)` + `prepareToPlay`), spielt Notes, schreibt WAV, gibt
     Peak/RMS aus (Muster: `KLANGRender`/`RenderTest.cpp:625–765`). Verifikation „nicht still“ +
     deterministisch.
-- **Testmodi `SCHLAGRender` (Stand 22.12.2026):** `--engine`, `--smoke`, `--seq`, `--seqedit`
+- **Testmodi `SCHLAGRender` (Stand 25.12.2026):** `--engine`, `--engines` (Per-Slot-Engines,
+  Rollen-Mapping, Audio, Mehrfach-Engines, Preset-/State-/Load-Voice-Roundtrip, engine-abhängige
+  Labels/Locks, Voice-Mixer-Solo inkl. Solo-Audio), `--smoke`, `--seq`, `--seqedit`
   (Last/Protokoll: Lock-Liste/Mapping, `kitFollow` Default ON / `noteLock` Default OFF inkl.
   NOTE-Lane-Edit → Note ~114 und `noteLock=0`, p114 Range/Clamp und hörbar bei 1,
   Detail-Felder-Roundtrip inkl. Param 128, Track-Länge inkl. Doppelklick auf Original-Länge,
@@ -517,7 +530,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
   gleichzeitig isoliert, Temp-Kopien entfernt), `--logo`, `--snapshot`, `--import-lxr01 <folder>
   [subfolder]` (echter LXR-01/Catalyst-Import als CLI); `SCHLAGTests` (5280 Checks, 0 failed, inkl.
   `testUndoRedo`). `SCHLAGRender` wird mit `SCHLAG_DISABLE_SAVED_UI_SETTINGS=1` gebaut.
-  `tools/run-checks.ps1` bündelt 23 Gates (Unit-Tests, 19 Headless-Modi/Idle-Szenarien,
+  `tools/run-checks.ps1` bündelt **24 Gates** (Unit-Tests, 20 Headless-Modi/Idle-Szenarien,
   Audio-Safety, Smoke, Seq).
   Snapshot-Policy: kein Pixel-Gate/Refresh für bestehende KLANG-basierte Seiten; Snapshots nur
   zur Sichtkontrolle neuer/zukünftiger Bereiche.
@@ -529,7 +542,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 ### CMake-Struktur (im SCHLAG-Repo)
 
 ```
-cmake_minimum_required(3.22); project(SCHLAG VERSION 1.0 LANGUAGES C CXX)
+cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1 LANGUAGES C CXX)
 C++20, MSVC /Zc:__cplusplus, /Gy (Release), _USE_MATH_DEFINES
 option(SCHLAG_CLAP "Build CLAP" OFF)
 
@@ -1172,7 +1185,18 @@ danach bis **Release 1.0** (23.12.2026): TR-Patches-Bank + 16 Samples, Factory-O
 Tastaturbedienung aller Dropdowns/Browser (roter Balken + fetter Text in normaler Farbe),
 Preset-/LXR-01-Import, MIDI Output, Factory- und User-Pattern-Sets (`LOAD`/`SAVE`/`COPY`/
 `PASTE`, Kit Follow/Note Lock), Multi-Out, Editor-Skalierung, Landing Page, Release-Paket
-`SCHLAG-1.0-win64.zip` (`docs/RELEASE-NOTES-1.0.md`).
+`SCHLAG-1.0-win64.zip` (`docs/RELEASE-NOTES-1.0.md`), und bis **Release 1.1**
+(25.12.2026): Per-Slot-Voice-Engines (Drum/Snare/Cymbal/Hi-Hat, `voiceEngine1..6` +
+Alternativ-Rollenparameter, Firmware-Rollentabelle, Engine-Default-Reset, Ziel-Sanitizer,
+engine-abhängige UI-Labels/Destinationen/FX-Sends/SEQ-Lanes/LOCK-Menüs/Morph/Mixer/Load Voice,
+Preset-/State-Persistenz, Stock-Mapping für eingebettete Kits), Voice-Mixer-Solo (`S`-Buttons,
+exklusiv/Shift-Multi, Engine-Fader-basiert, UI-only), 4-Spalten-Layout/Editor 980×624
+(735×468..1960×1248, Aspect 980/624), quadratische 1-Bar-Steps / 4-Bar-Steps in voller Zeilenhöhe mit flachen
+Flächen + Bevel-Kanten und kompakter Detailzone, SEQ-Highlight unter der Optionszeile,
+229 Lock-Ziele inkl. Engine-Rollen-Pseudo-IDs 227/246, Scope-Modi nur fett ohne Unterstreichung,
+Popup-Textfarbe/Rec-Dot-Fixes in KLANG `f3ea250`, Morph-Preview-Keyboard-Fix; VST3/CLAP/
+Standalone Release-Builds, `docs/RELEASE-NOTES-1.1.md`, Landing Page v1.1 mit Highlight-Bereich
+und neuen Screenshots (`screenshot-engines.png`, `screenshot-seq.png`).
 
 ---
 

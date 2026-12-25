@@ -701,28 +701,16 @@ public:
             g.setColour (active ? polytheme::accent
                                 : polytheme::roles::accentMuted());
             g.drawText (labels[i], textArea, juce::Justification::centredRight, false);
-            if (active)
-            {
-                const float width =
-                    juce::GlyphArrangement::getStringWidth (font, labels[i]);
-                g.fillRect (juce::Rectangle<float> (
-                    (float) textArea.getRight() - width,
-                    (float) area.getBottom() - 2.0f, width, 2.0f));
-            }
         }
     }
 
-    void mouseDown (const juce::MouseEvent& e) override
+    void mouseDown (const juce::MouseEvent&) override
     {
-        const int clicked = juce::jlimit (
-            0, 2, e.getPosition().x * 3 / juce::jmax (1, getWidth()));
-        if (clicked != mode)
-        {
-            mode = clicked;
-            repaint();
-            if (onModeChanged != nullptr)
-                onModeChanged (mode);
-        }
+        // Clicking the PRE / POST / LFO line cycles through all three states.
+        mode = (mode + 1) % 3;
+        repaint();
+        if (onModeChanged != nullptr)
+            onModeChanged (mode);
     }
 
 private:

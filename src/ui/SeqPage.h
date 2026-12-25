@@ -39,6 +39,10 @@ public:
     // Loading/switching patterns in SEQ never changes the current kit.
     void showPattern (int nr);
 
+    // Updates voice-dependent labels (sequencer lanes + lock target chooser)
+    // to the engines currently assigned to the six voice slots.
+    void refreshVoiceEngines();
+
     // A kit preset can belong to several patterns across the project sets.
     // The SEQ page shows a selector button when there is more than one; a
     // click cycles through them (loading the matching project set if needed).
@@ -60,19 +64,23 @@ private:
     enum class DragMode { None, Step, StepInvert, Detail, Length };
 
     static constexpr int gridX = 112;
-    static constexpr int gridW = 588;
+    static constexpr int gridW = schlagui::kContentWidth - gridX - 4;
     // The top option row holds SEQ ON/OFF, PRESETS CHANGE KITS and PRESETS
     // SET NOTES; the pattern row and everything below it sit below that row
     // with extra breathing room under the OFF/ON buttons.
-    static constexpr int rowShift = 56;
+    static constexpr int rowShift = 36;
     static constexpr int lanesY = 52 + rowShift;
-    static constexpr int laneH = 24;
-    static constexpr int detailY = 232 + rowShift;
-    static constexpr int detailH = 168;
+    // Bottom edge shared by the detail lane; the detail area grows upward
+    // depending on the square step height.
+    static constexpr int detailBottom = 232 + rowShift + 168;
 
-    static constexpr const char* trackNames[7] = {
-        "DRUM1", "DRUM2", "DRUM3", "SNARE", "CYM", "CL HH", "OP HH"
-    };
+    int laneHeightPx() const;
+    int detailTopPx() const;
+    int detailHeightPx() const;
+    void updateStepLayout();
+
+    juce::String trackLabelFor(int track) const;
+    void rebuildLockChooserLabels();
 
     int trackAt(int y) const;
     int stepAt(int x) const;
@@ -97,7 +105,6 @@ private:
 
     juce::AudioProcessorValueTreeState& apvts;
     SchlagController* controller = nullptr;
-    std::unique_ptr<polyui::MacroSixToggle> onToggle;
     juce::ComboBox patternBox;
     polyui::MacroSixPushButton prevButton { "<" };
     polyui::MacroSixPushButton nextButton { ">" };
@@ -126,6 +133,7 @@ private:
     int presetPatternChoice = 0;
     std::optional<schlag::PatternBytes> patternClipboard;
 
+    int laidOutSteps = 0;
     int patternIndex = 0;
     int pendingPatternSelection = -1; // dropdown/request shown until engine confirms
     int selectedTrack = 0;

@@ -1,5 +1,6 @@
 #include "FxPage.h"
 #include "SchlagEditorComponent.h"
+#include "model/VoiceEngines.h"
 
 using namespace juce;
 using namespace klangtheme;
@@ -51,7 +52,7 @@ int SendMatrixComponent::valueAt(int bus, int voice) const
 // send level (0..127) of the delay / ring / reverb bus.
 void SendMatrixComponent::paint(Graphics& g)
 {
-    static const char* voiceLabels[6] = { "D1", "D2", "D3", "SN", "CY", "HH" };
+    const auto engines = schlag::voiceEnginesFromApvts (apvts);
     static const char* busLabels[3] = { "DLY", "RNG", "REV" };
 
     const int w = getWidth();
@@ -61,7 +62,7 @@ void SendMatrixComponent::paint(Graphics& g)
     g.setFont(Font(klangfont::options(9.0f, Font::bold)));
     g.setColour(color::text::mutedGray);
     for (int v = 0; v < 6; ++v)
-        g.drawText(voiceLabels[v],
+        g.drawText(schlag::voiceEngineSendLabel (v, engines[(size_t) v]),
                    labelW + v * cellW, 0, cellW, 14,
                    Justification::centred, false);
 
@@ -209,42 +210,27 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
     addAndMakeVisible(panel);
     panel.setBounds(0, 0, kPageWidth, kBodyHeight);
 
-    titleLabel.setText("FX", dontSendNotification);
-    titleLabel.setFont(Font(klangfont::options(15.0f, Font::bold)));
-    titleLabel.setColour(Label::textColourId, polytheme::accent);
-    titleLabel.getProperties().set("polyCaption", true);
-    titleLabel.setJustificationType(Justification::centredLeft);
-    panel.addAndMakeVisible(titleLabel);
-    const float fxTitleW = GlyphArrangement::getStringWidth(
-        Font(klangfont::options(15.0f, Font::bold)), "FX");
-    titleLabel.setBounds(0, 10, roundToInt(fxTitleW) + 14, 28);
-
-    auto addToggle = [this](const String& id, int x, int y, int w, int h)
-    {
-        auto t = std::make_unique<MacroSixToggle>(apvts, id, "");
-        t->setLabelVisible(false);
-        panel.addAndMakeVisible(*t);
-        t->setBounds(x, y, w, h);
-        controls.push_back(std::move(t));
-    };
-    addToggle("fxOn", roundToInt(fxTitleW) + 20, 10, 90, 28);
-
-    // Card grid: 3 columns (same 224 px / 16 px grid as the voice sections)
-    // + master footer, no outer page frame or extra margin.
-    addCard("SENDS", 0, 48);
-    addCard("DELAY", 240, 48);
-    addCard("REVERB", 480, 48);
-    addCard("RING MOD", 0, 272, 224, 264);
+    // Card grid: 4 columns (same 224 px / 16 px grid as the voice sections),
+    // starting directly at the top like the other pages. RING MOD sits
+    // top-right in column 4.
+    addCard("SENDS", 0, 0);
+    addCard("DELAY", 240, 0);
+    addCard("REVERB", 720, 0);
+    addCard("RING MOD", 480, 0, 224, 216);
 
     // Drive and compressor are master inserts: every voice passes through
-    // them. Frame them together to separate them from the send effects.
+    // them. Frame them together, now in one horizontal row (Filter, Drive,
+    // Compressor) so the whole block stays compact. SENDS and MASTER INSERTS
+    // are the primary (highlighted) FX sections.
+    cards[0]->setPrimarySection(true);
     auto masterInserts = std::make_unique<MacroSixSectionFrame>(
         "MASTER INSERTS");
     masterInserts->setInterceptsMouseClicks(false, true);
+    masterInserts->setPrimarySection(true);
     panel.addAndMakeVisible(*masterInserts);
-    masterInserts->setBounds(240, 272, 464, 376);
-    addCard("DRIVE", 12, 148, 216, 216, masterInserts.get());
-    addCard("COMPRESSOR", 236, 148, 216, 216, masterInserts.get());
+    masterInserts->setBounds(0, 232, 704, 224);
+    addCard("DRIVE", 244, 32, 216, 180, masterInserts.get())->setPrimarySection(true);
+    addCard("COMPRESSOR", 476, 32, 216, 180, masterInserts.get())->setPrimarySection(true);
     ownedMasterInserts = std::move(masterInserts);
 
     auto addSyncToggle = [this](MacroSixSectionFrame* frame, const String& id,
@@ -302,59 +288,69 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
     addKnobRow(card(2), { { "fxVerbVariation", "Variation" },
                           { "fxVerbReturn", "Return" } }, 122);
 
-    // RING MOD
+    // RING MOD: all four knobs (Freq, Return, Rate/Beats, Depth) in one row.
     addChoice(card(3), "fxRingWave", "Wave", 12, 32, 200);
     addChoice(card(3), "fxRingLfoWave", "LFO Wave", 12, 82, 96);
     ringSyncToggle = addSyncToggle(card(3), "fxRingLfoSync", 116, 82, 96, 46);
-    addKnob(card(3), "fxRingFreq", "Freq", 12, 130, 62, 64);
-    addKnob(card(3), "fxRingReturn", "Return", 80, 130, 62, 64);
-    ringLfoRateControl = addKnob(card(3), "fxRingLfoRate", "LFO Rate", 148, 130, 62, 64);
-    addKnobRow(card(3), { { "fxRingLfoDepth", "LFO Depth" } }, 196);
-    ringBeatsControl = addBeatsKnob(card(3), "fxRingLfoSync", 148, 130, 62, 64,
+    const int ringGap = 6;
+    const int ringKnobW = (224 - 24 - 3 * ringGap) / 4;
+    const int ringKnobY = 132;
+    int ringX = 12;
+    addKnob(card(3), "fxRingFreq", "Freq", ringX, ringKnobY, ringKnobW, 64);
+    ringX += ringKnobW + ringGap;
+    addKnob(card(3), "fxRingReturn", "Return", ringX, ringKnobY, ringKnobW, 64);
+    ringX += ringKnobW + ringGap;
+    ringLfoRateControl = addKnob(card(3), "fxRingLfoRate", "Rate",
+                                 ringX, ringKnobY, ringKnobW, 64);
+    ringBeatsControl = addBeatsKnob(card(3), "fxRingLfoSync", ringX, ringKnobY,
+                                    ringKnobW, 64,
                                     { "OFF", "4 BARS", "2 BARS", "1 BAR",
                                       "1/2 .", "1/2", "1/4 .", "1/2 T",
                                       "1/4", "1/8 .", "1/4 T", "1/8",
                                       "1/8 T", "1/16", "1/16 T", "1/32" });
+    ringX += ringKnobW + ringGap;
+    addKnob(card(3), "fxRingLfoDepth", "Depth", ringX, ringKnobY, ringKnobW, 64);
 
     // MASTER FILTER (inside MASTER INSERTS): the first stage of the master
-    // chain in lxr_entropia.c, before drive and compressor. Description on
-    // the left explains the bipolar LP/HP control; the knobs sit on the right.
-    auto* filterCard = addCard("FILTER", 12, 32, 440, 104, ownedMasterInserts.get());
+    // chain in lxr_entropia.c, before drive and compressor. Compact card to
+    // the left of Drive and Compressor.
+    auto* filterCard = addCard("FILTER", 12, 32, 216, 180, ownedMasterInserts.get());
+    filterCard->setPrimarySection(true);
     auto filterInfo = std::make_unique<Label>();
     filterInfo->setText("LP left of centre (low-pass, cuts highs)\n"
                         "HP right of centre (high-pass, cuts lows)",
                         dontSendNotification);
-    filterInfo->setFont(Font(klangfont::options(10.0f)));
+    filterInfo->setFont(Font(klangfont::options(9.5f)));
     filterInfo->setColour(Label::textColourId, color::text::labelGray);
-    // Right-align against the Filter knob so the description sits directly
-    // beside the control; both knobs sit further left next to the text.
-    filterInfo->setJustificationType(Justification::centredRight);
+    filterInfo->setJustificationType(Justification::centredLeft);
     filterInfo->setInterceptsMouseClicks(false, false);
     filterCard->addAndMakeVisible(*filterInfo);
-    filterInfo->setBounds(12, 44, 195, 28);
+    filterInfo->setBounds(10, 38, 196, 28);
     controls.push_back(std::move(filterInfo));
-    addKnob(filterCard, "fxFilter", "Filter", 212, 32, 76, 64);
-    addKnob(filterCard, "fxFilterReso", "Reso", 294, 32, 76, 64);
+    addKnobRow(filterCard, { { "fxFilter", "Filter" },
+                             { "fxFilterReso", "Reso" } }, 78);
     for (auto& control : controls)
         if (auto* knob = dynamic_cast<MacroSixKnob*> (control.get()))
             if (knob->getParameterId() == "fxFilter")
                 knob->setZeroMarkerValue (64.0); // default = filter bypassed
 
-    // DRIVE (inside MASTER INSERTS)
-    addChoice(card(4), "fxDriveType", "Type", 12, 32, 192);
-    addKnobRow(card(4), { { "fxDriveAmount", "Drive" },
-                          { "fxDriveColor", "Color" },
-                          { "fxDriveTone", "Tone" } }, 80);
-    addKnobRow(card(4), { { "fxDriveLevel", "Level" },
-                          { "fxDriveMix", "Mix" } }, 146);
+    // DRIVE (inside MASTER INSERTS): Type + two knobs in row 1, three knobs
+    // in row 2 so the card stays compact.
+    addChoice(card(4), "fxDriveType", "Type", 12, 32, 80);
+    addKnob(card(4), "fxDriveAmount", "Drive", 98, 32, 50, 56);
+    addKnob(card(4), "fxDriveColor", "Color", 154, 32, 50, 56);
+    addKnobRow(card(4), { { "fxDriveTone", "Tone" },
+                          { "fxDriveLevel", "Level" },
+                          { "fxDriveMix", "Mix" } }, 104);
 
-    // COMPRESSOR (inside MASTER INSERTS)
-    addChoice(card(5), "fxCompRatio", "Ratio", 12, 32, 192);
-    addKnobRow(card(5), { { "fxCompAttack", "Attack" },
-                          { "fxCompRelease", "Release" },
-                          { "fxCompThresh", "Threshold" } }, 80);
-    addKnobRow(card(5), { { "fxCompGain", "Gain" },
-                          { "fxCompMix", "Mix" } }, 146);
+    // COMPRESSOR (inside MASTER INSERTS): Ratio + two knobs in row 1, three
+    // knobs in row 2.
+    addChoice(card(5), "fxCompRatio", "Ratio", 12, 32, 80);
+    addKnob(card(5), "fxCompAttack", "Attack", 98, 32, 50, 56);
+    addKnob(card(5), "fxCompRelease", "Release", 154, 32, 50, 56);
+    addKnobRow(card(5), { { "fxCompThresh", "Threshold" },
+                          { "fxCompGain", "Gain" },
+                          { "fxCompMix", "Mix" } }, 104);
 
     updateSyncUi();
 
@@ -396,6 +392,36 @@ void FxOverlay::updateSyncUi()
 void FxOverlay::paint(Graphics& g)
 {
     g.fillAll(color::bg::saturnBlack);
+}
+
+void FxOverlay::refreshVoiceEngines()
+{
+    if (auto* matrix = dynamic_cast<SendMatrixComponent*> (ownedSendMatrix.get()))
+        matrix->refreshVoiceEngines();
+}
+
+void FxOverlay::paintOverChildren(Graphics& g)
+{
+    if (! editorUsesNewTheme() || klangtheme::creamBase)
+        return;
+    const auto colour = klangtheme::midDarkBase
+                            ? klangtheme::sectionHighlight::midDarkTint
+                            : klangtheme::sectionHighlight::darkTint;
+    const float alpha = klangtheme::midDarkBase
+                            ? klangtheme::sectionHighlight::midDarkAlpha
+                            : klangtheme::sectionHighlight::darkAlpha;
+    auto tint = [&g, colour, alpha](juce::Component* frame)
+    {
+        if (frame == nullptr)
+            return;
+        g.setColour(colour.withAlpha(alpha));
+        g.fillRoundedRectangle(frame->getBounds().toFloat(),
+                               klangtheme::geometry::radiusPanel);
+    };
+    // Primary FX sections: SENDS and the MASTER INSERTS block.
+    if (! cards.empty())
+        tint(cards[0].get());
+    tint(ownedMasterInserts.get());
 }
 
 MacroSixSectionFrame* FxOverlay::addCard(const String& title, int x, int y,

@@ -77,9 +77,15 @@ for m in re.finditer(
         long_name = "Off"
     mod_targets.append(long_name)
 
+# SCHLAG per-slot voice engines: append the two role parameters that have no
+# hardware modTarget entry (slot 4 role 0 = PAR_UNUSED_3, slot 6 role 6 =
+# PAR_UNUSED_4) after the untouched hardware indices 0..228.
+mod_targets += ["Slot 4 Engine Role 0", "Slot 6 Engine Role 6"]
+
 for p in params.values():
     if p["kind"] == 3:
         p["choices"] = list(mod_targets)
+        p["max"] = len(mod_targets) - 1
 
 # Drum 1 values as shown in the reference screenshot (init kit differs slightly).
 drum1_override = {

@@ -83,6 +83,7 @@ public:
     void setMidiSolo (bool active) override;
     bool isMidiSoloActive() const override;
     void setMidiSoloVoice (int engineVoice) override;
+    int takeMidiFollowVoice() override;
 
     // Visual scope data (selected voice/mode captured on the audio thread).
     static constexpr int kScopeBufferSize = 16384; // power of two
@@ -110,6 +111,8 @@ public:
     {
         return voice >= 0 && voice < 6 ? voiceLevels[(size_t) voice].load (std::memory_order_relaxed) : 0.0f;
     }
+    void setVoiceSolo (int voice, bool soloed) override;
+    bool isVoiceSolo (int voice) const override;
 
     // Master output peak (0..1) for the header meter; see SchlagController.
     float getOutputLevel() const override
@@ -140,6 +143,20 @@ private:
         uint16_t index = 0;
         int offset = 0;
         const MockParamDef* def = nullptr;
+        int roleSlot = -1;
+    };
+
+    struct VoiceRoleRuntime
+    {
+        std::atomic<float>* wave = nullptr;
+        std::atomic<float>* intValue = nullptr;
+        std::atomic<float>* mode = nullptr;
+    };
+
+    struct VoiceEngineRuntime
+    {
+        std::atomic<float>* engine = nullptr;
+        std::array<VoiceRoleRuntime, 7> roles {};
     };
 
     struct FxPtr
@@ -193,6 +210,8 @@ private:
     std::atomic<float>* noteLockPtr = nullptr;
     std::atomic<float>* morphKitBPtr = nullptr;
     std::array<std::atomic<float>*, 6> voiceMorphPtrs {};
+    std::array<VoiceEngineRuntime, 6> voiceEngineRuntime {};
+    std::array<int, 6> sentVoiceEngines { -1, -1, -1, -1, -1, -1 };
     // Own Catalyst morph target of the loaded preset (audio-thread snapshot).
     std::atomic<std::shared_ptr<const std::array<uint8_t, schlag::kMorphTargetSize>>>
         presetMorphTargetData {};
@@ -220,6 +239,7 @@ private:
     // MIDI Solo (channel 1): selected engine voice (0..6, Hi-Hat open = 6).
     std::atomic<bool> midiSoloEnabled { false };
     std::atomic<int> midiSoloVoice { 0 };
+    std::atomic<int> midiFollowVoice { -1 };
 
     // Sequencer MIDI output: note events drained from the engine queue and
     // written to the host's MIDI output buffer once per processBlock.
@@ -259,7 +279,9 @@ private:
     struct VoiceClip
     {
         int sourceVoice = -1;
-        std::vector<float> normalizedValues;
+        int sourceEngine = 0;
+        std::vector<float> familyValues;
+        std::array<int, 7> roleRaw {};
     };
     VoiceClip voiceClip;
 
@@ -272,6 +294,7 @@ private:
     int sentRecord = -1;
     int sentNoteLock = -1;
     int sentMasterTune = 999;
+    int sentSoloMask = -1;
     bool recorded = false;
 
     juce::SmoothedValue<float> volumeSmoothed;
@@ -285,6 +308,8 @@ private:
     // Pending UI triggers (one bit per voice).
     std::atomic<uint8_t> pendingTriggers { 0 };
 
+    // Voice mixer solo mask (bit per voice slot). UI-only state, not stored in the kit.
+    std::atomic<uint8_t> voiceSoloMask { 0 };
     // Output peak per mixer voice (0..1), published once per host block for the editor LEDs.
     std::array<std::atomic<float>, 6> voiceLevels {};
     // Master output peak (0..1) with a time-based release for the header level meter.

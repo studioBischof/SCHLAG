@@ -338,7 +338,10 @@ const ModTarg modTargets[] ={
 {TEXT_FX_P2,PAR_FX_P2},
 {TEXT_FX_P3,PAR_FX_P3},
 {TEXT_FX_P4,PAR_FX_P4},						//228
-
+// SCHLAG per-slot voice engines: the two role parameters without a hardware
+// target entry, appended after the hardware indices (0..228 unchanged).
+{TEXT_WAVEFORM,PAR_UNUSED_3},					//229 slot 4 role 0 (FM/Osc1 wave)
+{TEXT_REPEAT,PAR_UNUSED_4},						//230 slot 6 role 6 (FM mode/repeat)
 };
 
 //**AUTOM modTargetVoiceOffsets definition

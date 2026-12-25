@@ -46,15 +46,18 @@ Each reference entry follows the same structure:
 
 ## Interface and Themes
 
-SCHLAG has six voice pages (`DRUM 1`, `DRUM 2`, `DRUM 3`, `SNARE`, `CYMBAL`,
-`HIHAT`) and four utility pages (`FX`, `SEQ`, `MORPH`, `SETTINGS`). The editor
-is laid out on a three-column grid (224 px columns, 16 px gaps) at a base size
-of **740 x 776 px** and scales freely from **555 x 582** to **1480 x 1552 px**
-with a fixed aspect ratio. No permanent numeric readouts clutter the panels:
-knob captions show the value while dragging, and momentary buttons flash
-inverted on click. Empty sections are hidden and the columns reflow; on the
-Hi-Hat page the shared OSC and AEG share one two-column **HI-HAT** card, with
-FILTER / MIX / VOICE MIXER in the third column.
+SCHLAG has six voice slots (tabs `DRUM 1`, `DRUM 2`, `DRUM 3`, `SNARE`,
+`CYMBAL`, `HIHAT` with their stock engines) and four utility pages (`FX`,
+`SEQ`, `MORPH`, `SETTINGS`). Each slot can run one of four voice engines:
+**Drum**, **Snare**, **Cymbal** or **Hi-Hat**; the tab title and all page
+labels follow the assigned engine (see Voice Pages). The editor is laid out
+on a four-column grid (224 px columns, 16 px gaps, 18 px outer margin) at a
+base size of **980 x 624 px** and scales freely from **735 x 468** to
+**1960 x 1248 px** with a fixed aspect ratio (980/624). No permanent numeric
+readouts clutter the panels: knob captions show the value while dragging, and
+momentary buttons flash inverted on click. Empty sections are hidden and the
+columns reflow. The Hi-Hat engine uses one wide two-column **HI-HAT** card for
+OSC and AEG, with the remaining sections fitted into the other columns.
 
 Dropdowns and the two-column preset browser can be operated with the mouse or
 the keyboard. In every popup list the current/selected entry is marked by a
@@ -262,8 +265,13 @@ wins over the saved UI state.
 > interpolation.
 >
 > **Details:** Voice tabs briefly glow when their voice produces signal. The
-> active page tab is highlighted. Voice tabs 0..5 map to Drum 1..3, Snare,
-> Cymbal and Hi-Hat.
+> active page tab is highlighted. Tabs 0..5 are six freely assignable slots
+> that map by default to Drum 1..3, Snare, Cymbal and Hi-Hat. Clicking the
+> already selected voice tab opens its voice-type menu (Drum, Snare, Cymbal,
+> Hi-Hat), so several slots can run the same engine. Changing a slot's engine
+> resets that slot to the new engine's defaults and clears modulation
+> destinations that are not valid for it; the assignment and seven role
+> parameters per slot are saved in presets and host state.
 
 <a id="Presets and Kits"></a>
 
@@ -324,8 +332,8 @@ left, entries on the right, description side card, sorted folders and entries.
 > **Use:** Start from classic LXR/ELABS kits, use a full pattern set as a
 > starting point, or load a clean Init Kit and build a drum kit from scratch.
 >
-> **Details:** 124 embedded factory kits plus Init Kit give **125** presets
-> available to the Morph Kit A/B selectors (Init Kit + 124 embedded kits).
+> **Details:** 134 embedded factory kits plus Init Kit give **135** presets
+> available to the Morph Kit A/B selectors (Init Kit + 134 embedded kits).
 > The TR-Patches patches play their 16 embedded TR-Patches samples through the
 > oscillator/FM sample waveforms (after the Catalyst samples in the wave menu).
 > User-folder presets (`USER`, `HRTL DLC`, `UNTZKITS` and your own presets) are
@@ -374,9 +382,10 @@ left, entries on the right, description side card, sorted folders and entries.
 > menu with:
 >
 > - **Load all** - load the complete preset (same as choosing it).
-> - **Load Drum 1** / **Load Drum 2** / **Load Drum 3** / **Load Snare** /
->   **Load Cymbal** / **Load Hihat** - load only one voice from the preset,
->   leaving all other voices, master/FX and custom settings unchanged.
+> - **Load `<slot>`** - the six slot labels follow the current engine
+>   assignment (for example `Load DRUM 1`, `Load SNARE` or `Load HIHAT`) and
+>   load only that slot from the preset, leaving all other slots, master/FX
+>   and custom settings unchanged.
 > - **Load Pattern** - load the pattern set and first pattern slot that belong
 >   to this preset (disabled when no matching pattern exists).
 > - **Rename** - rename a user preset (file name and `name` attribute).
@@ -399,9 +408,10 @@ left, entries on the right, description side card, sorted folders and entries.
 > **Details:** The action order is **Rename** -> **Reset to Factory** ->
 > **Show File in OS** -> **Delete Preset** after the load actions. **Load all**
 > applies the preset and, when a pattern set is associated, shows the pattern
-> slot in the SEQ page. **Load Drum 1..3** can
-> target any of the three drum voices regardless of the source voice, while
-> Snare, Cymbal and Hi-Hat are separate voice types. Deleting the currently
+> slot in the SEQ page. The Load Voice actions restore the chosen preset
+> slot's engine assignment and alternate role values as well as its sound
+> parameters; embedded hardware kits keep the stock engine mapping for every
+> slot. Deleting the currently
 > loaded user preset clears the selection to Init Kit. The menu also serves as
 > the browser context menu callback; opening it closes the browser when an
 > action is chosen. To save the current sound as a new preset file, use the
@@ -570,44 +580,56 @@ left, entries on the right, description side card, sorted folders and entries.
 
 ## Voice Pages
 
-SCHLAG models the six LXR-02 sound voices on six pages:
+SCHLAG has six freely assignable voice slots. Each slot runs one of four
+LXR-02 voice engines:
 
-- **DRUM 1**, **DRUM 2**, **DRUM 3**: three drum voices, each a subtractive
-  voice with oscillator, amplitude envelope, pitch/modulation envelope, FM
-  oscillator, transient click, multimode filter, LFO and mix stage. They
-  share one voice type for Copy/Paste Voice.
-- **SNARE**: a pitched oscillator plus noise source; only the noise source is
-  routed through the filter (per the LXR-01/LXR-02 design). The Snare has no
-  FM section, but has a Repeat control in the AEG and a Noise Frq/Noise Mix in
-  the OSC.
-- **CYMBAL**: a 3-operator FM voice: a main oscillator modulated by two
+- **Drum**: a subtractive voice with oscillator, amplitude envelope,
+  pitch/modulation envelope, FM oscillator, transient click, multimode
+  filter, LFO and mix stage.
+- **Snare**: a pitched oscillator plus noise source; only the noise source is
+  routed through the filter (per the LXR-01/LXR-02 design). The Snare engine
+  has no FM section, but has a Repeat control in the AEG and Noise Frq/Noise
+  Mix in the OSC.
+- **Cymbal**: a 3-operator FM voice: a main oscillator modulated by two
   modulation oscillators (`Osc1` and `Osc2`), with Repeat in the AEG.
-- **HIHAT**: nearly identical to the Cymbal voice but with two amplitude
-  decay times (`Dec Cl`, `Dec Op`). The single hat voice is triggered by two
-  sequencer tracks: closed Hi-Hat (track 6) and open Hi-Hat (track 7); a
-  closed hit chokes the open hat. On the HIHAT page the OSC and AEG share one
-  two-column **HI-HAT** card; the red `Dec Op` knob and curve sit with the
-  white `Dec Cl` curve.
+- **Hi-Hat**: nearly identical to the Cymbal voice but with two amplitude
+  decay times (`Dec Cl`, `Dec Op`). A closed hit chokes the open hat. On the
+  Hi-Hat engine the OSC and AEG share one wide two-column **HI-HAT** card;
+  the red `Dec Op` knob and curve sit with the white `Dec Cl` curve.
 
-So there are **six sound voices on six pages** and **seven trigger identities**
-(Drum 1-3, Snare, Cymbal, Hi-Hat closed, Hi-Hat open). The sequencer has seven
-matching tracks. The voice-mixer faders are six (one per sound voice), the hat
-faders share the HiHat channel.
+Stock mapping: slots 1-3 run the Drum engine, slot 4 Snare, slot 5 Cymbal and
+slot 6 Hi-Hat. Click the already selected voice tab to open the voice-type
+menu and assign **Drum**, **Snare**, **Cymbal** or **Hi-Hat** to that slot;
+multiple slots may run the same engine. Changing a slot's engine resets the
+slot to the new engine's defaults (common sound parameters plus the engine's
+seven role parameters) and clears modulation destinations that are not
+available for the new engine. Engine assignments (`voiceEngine1..6`) and the
+alternate role values are saved in kits, user presets and host state;
+embedded hardware kits keep their original stock mapping and imported LXR
+presets use their own slot types.
 
-Every voice page follows the same signal flow in three columns:
+The six slots give **six sound voices** and **seven trigger identities**
+(track 6 is slot 6's main trigger; track 7 is the closed/open second trigger
+of slot 6 while the Hi-Hat engine is selected, otherwise a second trigger for
+that slot's engine). The sequencer has seven matching tracks. The voice-mixer
+faders are six (one per slot).
 
-- Column 1: `OSC` -> `FM` -> `CLICK`, with the `SCOPE` card pinned below
-  CLICK.
-- Column 2: `AEG` -> `MOD` -> `LFO`.
-- Column 3: `FILTER` -> `MIX` -> `VOICE MIXER`, with `Load Voice`,
+Every voice page is rebuilt from the selected engine and follows the same
+four-column functional flow:
+
+- Column 1: `OSC` -> `FM` -> `SCOPE`, with the `SCOPE` card pinned at the
+  bottom.
+- Column 2: `MOD` -> `CLICK` -> `LFO`.
+- Column 3: `FILTER` -> `AEG`.
+- Column 4: `<VOICE> MIX` -> `VOICE MIXER`, with `Load Voice`,
   `Copy Voice` and `Paste Voice` along the bottom.
 
-Empty sections (for example FM on the Snare, or FM on a voice where a
-parameter set is unavailable) are hidden and the columns reflow. The AEG and
-FILTER cards each carry a live graph: the AEG curve simulates the firmware
-envelope (log time axis 1 ms - 30 s, attack/repeat/decay cycles; the Hi-Hat
-page overlays the red Decay Open curve), and the filter graph shows the
-magnitude response of the selected filter type, cutoff, resonance and drive.
+Sections that do not exist for the selected engine (for example FM on a
+Snare engine) are hidden and the columns reflow. The AEG and FILTER cards
+each carry a live graph: the AEG curve simulates the firmware envelope (log
+time axis 1 ms - 30 s, attack/repeat/decay cycles; the Hi-Hat engine overlays
+the red Decay Open curve), and the filter graph shows the magnitude response
+of the selected filter type, cutoff, resonance and drive.
 
 <a id="Oscillator (OSC)"></a>
 
@@ -1254,25 +1276,31 @@ VOICE MIXER card below it holds the six voice volume faders.
 
 ### Voice Mixer
 
-> **What:** Six vertical faders labelled `DR1`, `DR2`, `DR3`, `SNR`, `CYM`,
-> `HAT`, plus a 2-px level meter at the right of each fader.
+> **What:** Six vertical faders with a 2-px level meter at the right of each
+> fader and one `S` solo button below each channel strip. Stock slots are
+> labelled `DR1`, `DR2`, `DR3`, `SNR`, `CYM`, `HAT`; a reassigned slot shows
+> its engine's short name (`DRM`, `SNR`, `CYM`, `HAT`).
 >
-> **Effect:** The faders are the kit's per-voice volume parameters
-> `p88..p93` (Drum 1..3, Snare, Cymbal, HiHat), so they are saved in the
-> preset and respond to automation. The meters show each mixer voice's peak
-> (peak-hold with release, fast attack).
+> **Effect:** The faders are the kit's per-slot volume parameters
+> `p88..p93`, so they are saved in the preset and respond to automation. The
+> meters show each mixer voice's peak (peak-hold with release, fast attack).
+> The `S` button solos the slot: a normal click selects only that voice
+> (clicking the only active solo turns it off again), while Shift-click adds
+> or removes a voice from a multi-solo set. Solo is UI-only and is not saved
+> in the kit: it preserves the stored volume parameters and silences
+> non-soloed slots via the engine's per-voice faders (including FX sends and
+> direct outputs).
 >
-> **Use:** Balance the kit, mute or feature individual drums, and confirm
-> which voice is playing while editing. The fader changes are one undo step
-> per gesture.
+> **Use:** Balance the kit, audition a single drum or a combination of drums,
+> and confirm which voice is playing while editing. The fader changes are one
+> undo step per gesture.
 >
 > **Details:** Click-dragging across the faders sets levels for all crossed
 > faders (vertical drag = value; horizontal sweep across channels paints the
-> same level). The Hi-Hat closed/open triggers share the HAT fader (engine
-> voice 5) and the HAT meter. Volume is also present in the voice group
-> (p88..p93), so Copy/Paste Voice pastes the source voice's volume into the
-> target voice. The master output level is shown in the header meter after
-> MASTER.
+> same level). Slot 6's closed/open triggers share its fader (engine voice 5)
+> and meter. Volume is part of the voice group (p88..p93), so Copy/Paste
+> Voice pastes the source slot's volume into the target slot. The master
+> output level is shown in the header meter after MASTER.
 
 <a id="Load Voice, Copy Voice, Paste Voice"></a>
 
@@ -1283,36 +1311,38 @@ VOICE MIXER card below it holds the six voice volume faders.
 > - **Load Voice** opens the preset browser in `LOAD VOICE` mode and loads
 >   one voice's parameters from the chosen preset into the current voice.
 > - **Copy Voice** copies the current voice's parameter group to a clipboard.
-> - **Paste Voice** pastes that group into the current voice if the voice
->   types match.
+> - **Paste Voice** pastes that group into the current slot if its engine
+>   matches the copied slot's engine.
 >
-> **Effect:** Load/Copy/Paste affect all parameters of the voice group
+> **Effect:** Load/Copy/Paste affect all parameters of the slot's voice group
 > (oscillator, envelopes, modulation, FM, transient, filter, LFO, mix and
-> volume) but not the other voices, master, FX or pattern. Paste is disabled
-> when the clipboard is empty or the types differ. Drum 1..3 share one type,
-> so a Drum 1 can be pasted into Drum 2/3; Snare, Cymbal and HiHat each form
-> their own type. Copy/Paste works only within the same voice type; Load Voice
-> loads one voice from a preset.
+> volume, plus the engine role values) but not the other slots, master, FX or
+> pattern. Paste is disabled when the clipboard is empty or the source and
+> target slots run different engines, because role parameters are
+> engine-specific. Load Voice loads one slot from a preset and also restores
+> that preset slot's engine assignment and role values.
 >
-> **Use:** Quickly swap kick designs between Drum 1-3, duplicate a Snare or
-> Cymbal across kits, or audition a kick from another preset without touching
-> the rest of the kit.
+> **Use:** Quickly swap designs between slots running the same engine,
+> duplicate a Snare or Cymbal across kits, or audition a kick from another
+> preset without touching the rest of the kit.
 >
 > **Details:** Paste Voice is one undo transaction ("Paste Voice"). Load
-> Voice opens the browser with the current voice as the target; choosing a
-> preset applies `loadPresetVoice`. Loading a voice from a preset leaves
-> master/FX and all other voices untouched. The same per-voice load is
-> available from the preset context menu (`Load Drum 1`, ...).
+> Voice opens the browser with the current slot as the target; choosing a
+> preset applies `loadPresetVoice`. Loading a slot from a preset leaves
+> master/FX and all other slots untouched. The same per-slot load is
+> available from the preset context menu (`Load <slot>`, with the label
+> following each slot's engine).
 
 <a id="Scope"></a>
 
 ## Scope
 
 The SCOPE card sits below CLICK in the first column on every voice page. The
-title line holds the `PRE | POST | LFO` mode switch; clicking the waveform
-also cycles the mode. The scope is live and display-paced (~60 fps via display
-VBlank, with a timer fallback), and background AEG/filter graphs pause while
-LFO mode is shown.
+title line holds the `PRE | POST | LFO` mode switch (the active mode is shown
+in bold only, without an underline); clicking the waveform also cycles the
+mode. The scope is live and display-paced (~60 fps via display VBlank, with a
+timer fallback), and background AEG/filter graphs pause while LFO mode is
+shown.
 
 ### What, Effect, Use and Details
 
@@ -1369,9 +1399,11 @@ defaults on double-click. Send cells reset to 0 on double-click.
 
 ### SENDS Matrix
 
-> **What:** A 6 x 3 matrix of per-voice send levels: rows are `DLY` (Delay),
-> `RNG` (Ring Mod) and `REV` (Reverb); columns are the six voices `D1`, `D2`,
-> `D3`, `SN`, `CY`, `HH`. Each cell is a horizontal level bar with a handle.
+> **What:** A 6 x 3 matrix of per-slot send levels: rows are `DLY` (Delay),
+> `RNG` (Ring Mod) and `REV` (Reverb); the six columns follow the engine
+> assignment. Stock slots are labelled `D1`, `D2`, `D3`, `SN`, `CY`, `HH`;
+> a reassigned slot shows its engine's short name (`DR`, `SN`, `CY`, `HH`).
+> Each cell is a horizontal level bar with a handle.
 >
 > **Effect:** Sets how much of each voice (after panning) is sent to the
 > corresponding FX bus (18 sends `sendDelay1..6`, `sendRing1..6`,
@@ -1686,21 +1718,30 @@ state; pattern edits are mirrored to the engine on the audio thread.
 
 ### Pattern Grid and Tracks
 
-> **What:** Seven horizontal tracks: `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`,
-> `CYM`, `CL HH`, `OP HH`. Each track has 64 step columns (shown as 32
-> columns when all track lengths are <= 32, otherwise 64 columns in 4 bars),
-> with `BAR 1..4` headings, bar separators, a playhead outline, and per-track
+> **What:** Seven horizontal tracks. Track 1-6 labels follow their slot's
+> engine (stock labels `DRUM1`, `DRUM2`, `DRUM3`, `SNARE`, `CYM`, `CL HH`;
+> reassigned slots show `DRUM`, `SNARE`, `CYM` or `HIHAT`). Track 7 is
+> `OP HH` while slot 6 runs the Hi-Hat engine, otherwise it shows the short
+> name of that slot's engine followed by `2` (for example `SNR 2`). Each
+> track has 64 step columns (shown as 32 columns in the 1-bar view when all
+> track lengths are <= 32, otherwise 64 columns in the 4-bar view), with
+> `BAR 1..4` headings, bar separators, a playhead outline, and per-track
 > controls at the left: `S` (solo), `M` (mute), and a Length box (`1..64`).
 >
-> **Effect:** Clicking a step toggles it on/off; active steps display a
-> velocity-dependent bar/gradient. On the selected track active steps are
-> drawn in the red accent colour; other tracks use the theme's ink/neutral
-> colour. The selected track's lane title at the left of the grid is red as
-> well; the detail title above the detail tabs stays neutral white. Muted
-> tracks are dimmed and silent; soloing a track dims all non-solo tracks (and
-> silences them). Clicking a track name/row selects the track for editing and
-> for the detail lane. The playhead follows the selected track's current
-> step.
+> **Effect:** Clicking a step toggles it on/off; active steps display a flat
+> face with bevel-only edges and a velocity-dependent fill intensity. In the
+> 32-step (1-bar) view the step cells are square; in the 64-step (4-bar) view
+> the columns become narrow, so each step uses the full lane height and may
+> be taller than it is wide to stay readable. The detail/velocity area below
+> is correspondingly compact. On the selected track active steps are drawn in
+> the red accent colour; other tracks use the theme's ink/neutral colour. The
+> selected track's lane title at the left of the grid is red as well; the
+> detail title above the detail tabs stays neutral white. The upper SEQ
+> highlight panel starts below the `PRESETS CHANGE KITS` / `PRESETS SET
+> NOTES` option row. Muted tracks are dimmed and silent; soloing a track dims
+> all non-solo tracks (and silences them). Clicking a track name/row selects
+> the track for editing and for the detail lane. The playhead follows the
+> selected track's current step.
 >
 > **Use:** Program beats step by step, use S/M to audition tracks, use the
 > adaptive 32/64 column display to keep 1-2 bar patterns readable.
@@ -1711,8 +1752,9 @@ state; pattern edits are mirrored to the engine on the audio thread.
 > into the lane, inverts each touched active step once (empty steps become
 > active, existing steps are toggled off). Track solo is a UI state combined with
 > user mutes into the engine's mute mask; mute bits are stored in the project
-> state (`mutes`). `CYM` is the Cymbal track; `CL HH` and `OP HH` both
-> trigger the single Hi-Hat voice and the closed hat chokes the open hat.
+> state (`mutes`). Track 5 is the Cymbal-assigned slot and tracks 6/7 are
+> slot 6's main/second trigger; while slot 6 runs the Hi-Hat engine a closed
+> hit chokes the open hat.
 > There is currently no pattern-level Rate/Division, shuffle, song mode or
 > Euclidean/PERF page in the SCHLAG UI (these are deferred; the engine has
 > song/Euclid/shuffle support, but the SEQ page exposes only per-track Length
@@ -1769,10 +1811,10 @@ state; pattern edits are mirrored to the engine on the audio thread.
 >   ticks per level at 24 ticks/step, 96 PPQ).
 > - **LOCK 1 / LOCK 2** (0..127 value): per-step parameter lock. Click the
 >   `Parameter` selector (visible for the active lock tab) to choose the
->   target; the full 221-entry lock target list is grouped by voice and
->   section (Oscillator, Amp EG, Modulation, FM, Transient, Filter, LFO, Mix
->   plus the global entries and OFF). The lane then paints the locked value
->   per step.
+>   target; the full 229-entry lock target list is grouped by voice/slot and
+>   section (Oscillator, Amp EG, Modulation, FM, Transient, Filter, LFO, Mix,
+>   global entries, FX, the six morph targets and OFF) and its labels follow
+>   each slot's engine. The lane then paints the locked value per step.
 >
 > **Effect:** Each lane applies to the selected track only; switching tracks
 > selects that track's data. Inactive steps store painted values and use them
@@ -1785,10 +1827,13 @@ state; pattern edits are mirrored to the engine on the audio thread.
 >
 > **Details:** NOTE values are the engine note numbers; the kit's Base pitch
 > is note 60 when NOTE LOCK is ON. The lock target list is generated from the
-> firmware's full modulation target table (`modTargets`); the lock destination
-> is a choice parameter (`lock1Dest`/`lock2Dest`) and the stored target is the
-> firmware parameter number (including CC2 target 128). LOCK 1 and LOCK 2
-> share the value-painting behavior.
+> firmware's full modulation target table (`modTargets`) and follows the
+> current voice engines; the lock destination is a choice parameter
+> (`lock1Dest`/`lock2Dest`) and the stored target is the firmware parameter
+> number (including CC2 target 128). The two appended engine-role targets
+> (slot 4 role 0 and slot 6 role 6) use pattern pseudo IDs `227` / `246`,
+> which the engine bridge translates to firmware parameters `223` / `224` on
+> pattern read/write. LOCK 1 and LOCK 2 share the value-painting behavior.
 
 <a id="Pattern Copy Paste"></a>
 
@@ -1931,10 +1976,12 @@ embedded **Kit B** selected in the KIT B card; the old per-voice `KIT B` /
 ### Master Morph and Voice Morph
 
 > **What:** The `VOICE MORPH` card has a leftmost **Master** rotary with a red
-> `Master` caption, followed by six per-voice rotaries `DR1`, `DR2`, `DR3`,
-> `SNR`, `CYM`, `HAT`. Master also drives the global `morph` parameter. There
-> is no separate Morph on/off switch: morphing is simply active whenever any
-> Morph amount is above 0.
+> `Master` caption, followed by six per-slot rotaries. Their labels follow the
+> current engine assignment: stock slots show `DR1`, `DR2`, `DR3`, `SNR`,
+> `CYM`, `HAT`; reassigned slots show the engine short name (`DRM`, `SNR`,
+> `CYM`, `HAT`). Master also drives the global `morph` parameter. There is no
+> separate Morph on/off switch: morphing is simply active whenever any Morph
+> amount is above 0.
 >
 > **Effect:** All amounts are `0..100` and default to **0** (Master and every
 > voice). Turning Master moves all six voice amounts together from 0 to 100;
@@ -1965,7 +2012,7 @@ embedded **Kit B** selected in the KIT B card; the old per-voice `KIT B` /
 ### Kit A and Kit B selectors
 
 > **What:** Each card has a drop-down, `<` / `>` buttons and a `Select` knob
-> listing the **125** embedded factory kits (Init Kit + 124 kits from ELABS,
+> listing the **135** embedded factory kits (Init Kit + 134 kits from ELABS,
 > LXR01, LXR02 and TR-Patches). The Kit A
 > selector also has a status overlay that can show `RANDOM` or
 > `Saved Morph Kit`.
@@ -1990,8 +2037,10 @@ embedded **Kit B** selected in the KIT B card; the old per-voice `KIT B` /
 ### RANDOM: Selected Voices (DR1..HAT switches)
 
 > **What:** The former MORPH card is now the **RANDOM** card and contains only
-> the `I FEEL LUCKY` dice and the six `Selected Voices` buttons `DR1`, `DR2`,
-> `DR3`, `SNR`, `CYM`, `HAT`.
+> the `I FEEL LUCKY` dice and the six `Selected Voices` buttons. The labels
+> follow the current engine assignment: stock slots show `DR1`, `DR2`, `DR3`,
+> `SNR`, `CYM`, `HAT`; reassigned slots show the engine short name (`DRM`,
+> `SNR`, `CYM`, `HAT`).
 >
 > **Effect:** Each button is an independent OFF/ON toggle for the dice only
 > (no solo click, no Ctrl/Shift multi-select behavior). Default: all six OFF;
@@ -2267,7 +2316,7 @@ preferences.
 ### CREDITS / GitHub
 
 > **What:** The two-column CREDITS card lists the project and its open-source
-> dependencies: SCHLAG v1.0, the clickable project link
+> dependencies: SCHLAG v1.1, the clickable project link
 > `https://github.com/studioBischof/SCHLAG` ("Open SCHLAG on GitHub"),
 > "THANKS TO THE OPEN SOURCE FROM" with Erica Synths - LXR-02 firmware
 > (GPL-3.0), Brendan Clarke - LXR Catalyst Edition firmware, ELABS RLX /
@@ -2404,6 +2453,16 @@ preferences.
 > - Hi-Hat: same 3-operator FM family with two amplitude decay times; shared
 >   voice, closed chokes open; two sequencer tracks.
 >
+> **Per-slot voice engines (v1.1):** the six voice slots can each run any of
+> the four engines; the firmware slot role table maps seven role parameters
+> per slot, stock engines use the slot's original `p<role>` parameters and
+> non-stock engines use compact alternate `voiceRole<slot>...` parameters.
+> The bridge replicates the engine's voice type on each slot, applies the
+> mapped role values on the audio thread, sanitises modulation destinations
+> per engine, and translates the two appended engine-role lock targets via
+> pseudo IDs. Solo uses the engine's per-slot faders without altering the
+> stored Volume parameters.
+>
 > Modulators: per-voice LFO (8 waves, free/sync, retrig from a chosen track,
 > phase, any destination via the full modulation target table), velocity
 > modulation (`Velo Dest/Amt`, `Velo>Vol`), pitch modulation envelope, and
@@ -2418,7 +2477,9 @@ preferences.
 > mask; the host state is XML version 1 with `<parameters>`, `<morph>`,
 > `<patterns base64>` (dirty/active patterns, 3663 bytes each) and
 > `<PATTERN_KITS>` plus `mutes`/`activePattern` attributes. Parameter IDs are
-> `p<index>` raw 0..127 (with display offsets/choices for UI only); master
+> `p<index>` raw 0..127 (with display offsets/choices for UI only), plus the
+> per-slot engine choices `voiceEngine1..6` and alternate role parameters;
+> master
 > sample rate `p114` is ranged 1..127 and 0 is clamped to 1. Dead FX
 > parameters (reverb type, drive bias, compressor knee) were removed. The
 > plugin is licensed AGPL-3.0; the engine subset is GPL-3.0-only with Erica

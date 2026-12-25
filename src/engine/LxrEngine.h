@@ -35,6 +35,10 @@ public:
     void setParam (uint16_t idx, uint8_t value);
     uint8_t getParam (uint16_t idx) const;
 
+    // Voice engine per slot: 0 drum, 1 snare, 2 cymbal, 3 hi-hat.
+    void setVoiceEngine (uint8_t slot, uint8_t engine);
+    uint8_t getVoiceEngine (uint8_t slot) const;
+
     // Volume fader of a voice (0-5), 0..1.
     void setFader (uint8_t voice, float volume);
 

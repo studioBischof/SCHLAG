@@ -17,6 +17,7 @@ public:
     CreditsText();
 
     void paint(juce::Graphics& g) override;
+    void resized() override;
 
 private:
     juce::StringArray lines;
@@ -37,10 +38,13 @@ public:
                  std::function<void()> onImportPresetIn = {},
                  std::function<void()> onImportFolderIn = {},
                  std::function<void()> onImportLxr01In = {},
-                 std::function<void()> onScanSamplesIn = {});
+                 std::function<void()> onScanSamplesIn = {},
+                 bool initialVoiceViewFollow = false,
+                 std::function<void(bool)> onVoiceViewFollowSelected = {});
 
     void setThemeIndex(int index);
     void setAnimationMode(int mode);
+    void setVoiceViewFollow(bool enabled);
     void paint(juce::Graphics& g) override;
 
 private:
@@ -59,6 +63,7 @@ private:
     std::function<void()> onImportFolder;
     std::function<void()> onImportLxr01;
     std::function<void()> onScanSamples;
+    std::function<void(bool)> onVoiceViewFollow;
     polyui::MacroSixPushButton darkButton { "DARK" };
     polyui::MacroSixPushButton midDarkButton { "MID-DARK" };
     polyui::MacroSixPushButton creamButton { "CREAM" };
@@ -81,6 +86,7 @@ private:
     polyui::MacroSixPushButton startC4Button { "C4" };
     polyui::MacroSixPushButton whiteBlackButton { "White + Black" };
     polyui::MacroSixPushButton whiteOnlyButton { "White Notes Only" };
+    polyui::MacroSixPushButton voiceFollowButton { "Voice View follows MIDI+CTRL" };
     juce::Label themeLabel, animationsLabel, folderLabel, importPresetsLabel,
         sampleImportLabel;
     juce::Label midiStartLabel, midiLayoutLabel, midiNote, midiLayoutNote;
