@@ -685,8 +685,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     `SafetyStage`, fehlende MIDI-Note-Off-Behandlung (One-Shot-Drums), CLAP-Bus-Wrapper.
     Doku-/Verhaltensstand bleibt wie im Audit vermerkt; keine Korrektur eingeplant.
 - **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
-  Screenshots `docs/screenshot-{dark,middark,cream}.png` plus
-  `docs/screenshot-{engines,seq}.png`, v1.1-Highlights, `.nojekyll`, Links auf
+  Screenshots `docs/screenshot-{dark,middark,cream}.png`, v1.1-Features in die bestehenden
+  Feature-Boxen eingearbeitet, `.nojekyll`, Links auf
   `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht.
 - **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 134 eingebetteten
   Factory-Kits (135 inkl. Init Kit), 10 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA +
@@ -786,8 +786,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `SCHLAGMockup`; Projektversion 1.1; nutzt den gepinnten KLANG-Submodul
   `external/KLANG` (`f3ea250`, v1.6.13 + UI-Fixes; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
-  `docs/screenshot-{engines,seq}.png` + `docs/.nojekyll` – Landing Page
-  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1-Highlights)
+  `docs/.nojekyll` - Landing Page
+  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1-Features in den Feature-Boxen)
 - `docs/SCHLAG-Manual.md` – vollständiges Referenzhandbuch (Oberfläche, Voices, Sequencer, FX,
   Morph, Settings, MIDI/Multi-Out, Import, Engine-Hinweise, Quellen)
 - `preview/` – Snapshots:

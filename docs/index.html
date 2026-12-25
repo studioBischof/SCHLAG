@@ -212,117 +212,6 @@
 
   .inline-link:hover { color: #fff; }
 
-  /* ---------- Highlights ---------- */
-  .showcase {
-    display: grid;
-    gap: 28px;
-  }
-
-  .showcase-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-    gap: 28px;
-    align-items: center;
-    padding: 18px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-  }
-
-  .showcase-row.is-reversed {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  }
-
-  .showcase-media {
-    margin: 0;
-    line-height: 0;
-  }
-
-  .showcase-media img {
-    display: block;
-    width: 100%;
-    height: auto;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-  }
-
-  .showcase-copy .num,
-  .quick-hit .num {
-    display: block;
-    margin-bottom: 10px;
-    font-size: 0.68rem;
-    letter-spacing: 0.14em;
-    color: var(--signal);
-  }
-
-  .showcase-copy h3 {
-    margin: 0 0 10px;
-    font-size: 1.24rem;
-    letter-spacing: 0.01em;
-    color: var(--text);
-  }
-
-  .showcase-copy p {
-    margin: 0 0 12px;
-    color: var(--label);
-    font-size: 0.88rem;
-  }
-
-  .showcase-copy ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: grid;
-    gap: 8px;
-  }
-
-  .showcase-copy li {
-    position: relative;
-    padding-left: 16px;
-    color: var(--label);
-    font-size: 0.84rem;
-    line-height: 1.55;
-  }
-
-  .showcase-copy li::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0.58em;
-    width: 6px;
-    height: 6px;
-    background: var(--signal);
-    border-radius: 1px;
-  }
-
-  .quick-hits {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-    margin-top: 18px;
-  }
-
-  .quick-hit {
-    padding: 18px 20px 17px;
-    background: var(--control);
-    border: 1px solid var(--line);
-    border-top: 2px solid var(--signal);
-    border-radius: var(--radius-control);
-  }
-
-  .quick-hit h3 {
-    margin: 0 0 8px;
-    font-size: 0.94rem;
-    color: var(--text);
-  }
-
-  .quick-hit p {
-    margin: 0;
-    color: var(--label);
-    font-size: 0.82rem;
-    line-height: 1.6;
-  }
-
   /* ---------- Screenshot ---------- */
   .shot {
     width: fit-content;
@@ -614,16 +503,12 @@
     .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .install { grid-template-columns: 1fr; }
     .doc-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .showcase-row,
-    .showcase-row.is-reversed { grid-template-columns: 1fr; }
-    .quick-hits { grid-template-columns: 1fr; }
   }
 
   @media (max-width: 560px) {
     .hero { padding: 52px 0 36px; }
     .features { grid-template-columns: 1fr; }
     .doc-links { grid-template-columns: 1fr; }
-    .showcase-row { padding: 12px; gap: 18px; }
     .site-header { align-items: flex-start; flex-direction: column; }
     .site-nav { gap: 14px; }
     .shot { padding: 8px; }
@@ -651,7 +536,6 @@
     <svg class="logo-lockup" aria-hidden="true"><use href="#schlag-logo"/></svg>
   </a>
   <nav class="site-nav" aria-label="Main navigation">
-    <a href="#highlights">What's new</a>
     <a href="#features">Features</a>
     <a href="#download">Download</a>
     <a href="https://github.com/studioBischof/SCHLAG/blob/main/README.md">README</a>
@@ -698,84 +582,28 @@
     </figcaption>
   </figure>
 
-  <section class="wrap" id="highlights">
-    <h2>New in 1.1</h2>
-    <p class="section-intro">The release focuses on more flexibility per voice slot, a cleaner four-column interface and a sharper sequencer.</p>
-    <div class="showcase">
-      <article class="showcase-row">
-        <figure class="showcase-media">
-          <img src="screenshot-engines.png" width="980" height="624" loading="lazy" alt="SCHLAG voice page with mixed engines assigned across the six slots: Hi-Hat, Snare, Cymbal, Drum, Cymbal and Snare tabs, with matching mixer captions.">
-        </figure>
-        <div class="showcase-copy">
-          <span class="num">01 / VOICE ENGINES</span>
-          <h3>Four engines for every slot</h3>
-          <p>Assign Drum, Snare, Cymbal or Hi-Hat freely to any of the six voice slots. Click the selected voice tab to switch its engine; multiple slots can share the same engine.</p>
-          <ul>
-            <li>Changing an engine resets the slot to that engine's defaults and clears incompatible modulation destinations.</li>
-            <li>Engine assignments and seven role parameters persist in kits, user presets and host state; embedded hardware kits keep their original mapping.</li>
-            <li>Voice pages, LFO/Velocity destinations, FX sends, SEQ lanes, LOCK targets, Morph labels and mixer captions follow the engine.</li>
-            <li>Load Voice restores the preset slot's engine and role values as well.</li>
-          </ul>
-        </div>
-      </article>
-      <article class="showcase-row is-reversed">
-        <div class="showcase-copy">
-          <span class="num">02 / SEQUENCER</span>
-          <h3>Square in 1 bar, full-height in 4 bars</h3>
-          <p>The 32-step view uses square step cells; when all track lengths fit into 64 steps, the columns get narrow and every step uses the full lane height so it stays readable.</p>
-          <ul>
-            <li>Flat step faces with bevel-only edges; the detail and velocity area below is more compact.</li>
-            <li>The highlight panel now starts below the PRESETS CHANGE KITS and PRESETS SET NOTES row.</li>
-            <li>Track labels and LOCK menus follow the engine assignment; the lock list includes 229 targets.</li>
-            <li>Per-step velocity, probability, note, ratchet, shift and two parameter locks remain unchanged.</li>
-          </ul>
-        </div>
-        <figure class="showcase-media">
-          <img src="screenshot-seq.png" width="980" height="624" loading="lazy" alt="SCHLAG sequencer page in the Mid-Dark theme showing seven tracks with square 32-step cells, the option row, transport buttons and the compact detail area with velocity bars.">
-        </figure>
-      </article>
-    </div>
-    <div class="quick-hits">
-      <article class="quick-hit">
-        <span class="num">MIXER</span>
-        <h3>Solo in the Voice Mixer</h3>
-        <p>Each channel strip now has an S button. A normal click solos just that voice (or switches the sole solo off); Shift-click adds more voices to a multi-solo set. Volume parameters stay untouched.</p>
-      </article>
-      <article class="quick-hit">
-        <span class="num">INTERFACE</span>
-        <h3>Four columns, 980 &times; 624</h3>
-        <p>The voice pages are reorganized into four functional columns for source/FM/scope, modulation/click/LFO, filter/AEG and mix/voice mixer. The compact editor scales from 735 &times; 468 to 1960 &times; 1248.</p>
-      </article>
-      <article class="quick-hit">
-        <span class="num">SCOPE &amp; POLISH</span>
-        <h3>Focused modes and cleaner popups</h3>
-        <p>PRE / POST / LFO is shown in bold only without an underline. Selected popup rows keep the normal text colour with a red mark bar, and the recording dot has a clear gap to its label.</p>
-      </article>
-    </div>
-  </section>
-
   <section class="wrap" id="features">
     <h2>Features</h2>
     <div class="features">
       <article class="card">
         <span class="num">01 / VOICE ENGINES</span>
         <h3>LXR-02 engines, assignable per slot</h3>
-        <p>Run Drum, Snare, Cymbal or Hi-Hat in any of the six slots &mdash; with multiple slots sharing an engine, per-slot role parameters, engine-aware menus and full preset/state persistence.</p>
+        <p>Run Drum, Snare, Cymbal or Hi-Hat in any of the six slots. Multiple slots can share an engine; assignments persist in presets and host state.</p>
       </article>
       <article class="card">
         <span class="num">02 / INTERFACE</span>
         <h3>Clear four-column LXR interface</h3>
-        <p>An overview-friendly software version of the LXR hardware with four functional columns, graphical scope, AEG envelope curves and filter response, three themes and compact scaling.</p>
+        <p>Overview-friendly four-column voice pages with graphical scope, AEG envelope curves, filter response, three themes and compact scaling.</p>
       </article>
       <article class="card">
         <span class="num">03 / SEQUENCER</span>
         <h3>7 tracks &times; 64 steps with parameter locks</h3>
-        <p>Square steps in the 1-bar view, full-height steps in 4 bars, per-step velocity, probability, note, ratchet/flam, shift and two parameter locks, plus MIDI Out for notes.</p>
+        <p>Square steps in the 1-bar view, full-height steps in 4 bars, per-step velocity, probability, note, ratchet/flam, shift and two parameter locks, plus MIDI Out.</p>
       </article>
       <article class="card">
         <span class="num">04 / VOICE MIXER</span>
         <h3>Faders, meters and S-solo</h3>
-        <p>Six volume faders with peak meters and per-channel solo buttons: a normal click is exclusive solo, Shift-click builds a multi-solo set, and Volume parameters stay untouched.</p>
+        <p>Six volume faders with peak meters and per-channel solo buttons: click for exclusive solo, Shift-click for multi-solo, without changing Volume.</p>
       </article>
       <article class="card">
         <span class="num">05 / MORPH &amp; RANDOM</span>
@@ -795,12 +623,12 @@
       <article class="card">
         <span class="num">08 / MULTI-OUT</span>
         <h3>Multi-out per voice slot</h3>
-        <p>Each slot can be routed to the stereo main output or its own dedicated mono output for separate processing in the DAW; captions and routing follow the assigned engine.</p>
+        <p>Each slot can be routed to the stereo main output or its own dedicated mono output for separate processing in the DAW.</p>
       </article>
       <article class="card">
         <span class="num">09 / SAFETY &amp; PERFORMANCE</span>
         <h3>Tested every release, optimized continuously</h3>
-        <p>Every release is checked for audio issues and other problem cases - from null tests and audio-safety checks to regression tests - before it ships. We also continuously optimize the plugin's performance across DSP, CPU load, host timing metadata and the interface, including smoothly animated scope rendering.</p>
+        <p>Every release is checked from null tests and audio-safety checks to regression tests, with continuous optimizations across DSP, CPU load, host timing and the interface.</p>
       </article>
     </div>
   </section>

@@ -1195,8 +1195,8 @@ exklusiv/Shift-Multi, Engine-Fader-basiert, UI-only), 4-Spalten-Layout/Editor 98
 Flächen + Bevel-Kanten und kompakter Detailzone, SEQ-Highlight unter der Optionszeile,
 229 Lock-Ziele inkl. Engine-Rollen-Pseudo-IDs 227/246, Scope-Modi nur fett ohne Unterstreichung,
 Popup-Textfarbe/Rec-Dot-Fixes in KLANG `f3ea250`, Morph-Preview-Keyboard-Fix; VST3/CLAP/
-Standalone Release-Builds, `docs/RELEASE-NOTES-1.1.md`, Landing Page v1.1 mit Highlight-Bereich
-und neuen Screenshots (`screenshot-engines.png`, `screenshot-seq.png`).
+Standalone Release-Builds, `docs/RELEASE-NOTES-1.1.md`, Landing Page v1.1 mit aktualisierten
+Screenshots und in die Feature-Boxen eingearbeiteten v1.1-Features.
 
 ---
 

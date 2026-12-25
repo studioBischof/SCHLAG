@@ -270,8 +270,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   logo template, vectorised SVGs (`SCHLAG_logo_vector.svg`,
   `SCHLAG_burst_vector.svg`) and JUCE-rendered PNG previews
 - `docs/index.html` - landing page (GitHub Pages, Mid-Dark look, theme switch,
-  screenshots `docs/screenshot-{dark,middark,cream}.png` plus
-  `screenshot-engines.png` and `screenshot-seq.png`)
+  screenshots `docs/screenshot-{dark,middark,cream}.png`)
 - `docs/SCHLAG-Manual.md` - full reference manual (voices, voice engines,
   sequencer, FX, morph, settings, MIDI, engine notes and sources)
 - `docs/HANDOFF.md` - design/interaction decisions and backlog;

@@ -13,7 +13,8 @@ LFO/Velo-Ziele, FX-Sends, SEQ-Lanes/LOCK, Morph, Mixer, Load Voice); Voice-Mixer
 (`S`-Buttons, exklusiv/Shift-Multi, Engine-Fader-basiert); 4-Spalten-Layout/Editor 980×624;
 quadratische 1-Bar-/vollhohe 4-Bar-SEQ-Steps mit flacher Fläche und Bevel-Kanten; kompakte
 Detailzone; SEQ-Highlight unter der Optionszeile; 229 Lock-Ziele inkl. Engine-Rollen; Scope-Modi
-nur fett; KLANG-Pin `f3ea250`; Landing Page v1.1 mit neuen Screenshots. Verifikation:
+nur fett; KLANG-Pin `f3ea250`; Landing Page v1.1 mit aktualisierten Screenshots und
+eingearbeiteten v1.1-Features in den Feature-Boxen. Verifikation:
 `SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün.
 
 **Vorheriger Release 1.0 (23.12.2026):** gepackt als `SCHLAG-1.0-win64.zip` (Tag `v1.0`; `SCHLAG.vst3`,
