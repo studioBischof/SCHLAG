@@ -29,7 +29,9 @@ public:
     void paint(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
-    void mouseUp(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
 
     // Call after PresetManager::loadProjectPatterns replaced the 64 slots:
     // reloads the cache (does not change the current kit).
@@ -155,6 +157,10 @@ private:
     bool invertFromRight = false;
     int invertDragLastStep = -1;
     uint64_t invertDragVisited = 0;
+
+    // Cursor policy by hovered/edited region: buttons/steps = hand,
+    // track length = horizontal arrow, detail lane = vertical arrow.
+    void updateCursorAt(juce::Point<float> position);
 
     schlag::PatternBytes cached {};
 

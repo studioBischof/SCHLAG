@@ -263,6 +263,7 @@ public:
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
+    juce::MouseCursor getMouseCursor() override;
     void toggleTheme();
     void resized() override;
 

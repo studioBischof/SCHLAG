@@ -870,6 +870,8 @@ void VoiceLevelMeter::timerCallback()
 MixerCurveOverlay::MixerCurveOverlay(AudioProcessorValueTreeState& state)
     : apvts(state)
 {
+    interaction::declare(*this, interaction::Cursor::UpDown,
+                         interaction::Hover::Drag);
 }
 
 void MixerCurveOverlay::mouseDown(const MouseEvent& e)
@@ -3769,6 +3771,17 @@ void SchlagEditorComponent::mouseDown(const MouseEvent& e)
     // Click on the title / subtitle area toggles Dark <-> Paper, like KLANG.
     if (e.y < designtokens::headerHeight && e.x < 160)
         toggleTheme();
+}
+
+MouseCursor SchlagEditorComponent::getMouseCursor()
+{
+    // Same clickable title area: show the pointing hand over the logo/title.
+    const auto p = getMouseXYRelative();
+    if (p.x >= 0 && p.x < 160 && p.y >= 0
+        && p.y < designtokens::headerHeight)
+        return MouseCursor::PointingHandCursor;
+
+    return Component::getMouseCursor();
 }
 
 void SchlagEditorComponent::toggleTheme()

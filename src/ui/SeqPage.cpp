@@ -931,6 +931,7 @@ void PatternPage::paint(Graphics& g)
 void PatternPage::mouseDown(const MouseEvent& e)
 {
     dragMode = DragMode::None;
+    updateCursorAt(e.position);
     gestureUndoPushed = false;
     paintValue = -1;
     detailDragTrack = -1;
@@ -1173,7 +1174,7 @@ void PatternPage::mouseDrag(const MouseEvent& e)
     }
 }
 
-void PatternPage::mouseUp(const MouseEvent&)
+void PatternPage::mouseUp(const MouseEvent& e)
 {
     dragMode = DragMode::None;
     gestureUndoPushed = false;
@@ -1185,6 +1186,85 @@ void PatternPage::mouseUp(const MouseEvent&)
     invertFromRight = false;
     invertDragLastStep = -1;
     invertDragVisited = 0;
+    updateCursorAt(e.position);
+}
+
+void PatternPage::mouseMove(const MouseEvent& e)
+{
+    updateCursorAt(e.position);
+}
+
+void PatternPage::mouseExit(const MouseEvent&)
+{
+    setMouseCursor(MouseCursor::NormalCursor);
+}
+
+void PatternPage::updateCursorAt(Point<float> position)
+{
+    if (dragMode == DragMode::Length)
+    {
+        setMouseCursor(MouseCursor::LeftRightResizeCursor);
+        return;
+    }
+
+    if (dragMode == DragMode::Step || dragMode == DragMode::StepInvert)
+    {
+        setMouseCursor(MouseCursor::PointingHandCursor);
+        return;
+    }
+
+    if (dragMode == DragMode::Detail)
+    {
+        setMouseCursor(MouseCursor::UpDownResizeCursor);
+        return;
+    }
+
+    const int x = roundToInt(position.x);
+    const int y = roundToInt(position.y);
+    const int track = trackAt(y);
+
+    if (track >= 0)
+    {
+        if (x >= gridX && x < gridX + gridW)
+        {
+            setMouseCursor(MouseCursor::PointingHandCursor);
+            return;
+        }
+
+        if (x >= kTrackLengthX && x < kTrackLengthX + kTrackLengthW + 2)
+        {
+            setMouseCursor(MouseCursor::LeftRightResizeCursor);
+            return;
+        }
+
+        if ((x >= kTrackSoloX && x < kTrackSoloX + kTrackToggleW)
+            || (x >= kTrackMuteX && x < kTrackMuteX + kTrackToggleW))
+        {
+            setMouseCursor(MouseCursor::PointingHandCursor);
+            return;
+        }
+
+        // The hidden gap between the length box and the grid starts a
+        // paint/invert drag across the steps.
+        if (x >= kTrackLengthX + kTrackLengthW + 2 && x < gridX)
+        {
+            setMouseCursor(MouseCursor::PointingHandCursor);
+            return;
+        }
+
+        setMouseCursor(MouseCursor::NormalCursor);
+        return;
+    }
+
+    const int detailY = detailTopPx();
+    if (x >= gridX && x < gridX + gridW
+        && y >= detailY && y < detailY + detailHeightPx())
+    {
+        setMouseCursor(MouseCursor::UpDownResizeCursor);
+        return;
+    }
+
+    setMouseCursor(MouseCursor::NormalCursor);
 }
 
 int PatternPage::trackAt(int y) const

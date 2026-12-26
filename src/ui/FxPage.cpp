@@ -37,7 +37,8 @@ SendMatrixComponent::SendMatrixComponent(AudioProcessorValueTreeState& apvtsIn)
             }
         }
     }
-    setMouseCursor(MouseCursor::PointingHandCursor);
+    interaction::declare(*this, interaction::Cursor::LeftRight,
+                         interaction::Hover::Drag);
 }
 
 int SendMatrixComponent::valueAt(int bus, int voice) const
