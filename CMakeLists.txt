@@ -29,15 +29,29 @@ endif()
 
 add_subdirectory("${KLANG_DIR}/vendor/JUCE" "${CMAKE_CURRENT_BINARY_DIR}/JUCE")
 
-# Shared V05 design system / UI kit from KLANG (canonical source). All shared
-# headers, compile settings and JUCE UI dependencies come via klang_ui.
+# Shared V05 design system / UI kit from KLANG (canonical source).
+# SCHLAG explicitly selects the legacy theme family (V05 Dark / Mid-Dark /
+# Cream, no Film slot) and never relies on the shared kit's neutral defaults.
+set(KLANG_NEW_THEME ON)
+set(KLANG_VIDEO_THEME OFF)
+set(KLANG_FILM_THEME OFF)
+set(KLANG_THEME_CUSTOMIZATION OFF)
+set(KLANG_CUSTOM_FONT OFF)
+
+# All shared headers, compile settings and JUCE UI dependencies come via the
+# legacy family target (API version 2+).
 add_subdirectory("${KLANG_DIR}/shared" "${CMAKE_CURRENT_BINARY_DIR}/klang_ui")
-set(SCHLAG_REQUIRED_KLANG_UI_API 1)
+set(SCHLAG_REQUIRED_KLANG_UI_API 2)
 if (NOT "${KLANG_UI_API_VERSION}" STREQUAL "${SCHLAG_REQUIRED_KLANG_UI_API}")
     message(FATAL_ERROR
         "SCHLAG requires KLANG UI kit API ${SCHLAG_REQUIRED_KLANG_UI_API}, "
         "but ${KLANG_DIR} provides ${KLANG_UI_API_VERSION}. Update KLANG "
         "or point KLANG_DIR at a compatible checkout.")
+endif()
+if (NOT TARGET klang_ui_legacy)
+    message(FATAL_ERROR
+        "${KLANG_DIR}/shared (API ${KLANG_UI_API_VERSION}) does not provide "
+        "the klang_ui_legacy target required by SCHLAG.")
 endif()
 
 # Pattern bytes of the imported ELABS RLX pattern sets plus the built-in
@@ -119,7 +133,7 @@ target_compile_definitions(SCHLAGMockup PRIVATE
 )
 
 target_link_libraries(SCHLAGMockup PRIVATE
-    klang_ui
+    klang_ui_legacy
     SchlagPatterns
     SchlagSamples
     juce::juce_audio_processors
@@ -359,7 +373,7 @@ target_sources(SCHLAG PRIVATE ${SCHLAG_SHARED_SOURCES} ${SCHLAG_ENGINE_EMBED_CPP
 target_include_directories(SCHLAG PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS} ${SCHLAG_ENGINE_INCLUDE_DIRS})
 target_compile_definitions(SCHLAG PRIVATE ${SCHLAG_SHARED_DEFINES})
 target_link_libraries(SCHLAG PRIVATE
-    klang_ui
+    klang_ui_legacy
     SchlagPatterns
     SchlagSamples
     juce::juce_audio_processors
@@ -456,7 +470,7 @@ target_include_directories(SCHLAGRender PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS} ${
 target_compile_definitions(SCHLAGRender PRIVATE ${SCHLAG_SHARED_DEFINES}
     SCHLAG_DISABLE_SAVED_UI_SETTINGS=1)
 target_link_libraries(SCHLAGRender PRIVATE
-    klang_ui
+    klang_ui_legacy
     SchlagPatterns
     SchlagSamples
     juce::juce_audio_processors
