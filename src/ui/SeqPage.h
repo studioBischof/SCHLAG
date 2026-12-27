@@ -158,8 +158,8 @@ private:
     int invertDragLastStep = -1;
     uint64_t invertDragVisited = 0;
 
-    // Cursor policy by hovered/edited region: buttons/steps = hand,
-    // track length = horizontal arrow, detail lane = vertical arrow.
+    // Cursor policy by hovered region: clickable buttons/steps/areas = hand,
+    // sliders and everything else = standard arrow.
     void updateCursorAt(juce::Point<float> position);
 
     schlag::PatternBytes cached {};

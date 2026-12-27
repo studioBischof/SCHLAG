@@ -29,6 +29,34 @@ constexpr int kTrackLengthX = 78;
 constexpr int kTrackLengthW = 18;
 constexpr int kTrackToggleW = 16;
 
+// Flat face with the raised edge used by active steps and detail-lane bars:
+// darker outline, light top bevel and dark lower edge.
+void paintRimmedBar(Graphics& g, Rectangle<float> r, Colour colour,
+                    float alpha, float radius, bool subduedLowerEdge)
+{
+    g.setColour(colour.withAlpha(alpha));
+    g.fillRoundedRectangle(r, radius);
+
+    g.setColour(colour.withMultipliedBrightness(0.52f).withAlpha(
+        jmin(1.0f, alpha * 0.9f)));
+    g.drawRoundedRectangle(r.reduced(0.5f), radius, 1.0f);
+
+    if (r.getWidth() > 5.0f && r.getHeight() > 6.0f)
+    {
+        g.setColour(juce::Colours::white.withAlpha(0.42f * alpha));
+        g.fillRoundedRectangle(
+            Rectangle<float>(r.getX() + 2.0f, r.getY() + 1.1f,
+                             r.getWidth() - 4.0f, 1.0f),
+            0.6f);
+        g.setColour(juce::Colours::black.withAlpha(
+            subduedLowerEdge ? 0.08f : 0.22f * alpha));
+        g.fillRoundedRectangle(
+            Rectangle<float>(r.getX() + 2.0f, r.getBottom() - 1.9f,
+                             r.getWidth() - 4.0f, 0.9f),
+            0.5f);
+    }
+}
+
 // Sequencer LOCK 1/2 parameter menu: same engine-aware grouping as the
 // modulation destination menus (voices in slot order, sections and entries
 // alphabetically), with the folderless entries alphabetically below.
@@ -793,27 +821,7 @@ void PatternPage::paint(Graphics& g)
 
                 // Flat face like the knobs; only the rim gets a bevel
                 // (darker outline, light top edge, darker lower edge).
-                g.setColour (stepColour.withAlpha (alpha));
-                g.fillRoundedRectangle (cell, radius);
-
-                g.setColour (stepColour.withMultipliedBrightness (0.52f).withAlpha (
-                    juce::jmin (1.0f, alpha * 0.9f)));
-                g.drawRoundedRectangle (cell.reduced (0.5f), radius, 1.0f);
-
-                if (cell.getWidth() > 5.0f)
-                {
-                    g.setColour (juce::Colours::white.withAlpha (0.42f * alpha));
-                    g.fillRoundedRectangle (
-                        Rectangle<float> (cell.getX() + 2.0f, cell.getY() + 1.1f,
-                                          cell.getWidth() - 4.0f, 1.0f),
-                        0.6f);
-                    g.setColour (juce::Colours::black.withAlpha (
-                        silenced ? 0.08f : 0.22f * alpha));
-                    g.fillRoundedRectangle (
-                        Rectangle<float> (cell.getX() + 2.0f, cell.getBottom() - 1.9f,
-                                          cell.getWidth() - 4.0f, 0.9f),
-                        0.5f);
-                }
+                paintRimmedBar(g, cell, stepColour, alpha, radius, silenced);
             }
             else
             {
@@ -910,8 +918,7 @@ void PatternPage::paint(Graphics& g)
             gridX + s * cellW + 1.5f,
             detailY + detailH - 8.0f - h,
             jmax(2.0f, cellW - 3.0f), h);
-        g.setColour(color::indicator::ink.withAlpha(0.9f));
-        g.fillRoundedRectangle(bar, 1.5f);
+        paintRimmedBar(g, bar, color::indicator::ink, 0.9f, 2.0f, false);
     }
 
     // First-row captions for PRESETS CHANGE KITS / PRESETS SET NOTES, plus
@@ -1201,21 +1208,15 @@ void PatternPage::mouseExit(const MouseEvent&)
 
 void PatternPage::updateCursorAt(Point<float> position)
 {
-    if (dragMode == DragMode::Length)
+    if (dragMode == DragMode::Length || dragMode == DragMode::Detail)
     {
-        setMouseCursor(MouseCursor::LeftRightResizeCursor);
+        setMouseCursor(MouseCursor::NormalCursor);
         return;
     }
 
     if (dragMode == DragMode::Step || dragMode == DragMode::StepInvert)
     {
         setMouseCursor(MouseCursor::PointingHandCursor);
-        return;
-    }
-
-    if (dragMode == DragMode::Detail)
-    {
-        setMouseCursor(MouseCursor::UpDownResizeCursor);
         return;
     }
 
@@ -1233,7 +1234,7 @@ void PatternPage::updateCursorAt(Point<float> position)
 
         if (x >= kTrackLengthX && x < kTrackLengthX + kTrackLengthW + 2)
         {
-            setMouseCursor(MouseCursor::LeftRightResizeCursor);
+            setMouseCursor(MouseCursor::NormalCursor);
             return;
         }
 
@@ -1253,14 +1254,6 @@ void PatternPage::updateCursorAt(Point<float> position)
         }
 
         setMouseCursor(MouseCursor::NormalCursor);
-        return;
-    }
-
-    const int detailY = detailTopPx();
-    if (x >= gridX && x < gridX + gridW
-        && y >= detailY && y < detailY + detailHeightPx())
-    {
-        setMouseCursor(MouseCursor::UpDownResizeCursor);
         return;
     }
 

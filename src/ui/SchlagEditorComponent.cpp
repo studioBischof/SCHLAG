@@ -870,7 +870,7 @@ void VoiceLevelMeter::timerCallback()
 MixerCurveOverlay::MixerCurveOverlay(AudioProcessorValueTreeState& state)
     : apvts(state)
 {
-    interaction::declare(*this, interaction::Cursor::UpDown,
+    interaction::declare(*this, interaction::Cursor::Arrow,
                          interaction::Hover::Drag);
 }
 

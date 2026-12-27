@@ -37,8 +37,9 @@ SendMatrixComponent::SendMatrixComponent(AudioProcessorValueTreeState& apvtsIn)
             }
         }
     }
-    interaction::declare(*this, interaction::Cursor::LeftRight,
-                         interaction::Hover::Drag);
+    // Clickable matrix surface: pointing hand, no drag-direction cursor.
+    interaction::declare(*this, interaction::Cursor::Hand,
+                         interaction::Hover::None);
 }
 
 int SendMatrixComponent::valueAt(int bus, int voice) const
