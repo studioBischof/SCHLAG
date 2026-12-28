@@ -60,8 +60,8 @@ the LXR-02 firmware DSP engine, presets and patterns are unchanged.
 - Release builds: VST3, CLAP and Standalone built with the pinned KLANG commit
   `5cb52f1` (UI API 2 / `klang_ui_legacy`); 30 mockup snapshots and the three
   landing-page screenshots refreshed.
-- SHA-256 (`SCHLAG-1.1.1-win64.zip`, 14,289,417 bytes):
-  `792C0556F658E755FB3D38C699DF838C46866767F337A2EA5DBDA3FEB18BDF9B`
+- SHA-256 (`SCHLAG-1.1.1-win64.zip`, 14,289,487 bytes):
+  `921C0EE511022DDB108A850EEFF661315580D33E26C196797441A76712338548`
 
 ## Credits & licence
 
