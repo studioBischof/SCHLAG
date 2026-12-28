@@ -9,7 +9,9 @@
 SCHLAG 1.1.2 is an accessibility and interface release on top of 1.1.1. It
 brings the **ALLY** keyboard/focus and screen-reader layer to every page,
 dialog and overlay, switches the shared UI kit to `schlag_ui` (KLANG v1.7.2),
-and keeps all sound, preset and pattern behaviour unchanged.
+refines the voice-page layout (`AEG` above `FILTER`; `<VOICE> MIX` and
+`VOICE MIXER` in one shared card), and keeps all sound, preset and pattern
+behaviour unchanged.
 
 ## Download contents
 
@@ -41,10 +43,15 @@ and keeps all sound, preset and pattern behaviour unchanged.
   `PatternPage`, single-button toggles, LFO sync toggles, header/voice pages
   and dialog fields); shared controls inherit handlers from the updated
   shared kit.
+- **Voice-page layout:** column 3 shows `AEG` above `FILTER` as separate
+  cards; column 4 merges `<VOICE> MIX` and `VOICE MIXER` into one card with
+  both headings kept inside it (MIX controls above the six mixer faders,
+  captions and SOLO row). The combined OSC / FM / MOD / CLICK tone card from
+  1.1.1 is unchanged.
 - **UX polish:** keyboard-only focus visuals, accessible dialog labels and
   controls, tooltips/titles for voice/page/header controls, and pattern
-  dropdown labels. All non-keyboard rendering stays pixel-identical (30/30
-  mockup snapshots unchanged).
+  dropdown labels; reference snapshots and landing screenshots refreshed for
+  the final voice-page layout.
 - **Shared UI kit:** `external/KLANG` updated to KLANG `9065e5f` (v1.7.2);
   the legacy UI target is now **`schlag_ui`** (was `klang_ui_legacy`, UI API 2
   unchanged). Obsolete `KLANG_VIDEO_THEME`/`KLANG_CUSTOM_FONT` CMake options
@@ -60,11 +67,13 @@ and keeps all sound, preset and pattern behaviour unchanged.
 - `SCHLAGTests`: **5280 checks, 0 failed** (PatternModel incl. undo/redo).
 - `tools/run-checks.ps1`: **25 gates, 0 failed** (unit tests, 21 headless
   modes including `--audit-interaction`, audio safety, smoke, seq).
-- `SCHLAGMockup --snapshot` + `tools/compare_snapshots.ps1`: **30/30
-  pixel-identical**; VST3, CLAP, Standalone, Mockup, Tests and Render built.
+- `SCHLAGMockup --snapshot`: **30/30** reference snapshots match the final
+  layout (voice pages, `AEG` above `FILTER`, merged MIX / VOICE MIXER card);
+  landing screenshots (`docs/screenshot-{dark,middark,cream}.png`) refreshed;
+  VST3, CLAP, Standalone, Mockup, Tests and Render built.
 - Audio processing and reference hashes are unchanged.
-- SHA-256 (`SCHLAG-1.1.2-win64.zip`, 13,872,262):
-  `14A118A1EED4F39AE833F0C11BACBD59FE97245318A6D4591298F88E456A156D`
+- SHA-256 (`SCHLAG-1.1.2-win64.zip`, 14,360,624):
+  `1D6473FA43C322D1B7200899572C238E6EC62427F2B07901AB322FCEA6919256`
 
 ## Credits & licence
 

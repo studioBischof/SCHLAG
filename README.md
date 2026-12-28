@@ -1,7 +1,7 @@
 # SCHLAG - LXR-inspired Drum Synthesizer
 
 <p align="center">
-  <img src="docs/screenshot-middark.png" width="740" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with the combined OSC / FM / MOD / CLICK tone card, filter, AEG envelope curve, scope, LFO, mix and voice mixer.">
+  <img src="docs/screenshot-middark.png" width="740" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with the combined OSC / FM / MOD / CLICK tone card, AEG above filter, scope, LFO, and the combined mix and voice mixer card.">
 </p>
 
 SCHLAG is a drum synthesizer plugin (VST3 + CLAP, plus Standalone) built with
@@ -53,8 +53,9 @@ v1.1.2 is the current stable release. Core features implemented and verified:
   **CLICK** sub-blocks; their placement follows the engine (Drum: OSC+FM left /
   MOD+CLICK right; Snare: OSC+CLICK left / MOD right; Cymbal/Hi-Hat:
   OSC+MOD left / FM+CLICK right, with second-row blocks aligned). Below it
-  sit SCOPE and LFO; FILTER/AEG and MIX/VOICE MIXER occupy the two right-hand
-  columns. Pages reflow dynamically for the selected engine. Sequencer page,
+  sit SCOPE and LFO; column 3 stacks `AEG` above `FILTER`, and column 4
+  combines `<VOICE> MIX` with the `VOICE MIXER` in one card. Pages reflow
+  dynamically for the selected engine. Sequencer page,
   transport (PLAY/REC), pattern editing (steps, velocity, mute/solo,
   duplicate/halve/reset) and header undo/redo are wired to the real
   processor; the mockup target keeps the mock behaviour when no controller is
@@ -122,7 +123,8 @@ mixer captions and Load Voice; Voice Mixer `S` solo buttons; four-column
 voice layout at 980 x 624 (1.1.1: combined OSC / FM / MOD / CLICK tone card
 with aligned second-row blocks, OSC label on Hi-Hat, plus KLANG UI API 2 and
 consistent arrow cursors; 1.1.2: full keyboard/focus accessibility layer,
-screen-reader labels and `schlag_ui` shared kit); square step cells in the 1-bar (32-step) sequencer
+screen-reader labels, `schlag_ui` shared kit, merged MIX + VOICE MIXER card
+and AEG above FILTER); square step cells in the 1-bar (32-step) sequencer
 view and full lane height in 4-bar (64-step) view, flat step faces with
 bevelled edges only, compact detail area and SEQ highlight panel below the
 option row; 229-entry engine-aware lock target list; scope modes shown in bold
