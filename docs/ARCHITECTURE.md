@@ -542,7 +542,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 ### CMake-Struktur (im SCHLAG-Repo)
 
 ```
-cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1.1 LANGUAGES C CXX)
+cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1.2 LANGUAGES C CXX)
 C++20, MSVC /Zc:__cplusplus, /Gy (Release), _USE_MATH_DEFINES
 option(SCHLAG_CLAP "Build CLAP" OFF)
 
@@ -1277,3 +1277,8 @@ SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.
   (Cursor/Hover, A11y-Labels, Tab-Reihenfolge auf 5 Seiten, Shift+Tab,
   Aktivierung, Fokusfallen) -> `run-checks.ps1` **25 Gates**; `SCHLAGMockup`
   weiter **30/30 pixelgleich**; Version/Audio/Hashes unverändert.
+
+- **Release 1.1.2 (28.12.2026):** ALLY-/Keyboard-Fokus- und
+  Accessibility-Schicht sowie `schlag_ui`-Umstellung gepackt als
+  `SCHLAG-1.1.2-win64.zip` (VST3, CLAP, Standalone); `run-checks.ps1`
+  25 Gates, 30/30 Mockup-Snapshots, Audio/Hashes unveraendert.

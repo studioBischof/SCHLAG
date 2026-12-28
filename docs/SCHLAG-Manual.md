@@ -2393,7 +2393,7 @@ preferences.
 ### CREDITS / GitHub
 
 > **What:** The two-column CREDITS card lists the project and its open-source
-> dependencies: SCHLAG v1.1.1, the clickable project link
+> dependencies: SCHLAG v1.1.2, the clickable project link
 > `https://github.com/studioBischof/SCHLAG` ("Open SCHLAG on GitHub"),
 > "THANKS TO THE OPEN SOURCE FROM" with Erica Synths - LXR-02 firmware
 > (GPL-3.0), Brendan Clarke - LXR Catalyst Edition firmware, ELABS RLX /

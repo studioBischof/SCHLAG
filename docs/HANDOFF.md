@@ -147,8 +147,14 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   und A11y-Audit pro Seite, Tab-Reihenfolge/Shift+Tab/Esc/Aktivierung,
   Fokusfallen); `tools/run-checks.ps1` hat jetzt **25 Gates**;
   `SCHLAGMockup`-Snapshots weiter **30/30 pixelgleich**; keine Änderung an
-  Audio, Referenz-Hashes oder Version (bleibt 1.1.1).
-- **Aktueller Release (**1.1.1**, 28.12.2026):** Kombinierte Ton-Karte (OSC /
+  Audio oder Referenz-Hashes (Version war bei diesem Zwischenstand 1.1.1,
+  jetzt Release 1.1.2).
+- **Aktueller Release (**1.1.2**, 28.12.2026):** ALLY-/Keyboard-Fokus- und
+  Accessibility-Schicht (Tab/Shift+Tab, 2-px-Fokusring nur bei Tastatur,
+  Pfeile/Enter/Space/Esc, Fokusfallen, Screenreader-Labels) auf Basis des
+  KLANG-Submoduls `9065e5f` (`schlag_ui`), neuer Gate `--audit-interaction`
+  (25 Gates), Snapshots 30/30; siehe `docs/RELEASE-NOTES-1.1.2.md`.
+  Vorheriger Release (**1.1.1**, 28.12.2026): Kombinierte Ton-Karte (OSC /
   FM / MOD / CLICK) auf allen Voice-Seiten, ausgerichtete zweite Zeilen,
   KLANG-UI-API-2-Legacy-Theme-Familie (`external/KLANG` Pin `5cb52f1`, damals `klang_ui_legacy`),
   konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken und Landing-Page-Politur;
@@ -671,7 +677,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     -Velocity) als Host-MIDI-Output, beim Abschalten All Notes Off
 - `CREDITS` (zweispaltig, 680 px breit):
   - linke Spalte:
-    - `SCHLAG v1.1.1`
+    - `SCHLAG v1.1.2`
     - klickbarer Projekt-Link `https://github.com/studioBischof/SCHLAG` (eigene Projektseite;
       öffnet GitHub im Standardbrowser, Tooltip `Open SCHLAG on GitHub`; Landing Page `docs/index.html`)
     - `THANKS TO THE OPEN SOURCE FROM`
@@ -729,7 +735,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     `SafetyStage`, fehlende MIDI-Note-Off-Behandlung (One-Shot-Drums), CLAP-Bus-Wrapper.
     Doku-/Verhaltensstand bleibt wie im Audit vermerkt; keine Korrektur eingeplant.
 - **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
-  Screenshots `docs/screenshot-{dark,middark,cream}.png`, v1.1.1-Stand mit kombinierter
+  Screenshots `docs/screenshot-{dark,middark,cream}.png`, v1.1.2-Stand mit kombinierter
   Ton-Karte in Screenshot/Feature-Boxen, `.nojekyll`, Links auf
   `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht.
 - **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 134 eingebetteten
@@ -827,11 +833,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `lxr_engine.dll`), `tools/compare_snapshots.ps1` – Generatoren/Snapshot-Gate
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
-  `SCHLAGMockup`; Projektversion 1.1.1; nutzt den gepinnten KLANG-Submodul
+  `SCHLAGMockup`; Projektversion 1.1.2; nutzt den gepinnten KLANG-Submodul
   `external/KLANG` (`9065e5f`, KLANG v1.7.2, UI API 2 / `schlag_ui`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
   `docs/.nojekyll` - Landing Page
-  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.1-Features in den Feature-Boxen)
+  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.2-Features in den Feature-Boxen inkl. ALLY)
 - `docs/SCHLAG-Manual.md` – vollständiges Referenzhandbuch (Oberfläche, Voices, Sequencer, FX,
   Morph, Settings, MIDI/Multi-Out, Import, Engine-Hinweise, Quellen)
 - `preview/` – Snapshots:
@@ -861,7 +867,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   User-Sample-Wave-Fallback inkl. `Acid`), `--presetbrowser`; `--import-lxr01 <folder> [subfolder]`
   importiert einen echten LXR-01/Catalyst-SD-Ordner
 - `tests/PatternModelTest.cpp` – `SCHLAGTests` (5280 Checks, 0 failed, inkl. `testUndoRedo`)
-- `docs/RELEASE-NOTES-1.1.1.md` – Release Notes 1.1.1; `docs/RELEASE-NOTES-1.1.md` – 1.1; `docs/RELEASE-NOTES-1.0.md` und
+- `docs/RELEASE-NOTES-1.1.2.md` – Release Notes 1.1.2; `docs/RELEASE-NOTES-1.1.1.md` – Release Notes 1.1.1; `docs/RELEASE-NOTES-1.1.md` – 1.1; `docs/RELEASE-NOTES-1.0.md` und
   `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert
 - Referenzprojekt: `../LXR-02` (Rust-Port, u. a. `src/editor.rs`, `src/editor/*.rs`, `src/entropia.rs`, `engine/lxr_entropia.c`)
 - Designbibliothek: `external/KLANG/shared` (Widgets, DesignTokens, Themes); der
@@ -899,7 +905,7 @@ Hinweise:
   `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks);
   `tools/run-checks.ps1` bündelt **25 Gates** (21 Headless-Modi/Idle-Szenarien inkl. `--audit-interaction`); Editor
   **980×624** (`--resize`: 735×468..1960×1248, Aspect 980/624); VST3/CLAP/Standalone nach den
-  v1.1.1-Änderungen neu gebaut/deployt; Snapshots: kombinierte Ton-Karte, 1-Bar-SEQ quadratisch, 4-Bar volle Zeilenhöhe,
+  v1.1.2-Änderungen neu gebaut/deployt; Snapshots: kombinierte Ton-Karte, 1-Bar-SEQ quadratisch, 4-Bar volle Zeilenhöhe,
   keine Undo/Redo-Buttons, NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche
   (Snapshot-Policy). Referenzhandbuch: `docs/SCHLAG-Manual.md`.
 - Engine-Build (Stand 25.12.2026): `build/engine_dll/Release/lxr_engine.dll` (49 C-Quellen,

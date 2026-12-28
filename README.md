@@ -11,14 +11,14 @@ system (`external/KLANG/shared`) and the design decisions in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The full reference manual is
 [`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md).
 
-Current release: **v1.1.1** - Windows x64 download
-[`SCHLAG-1.1.1-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.1/SCHLAG-1.1.1-win64.zip)
+Current release: **v1.1.2** - Windows x64 download
+[`SCHLAG-1.1.2-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.2/SCHLAG-1.1.2-win64.zip)
 (VST3, CLAP, Standalone; release notes in
-[`docs/RELEASE-NOTES-1.1.1.md`](docs/RELEASE-NOTES-1.1.1.md)).
+[`docs/RELEASE-NOTES-1.1.2.md`](docs/RELEASE-NOTES-1.1.2.md)).
 
 ## Status
 
-v1.1.1 is the current stable release. Core features implemented and verified:
+v1.1.2 is the current stable release. Core features implemented and verified:
 
 - **Per-slot voice engines:** each of the six voice slots can run **Drum**,
   **Snare**, **Cymbal** or **Hi-Hat**, with multiple slots sharing the same
@@ -121,7 +121,8 @@ engine-aware voice pages, destinations, FX sends, LOCK menus, Morph labels,
 mixer captions and Load Voice; Voice Mixer `S` solo buttons; four-column
 voice layout at 980 x 624 (1.1.1: combined OSC / FM / MOD / CLICK tone card
 with aligned second-row blocks, OSC label on Hi-Hat, plus KLANG UI API 2 and
-consistent arrow cursors); square step cells in the 1-bar (32-step) sequencer
+consistent arrow cursors; 1.1.2: full keyboard/focus accessibility layer,
+screen-reader labels and `schlag_ui` shared kit); square step cells in the 1-bar (32-step) sequencer
 view and full lane height in 4-bar (64-step) view, flat step faces with
 bevelled edges only, compact detail area and SEQ highlight panel below the
 option row; 229-entry engine-aware lock target list; scope modes shown in bold
@@ -297,6 +298,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
   `docs/ARCHITECTURE.md` - architecture spec, decisions and status;
   `docs/ROADMAP.md` - current open points / next-session plan;
+  `docs/RELEASE-NOTES-1.1.2.md` - release notes for 1.1.2;
   `docs/RELEASE-NOTES-1.1.1.md` - release notes for 1.1.1;
   `docs/RELEASE-NOTES-1.1.md` - release notes for 1.1;
   `docs/RELEASE-NOTES-1.0.md` - release notes for 1.0;

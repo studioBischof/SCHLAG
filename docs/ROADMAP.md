@@ -4,6 +4,17 @@ Dieses Dokument ist die aktuelle Backlog-Liste nach Abschluss von MVP + Presets/
 Es ergänzt `docs/HANDOFF.md` (Design/Interaktion) und `docs/ARCHITECTURE.md` (Architektur, Status,
 Nachzügler). Für die nächste Session: unten mit **"Empfohlene Reihenfolge"** starten.
 
+**Release 1.1.2 (28.12.2026):** gepackt als `SCHLAG-1.1.2-win64.zip` (Tag `v1.1.2`; `SCHLAG.vst3`,
+`SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
+`NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
+`docs/RELEASE-NOTES-1.1.2.md`). Neu: ALLY-/Keyboard-Fokus- und Accessibility-Schicht
+(Tab/Shift+Tab ueber alle sichtbaren Controls, 2-px-Fokusring nur bei Tastatur, Pfeile/Enter/
+Space/Esc, Fokusfallen fuer Dialog/Overlay/BrowserPopup, Screenreader-Titel/Beschreibungen/
+Werte/Aktionen), KLANG-Submodul `9065e5f` (v1.7.2, Target `schlag_ui`, API 2), neuer
+`--audit-interaction`-Gate (25 Gates), 30/30 Snapshots, Landing Page/Manual/Doku aktualisiert.
+Verifikation: `SCHLAGTests` 5280 Checks, `run-checks.ps1` **25 Gates** gruen,
+VST3/CLAP/Standalone Release-Builds.
+
 **Release 1.1.1 (28.12.2026):** gepackt als `SCHLAG-1.1.1-win64.zip` (Tag `v1.1.1`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
 `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
@@ -31,11 +42,11 @@ nur fett; KLANG-Pin `f3ea250`; Landing Page v1.1 mit aktualisierten Screenshots 
 eingearbeiteten v1.1-Features in den Feature-Boxen. Verifikation:
 `SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün (Stand 1.1).
 
-**Nachtrag 28.12.2026 (kein Release):** KLANG-Submodul auf `9065e5f` (v1.7.2) und
+**Nachtrag 28.12.2026 (ging in Release 1.1.2 ein):** KLANG-Submodul auf `9065e5f` (v1.7.2) und
 Shared-UI-Target `schlag_ui` umgestellt; Keyboard-Fokus-/Accessibility-Schicht (Tab/Shift+Tab
 mit 2-px-Ring, Pfeile/Enter/Space/Esc, Fokusfallen, Custom-Control-Handler, Dialog-Labels)
 portiert; neuer Gate `SCHLAGRender --audit-interaction` -> `tools/run-checks.ps1` **25 Gates**;
-`SCHLAGMockup` **30/30 pixelgleich**; Version bleibt 1.1.1.
+`SCHLAGMockup` **30/30 pixelgleich**; Version bei diesem Zwischenstand 1.1.1.
 
 **Vorheriger Release 1.0 (23.12.2026):** gepackt als `SCHLAG-1.0-win64.zip` (Tag `v1.0`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`,
@@ -696,9 +707,9 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    `LXR-02/src/engine.rs`. Test `SCHLAGRender --multiinstance`: zwei LxrEngine gleichzeitig
    (Parameteränderung isoliert, B still) und zwei SchlagAudioProcessor gleichzeitig; Temp-Kopien
    entfernt.
-2. **Release-Paketierung (1.1.1 erledigt, 28.12.2026):** POST_BUILD-Deploy für
+2. **Release-Paketierung (1.1.2 erledigt, 28.12.2026):** POST_BUILD-Deploy für
    VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`);
-   Release-Zip `SCHLAG-1.1.1-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
+   Release-Zip `SCHLAG-1.1.2-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
    `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
    `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`
    (Release-Notes `docs/RELEASE-NOTES-1.1.1.md`, `docs/RELEASE-NOTES-1.1.md`;
