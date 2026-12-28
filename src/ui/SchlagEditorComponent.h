@@ -211,6 +211,27 @@ private:
     bool midiSoloHighlight = false;
 };
 
+// Combined "TONE" card: one section frame carrying the OSC, FM, MOD and CLICK
+// sub-blocks as painted headings (no nested card borders).
+class ToneSectionFrame : public polyui::MacroSixSectionFrame
+{
+public:
+    struct SubHeading
+    {
+        juce::String title;
+        juce::Rectangle<int> bounds;
+    };
+
+    // No outer title row: the combined card is only the frame around the
+    // OSC / FM / MOD / CLICK sub-blocks.
+    ToneSectionFrame();
+    void setSubHeadings(std::vector<SubHeading> headings);
+    void paint(juce::Graphics& g) override;
+
+private:
+    std::vector<SubHeading> subHeadings;
+};
+
 class SchlagEditorComponent : public juce::Component, private juce::Timer
 {
 public:
@@ -342,6 +363,19 @@ private:
         // Hi-Hat full-width card control group sizes (OSC + AEG).
         int hatOscCount = 0;
         int hatAegCount = 0;
+        // Combined TONE card (group 8): sub-blocks with their own heading.
+        struct ToneBlock
+        {
+            juce::String title;
+            int firstControl = 0;
+            int controlCount = 0;
+            int x = 0;
+            int y = 0;
+            int width = 0;
+            int height = 0;
+            std::vector<std::vector<float>> rowWeights;
+        };
+        std::vector<ToneBlock> toneBlocks;
         bool visible = true;
         std::vector<std::vector<float>> rowWeights;
         std::unique_ptr<polyui::MacroSixSectionFrame> frame;
@@ -422,6 +456,7 @@ private:
     polyui::MacroSixPushButton loadVoiceButton { "Load Voice" };
 
     ClickableSectionFrame* oscFrame = nullptr;
+    ToneSectionFrame* toneFrame = nullptr;
     std::unique_ptr<polyui::MacroSixKnob> masterTuneKnob;
     std::unique_ptr<polyui::MacroSixKnob> sampleRateKnob;
     std::unique_ptr<polyui::MacroSixKnob> morphKnob;

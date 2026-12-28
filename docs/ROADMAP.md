@@ -4,6 +4,19 @@ Dieses Dokument ist die aktuelle Backlog-Liste nach Abschluss von MVP + Presets/
 Es ergänzt `docs/HANDOFF.md` (Design/Interaktion) und `docs/ARCHITECTURE.md` (Architektur, Status,
 Nachzügler). Für die nächste Session: unten mit **"Empfohlene Reihenfolge"** starten.
 
+**Release 1.1.1 (28.12.2026):** gepackt als `SCHLAG-1.1.1-win64.zip` (Tag `v1.1.1`; `SCHLAG.vst3`,
+`SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
+`NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
+`docs/RELEASE-NOTES-1.1.1.md`). Neu: kombinierte titellose Ton-Karte auf allen Voice-Seiten
+(Untertitel `OSC`/`FM`/`MOD`/`CLICK` in gleicher Titelgeometrie wie andere Sektionen, ohne
+TONE-Titel/Trennlinie); engineabhängige Platzierung (Drum links OSC+FM / rechts MOD+CLICK,
+Snare links OSC+CLICK / rechts MOD, Cymbal/Hi-Hat links OSC+MOD / rechts FM+CLICK) mit
+ausgerichteten zweiten Zeilen (Drum FM=CLICK, Cymbal/Hi-Hat MOD=CLICK); SCOPE/LFO in der unteren
+Reihe; Hi-Hat-OSC-Untertitel `OSC`; KLANG UI API 2 (`klang_ui_legacy`, Pin `b665d15`);
+konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken, Landing Page/Screenshots v1.1.1.
+Verifikation: `SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün,
+VST3/CLAP/Standalone Release-Builds.
+
 **Release 1.1 (25.12.2026):** gepackt als `SCHLAG-1.1-win64.zip` (Tag `v1.1`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
 `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
@@ -676,12 +689,13 @@ Kit-Map-Roundtrip und `--idle` laufen grün; VST3/CLAP nach dem Fix deployt.
    `LXR-02/src/engine.rs`. Test `SCHLAGRender --multiinstance`: zwei LxrEngine gleichzeitig
    (Parameteränderung isoliert, B still) und zwei SchlagAudioProcessor gleichzeitig; Temp-Kopien
    entfernt.
-2. **Release-Paketierung (1.1 erledigt, 25.12.2026):** POST_BUILD-Deploy für
+2. **Release-Paketierung (1.1.1 erledigt, 28.12.2026):** POST_BUILD-Deploy für
    VST3/CLAP vorhanden (nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`);
-   Release-Zip `SCHLAG-1.1-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
+   Release-Zip `SCHLAG-1.1.1-win64.zip` enthält `SCHLAG.vst3`, `SCHLAG.clap`,
    `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
    `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`
-   (Release-Notes `docs/RELEASE-NOTES-1.1.md`; `1.0`/`0.2.0-alpha`-Notes archiviert);
+   (Release-Notes `docs/RELEASE-NOTES-1.1.1.md`, `docs/RELEASE-NOTES-1.1.md`;
+   `1.0`/`0.2.0-alpha`-Notes archiviert);
    Endnutzer-Manual als `docs/SCHLAG-Manual.md` umgesetzt; offen/optional: `pluginval`-Lauf;
    Deploy-Skript liegt in `../KLANG/cmake/deploy-vst3.ps1` (optional ins Projekt `cmake/`
    kopieren).

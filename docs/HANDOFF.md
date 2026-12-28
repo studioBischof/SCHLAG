@@ -114,11 +114,24 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   werden aus der Step-Höhe berechnet). Das SEQ-Highlight-Panel beginnt unter
   der Zeile `PRESETS CHANGE KITS` / `PRESETS SET NOTES` (`rowShift - 2`).
   Lanes/LOCK-Menüs sind engine-abhängig; `--seqedit`-Geometrie wurde angepasst.
-- **Aktueller Release (**1.1**, 25.12.2026):** Per-Slot-Voice-Engines,
-  Voice-Mixer-Solo, 4-Spalten-Layout/Editor 980×624, quadratische 1-Bar-/
-  vollhohe 4-Bar-Steps, 229 Lock-Ziele, Scope-Modus ohne Unterstreichung,
-  Popup-Textfarbe/Fix und Morph-Preview-Keyboard-Fix; gebaut mit KLANG-Pin
-  `f3ea250` (v1.6.13-Basis + UI-Fixes); siehe `docs/RELEASE-NOTES-1.1.md`.
+- **Kombinierte Ton-Karte / Layout 1.1.1 (28.12.2026):** Voice-Seiten oben
+  links mit einer gemeinsamen, titellosen Karte über Spalten 1+2; Untertitel
+  `OSC`, `FM`, `MOD`, `CLICK` in derselben Titelgeometrie wie andere Karten
+  (kein TONE-Titel, keine -Trennlinie; Inhalt ab `contentTop`). Drum: links
+  OSC+FM, rechts MOD+CLICK; Snare (kein FM): links OSC+CLICK, rechts MOD;
+  Cymbal/Hi-Hat getauscht: links OSC+MOD, rechts FM+CLICK. Zweite Zeilen
+  bündig (Drum FM+CLICK, Cymbal/Hi-Hat MOD+CLICK). SCOPE links und LFO rechts
+  in der unteren Reihe; FILTER/AEG (Spalte 3) und MIX/VOICE MIXER (Spalte 4)
+  unverändert. Hi-Hat-OSC-Untertitel heißt `OSC` (alte HI-HAT-Karte entfernt).
+- **Aktueller Release (**1.1.1**, 28.12.2026):** Kombinierte Ton-Karte (OSC /
+  FM / MOD / CLICK) auf allen Voice-Seiten, ausgerichtete zweite Zeilen,
+  KLANG-UI-API-2-Legacy-Theme-Familie (`external/KLANG` Pin `b665d15`),
+  konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken und Landing-Page-Politur;
+  siehe `docs/RELEASE-NOTES-1.1.1.md`. Vorheriger Release (**1.1**, 25.12.2026):
+  Per-Slot-Voice-Engines, Voice-Mixer-Solo, 4-Spalten-Layout/Editor 980×624,
+  quadratische 1-Bar-/vollhohe 4-Bar-Steps, 229 Lock-Ziele, Scope-Modus ohne
+  Unterstreichung, Popup-Textfarbe/Fix und Morph-Preview-Keyboard-Fix; siehe
+  `docs/RELEASE-NOTES-1.1.md`.
 - Vorheriger Release (**1.0**): AEG-/Filter-/Scope-Grafiken, MIDI Solo, Hi-Hat zweispaltig,
   Editor 740×776; Host-Metadaten Tail 8 s / Latenz 1 Sample; Kit Follow über das
   Haupt-Preset-Dropdown (Pattern-Laden im SEQ ändert kein Kit); MIDI Output;
@@ -174,8 +187,9 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   über `polyui::HoverExplanationTipController` (`ui/ExplanationTooltip.h`); die Control-Anker
   werden bei `rebuildVoiceControls()` neu aufgesetzt, und Combos innerhalb eines Controls mit
   Tooltip überspringen den generischen Tooltip für abgeschnittene Dropdown-Texte.
-- **Sektions-Highlighting (Voice-Seite, V05):** Primär = `OSC`, `FM`, `CLICK`, `AEG`,
-  `FILTER`, `MOD`; nachrangig = `LFO`, `MIX`, `SCOPE`, `VOICE MIXER`. Dark/Mid-Dark heben
+- **Sektions-Highlighting (Voice-Seite, V05):** Primär = kombinierte Ton-Karte
+  (Gruppe 8 mit OSC/FM/MOD/CLICK), `AEG`, `FILTER`; nachrangig = `LFO`, `MIX`,
+  `SCOPE`, `VOICE MIXER`. Dark/Mid-Dark heben
   die Primärsektionen per `klangtheme::sectionHighlight::darkTint`/`midDarkTint`-Overlay an,
   Cream nutzt `primaryPanel` und dimmt die Nebensektionen mit `creamDim`/`creamDimAlpha`
   (`paintOverChildren` in `SchlagEditorComponent`).
@@ -261,14 +275,18 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 ## 4. Stimmen-Seiten
 
 ### Grundaufbau (4 Spalten, Signalfluss)
-- **Spalte 1:** `OSC → FM → SCOPE` (SCOPE unten gepinnt)
-- **Spalte 2:** `MOD → CLICK → LFO`
-- **Spalte 3:** `FILTER → AEG`
+- **Oben links (Spalten 1+2):** kombinierte, titellose Ton-Karte (Gruppe 8)
+  mit Untertiteln `OSC`, `FM`, `MOD`, `CLICK` (gleiche Titelgeometrie wie
+  andere Karten). Platzierung engineabhängig: Drum links `OSC`+`FM`, rechts
+  `MOD`+`CLICK`; Snare links `OSC`+`CLICK`, rechts `MOD`; Cymbal/Hi-Hat links
+  `OSC`+`MOD`, rechts `FM`+`CLICK`. Zweite Blöcke je Engine auf gleicher Höhe
+  (Drum FM=CLICK, Cymbal/Hi-Hat MOD=CLICK).
+- **Unten links:** `SCOPE` (Spalte 1) und `LFO` (Spalte 2), beide unten
+  ausgerichtet; SCOPE-Größe passt sich der LFO-Höhe an.
+- **Spalte 3:** `FILTER → AEG` (beide bis zur gemeinsamen Unterkante
+  gestreckt, Kurven wachsen mit).
 - **Spalte 4:** `<VOICE> MIX → VOICE MIXER` (mit `Load Voice`/`Copy Voice`/
-  `Paste Voice` unten)
-- **Bündige Unterkante:** Die letzte sichtbare Karte der mittleren Spalten wird
-  bis zur gemeinsamen Unterkante von Spalte 1/4 gestreckt; FILTER/AEG wachsen
-  dabei gleichmäßig (Kurven wachsen mit).
+  `Paste Voice` unten).
 - **Voice-Engine-Menü:** Klick auf den aktiven Voice-Tab öffnet die Auswahl
   `Drum`/`Snare`/`Cymbal`/`Hi-Hat` (siehe Abschnitt 1); `rebuildVoiceControls()`
   baut die Karten danach passend zur Engine neu auf.
@@ -281,13 +299,14 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Hi-Hat: weiße Decay-Closed-Kurve mit roter Decay-Open-Kurve darunter.
 - **Filter-Frequenzgang-Grafik** (`CurvePlot` + `filterMagnitude`, 128 Punkte,
   20 Hz–20 kHz logarithmisch, Typ/Freq/Reso der Voice).
-- **SCOPE unter CLICK:** PRE/POST/LFO-Umschalter in der Titelzeile (aktiver
+- **SCOPE unten links unter der Ton-Karte:** PRE/POST/LFO-Umschalter in der Titelzeile (aktiver
   Modus nur fett, **ohne Unterstreichung**); PRE ist amp-EG-gated, POST zeigt
   den Voice-Block, LFO live; VBlank-gepacte Darstellung (~60 fps,
   120/144/240-Hz-Displays werden entsprechend übersprungen); im LFO-Modus
   sind die Hintergrund-Grafiken (AEG/Filter) pausiert.
 - AEG nutzt bei 4 Reglern eine kompakte 4-Spalten-Reihe (unter der Kurve).
-- MOD reserviert bei den normalen Stimmen zwei Reihen mit 16 px Zeilenabstand.
+- MOD als Unterblock der Ton-Karte: bei Drum/Snare zwei Reihen, bei
+  Cymbal/Hi-Hat eine Reihe (Zeilenabstand 6 px).
 - Copy/Paste/`Load Voice`-Buttons sitzen unten unter dem `VOICE MIXER` in Spalte 4.
 - Buttontexte: **`Copy Voice`** / **`Paste Voice`** (statt `Copy`/`Paste`); Tooltip beider Buttons:
   `Works for same Voice Type.`
@@ -316,15 +335,15 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Pegelkurve fehlt noch (ROADMAP B.3)
 - Normaler Zeiger-Cursor (kein Crosshair)
 
-### Hi-Hat-Sonderlayout (Hi-Hat-Engine)
-- **HI-HAT-Karte** ist zweispaltig über Spalte 1 + 2: links **OSC**, rechts
-  **ein AEG** mit `Attack`, `Dec CL`, `Slope`, `Dec OP` (`Dec OP`-Regler und
-  -Kurve rot); die alte CLOSED/OPEN-Titelumschaltung ist entfernt.
-- Die AEG-Kurve zeigt die weiße **Decay-Closed**-Kurve mit der roten
-  **Decay-Open**-Kurve darunter; `PWM` bleibt im gemeinsamen OSC-Teil sichtbar.
-- **FM** sitzt in Spalte 1 unter der HI-HAT-Karte; **MOD** (eine Reihe) und
-  **CLICK** in Spalte 2, **LFO** unten in Spalte 2; **FILTER / AEG** in Spalte 3;
-  **HIHAT MIX / VOICE MIXER** in Spalte 4.
+### Hi-Hat-Layout (Hi-Hat-Engine)
+- Die alte zweispaltige **HI-HAT-Karte** ist durch die gemeinsame Ton-Karte
+  ersetzt: links `OSC` und `MOD` (eine Reihe), rechts `FM` und `CLICK`.
+- Der OSC-Untertitel heißt auch auf der Hi-Hat-Seite `OSC` (nicht HI-HAT).
+- **AEG** bleibt eine eigene Karte in Spalte 3 mit `Attack`, `Dec CL`, `Slope`,
+  `Dec OP` (`Dec OP`-Regler und -Kurve rot); die weiße Decay-Closed-Kurve und
+  die rote Decay-Open-Kurve liegen in dieser AEG-Karte.
+- `MOD` und `CLICK` stehen auf gleicher Höhe; `SCOPE`/`LFO` in der unteren
+  Reihe, `HIHAT MIX`/`VOICE MIXER` in Spalte 4.
 - Der Sequencer hat weiterhin 7 Tracks: bei Hi-Hat-Engine in Slot 6 heißen sie
   `CL HH` und `OP HH` (getrennte Trigger 5/6 auf derselben `hatVoice`).
 
@@ -627,7 +646,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     -Velocity) als Host-MIDI-Output, beim Abschalten All Notes Off
 - `CREDITS` (zweispaltig, 680 px breit):
   - linke Spalte:
-    - `SCHLAG v1.1`
+    - `SCHLAG v1.1.1`
     - klickbarer Projekt-Link `https://github.com/studioBischof/SCHLAG` (eigene Projektseite;
       öffnet GitHub im Standardbrowser, Tooltip `Open SCHLAG on GitHub`; Landing Page `docs/index.html`)
     - `THANKS TO THE OPEN SOURCE FROM`
@@ -685,8 +704,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     `SafetyStage`, fehlende MIDI-Note-Off-Behandlung (One-Shot-Drums), CLAP-Bus-Wrapper.
     Doku-/Verhaltensstand bleibt wie im Audit vermerkt; keine Korrektur eingeplant.
 - **Landing Page:** `docs/index.html` (Mid-Dark-Optik wie KLANG, Theme-Switch Dark/Mid-Dark/Cream,
-  Screenshots `docs/screenshot-{dark,middark,cream}.png`, v1.1-Features in die bestehenden
-  Feature-Boxen eingearbeitet, `.nojekyll`, Links auf
+  Screenshots `docs/screenshot-{dark,middark,cream}.png`, v1.1.1-Stand mit kombinierter
+  Ton-Karte in Screenshot/Feature-Boxen, `.nojekyll`, Links auf
   `https://github.com/studioBischof/SCHLAG`); Repo wird dorthin gepusht.
 - **Große Kit-/Pattern-Bibliothek:** umgesetzt als KLANG-`BrowserPopup` mit 134 eingebetteten
   Factory-Kits (135 inkl. Init Kit), 10 Factory-Pattern-Sets (7 importierte + ELABS + ENTROPIA +
@@ -783,11 +802,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `lxr_engine.dll`), `tools/compare_snapshots.ps1` – Generatoren/Snapshot-Gate
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
-  `SCHLAGMockup`; Projektversion 1.1; nutzt den gepinnten KLANG-Submodul
-  `external/KLANG` (`f3ea250`, v1.6.13 + UI-Fixes; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
+  `SCHLAGMockup`; Projektversion 1.1.1; nutzt den gepinnten KLANG-Submodul
+  `external/KLANG` (`b665d15`, UI API 2 / `klang_ui_legacy`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
   `docs/.nojekyll` - Landing Page
-  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1-Features in den Feature-Boxen)
+  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.1-Features in den Feature-Boxen)
 - `docs/SCHLAG-Manual.md` – vollständiges Referenzhandbuch (Oberfläche, Voices, Sequencer, FX,
   Morph, Settings, MIDI/Multi-Out, Import, Engine-Hinweise, Quellen)
 - `preview/` – Snapshots:
@@ -817,11 +836,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   User-Sample-Wave-Fallback inkl. `Acid`), `--presetbrowser`; `--import-lxr01 <folder> [subfolder]`
   importiert einen echten LXR-01/Catalyst-SD-Ordner
 - `tests/PatternModelTest.cpp` – `SCHLAGTests` (5280 Checks, 0 failed, inkl. `testUndoRedo`)
-- `docs/RELEASE-NOTES-1.1.md` – Release Notes 1.1; `docs/RELEASE-NOTES-1.0.md` und
+- `docs/RELEASE-NOTES-1.1.1.md` – Release Notes 1.1.1; `docs/RELEASE-NOTES-1.1.md` – 1.1; `docs/RELEASE-NOTES-1.0.md` und
   `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert
 - Referenzprojekt: `../LXR-02` (Rust-Port, u. a. `src/editor.rs`, `src/editor/*.rs`, `src/entropia.rs`, `engine/lxr_entropia.c`)
 - Designbibliothek: `external/KLANG/shared` (Widgets, DesignTokens, Themes); der
-  Submodul-Pin ist `f3ea250` (KLANG v1.6.13 + Popup-/Rec-Dot-Fixes)
+  Submodul-Pin ist `b665d15` (KLANG UI API 2 / `klang_ui_legacy`)
 
 ---
 
@@ -855,7 +874,7 @@ Hinweise:
   `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks);
   `tools/run-checks.ps1` bündelt **24 Gates** (20 Headless-Modi/Idle-Szenarien); Editor
   **980×624** (`--resize`: 735×468..1960×1248, Aspect 980/624); VST3/CLAP/Standalone nach den
-  v1.1-Änderungen neu gebaut/deployt; Snapshots: 1-Bar-SEQ quadratisch, 4-Bar volle Zeilenhöhe,
+  v1.1.1-Änderungen neu gebaut/deployt; Snapshots: kombinierte Ton-Karte, 1-Bar-SEQ quadratisch, 4-Bar volle Zeilenhöhe,
   keine Undo/Redo-Buttons, NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche
   (Snapshot-Policy). Referenzhandbuch: `docs/SCHLAG-Manual.md`.
 - Engine-Build (Stand 25.12.2026): `build/engine_dll/Release/lxr_engine.dll` (49 C-Quellen,

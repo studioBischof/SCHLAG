@@ -1,7 +1,7 @@
 # SCHLAG - LXR-inspired Drum Synthesizer
 
 <p align="center">
-  <img src="docs/screenshot-middark.png" width="740" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the four-column Drum 1 voice page with selectable voice engine, graphs, scope, mix and voice mixer.">
+  <img src="docs/screenshot-middark.png" width="740" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with the combined OSC / FM / MOD / CLICK tone card, filter, AEG envelope curve, scope, LFO, mix and voice mixer.">
 </p>
 
 SCHLAG is a drum synthesizer plugin (VST3 + CLAP, plus Standalone) built with
@@ -11,14 +11,14 @@ system (`../KLANG/shared`) and the design decisions in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The full reference manual is
 [`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md).
 
-Current release: **v1.1** - Windows x64 download
-[`SCHLAG-1.1-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1/SCHLAG-1.1-win64.zip)
+Current release: **v1.1.1** - Windows x64 download
+[`SCHLAG-1.1.1-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.1/SCHLAG-1.1.1-win64.zip)
 (VST3, CLAP, Standalone; release notes in
-[`docs/RELEASE-NOTES-1.1.md`](docs/RELEASE-NOTES-1.1.md)).
+[`docs/RELEASE-NOTES-1.1.1.md`](docs/RELEASE-NOTES-1.1.1.md)).
 
 ## Status
 
-v1.1 is the current stable release. Core features implemented and verified:
+v1.1.1 is the current stable release. Core features implemented and verified:
 
 - **Per-slot voice engines:** each of the six voice slots can run **Drum**,
   **Snare**, **Cymbal** or **Hi-Hat**, with multiple slots sharing the same
@@ -48,13 +48,17 @@ v1.1 is the current stable release. Core features implemented and verified:
 - **UI:** `src/ui/*` extracted from the mockup; four-column editor geometry
   **980 x 624** (`kEditorW = 980`, `kEditorH = 624`; resizable
   **735 x 468 .. 1960 x 1248** with fixed aspect ratio 980/624; see
-  [`docs/HANDOFF.md`](docs/HANDOFF.md)). The voice pages hold source/FM/scope,
-  modulation/transient/LFO, filter/envelope and mix/voice-mixer columns and
-  reflow dynamically for the selected engine; the Hi-Hat engine keeps its
-  combined two-column OSC+AEG card. Sequencer page, transport (PLAY/REC),
-  pattern editing (steps, velocity, mute/solo, duplicate/halve/reset) and
-  header undo/redo are wired to the real processor; the mockup target keeps
-  the mock behaviour when no controller is passed. The header logo is the
+  [`docs/HANDOFF.md`](docs/HANDOFF.md)). Each voice page opens with one
+  untitled two-column tone card combining the **OSC**, **FM**, **MOD** and
+  **CLICK** sub-blocks; their placement follows the engine (Drum: OSC+FM left /
+  MOD+CLICK right; Snare: OSC+CLICK left / MOD right; Cymbal/Hi-Hat:
+  OSC+MOD left / FM+CLICK right, with second-row blocks aligned). Below it
+  sit SCOPE and LFO; FILTER/AEG and MIX/VOICE MIXER occupy the two right-hand
+  columns. Pages reflow dynamically for the selected engine. Sequencer page,
+  transport (PLAY/REC), pattern editing (steps, velocity, mute/solo,
+  duplicate/halve/reset) and header undo/redo are wired to the real
+  processor; the mockup target keeps the mock behaviour when no controller is
+  passed. The header logo is the
   vectorised SCHLAG logo (`SchlagLogo`, JUCE `Path` data traced from
   `preview/logo_vector/Schlag_Logo_Vorlage.png`; design and geometry in
   [`docs/LOGO.md`](docs/LOGO.md)).
@@ -62,7 +66,7 @@ v1.1 is the current stable release. Core features implemented and verified:
   simulation on a 1 ms-30 s logarithmic time axis, explicit Repeat cycles,
   Attack 0 handled correctly; Hi-Hat shows the white Decay Closed curve with
   the red Decay Open curve below it), the **filter frequency-response
-  graphic**, and the **SCOPE section** below CLICK with a PRE/POST/LFO switch
+  graphic**, and the **SCOPE section** in the bottom-left row with a PRE/POST/LFO switch
   (PRE amp-EG-gated, POST voice block, LFO live; VBlank-paced at ~60 fps; only
   live graph animations pause in LFO mode, static curves still follow edits;
   the active mode is shown in bold without an underline). Both graphs support
@@ -103,7 +107,9 @@ v1.1 is the current stable release. Core features implemented and verified:
 Since v1.0: per-slot voice engines (Drum/Snare/Cymbal/Hi-Hat) with
 engine-aware voice pages, destinations, FX sends, LOCK menus, Morph labels,
 mixer captions and Load Voice; Voice Mixer `S` solo buttons; four-column
-voice layout at 980 x 624; square step cells in the 1-bar (32-step) sequencer
+voice layout at 980 x 624 (1.1.1: combined OSC / FM / MOD / CLICK tone card
+with aligned second-row blocks, OSC label on Hi-Hat, plus KLANG UI API 2 and
+consistent arrow cursors); square step cells in the 1-bar (32-step) sequencer
 view and full lane height in 4-bar (64-step) view, flat step faces with
 bevelled edges only, compact detail area and SEQ highlight panel below the
 option row; 229-entry engine-aware lock target list; scope modes shown in bold
@@ -160,7 +166,8 @@ Note-Off handling, CLAP bus wrapper.
 
 - Windows, Visual Studio 18 (MSVC x64) with CMake.
 - JUCE and `clap-juce-extensions` from `external/KLANG/vendor` (pinned KLANG
-  submodule at v1.6.13 + UI fixes; override `-DKLANG_DIR=../KLANG` for local
+  submodule at `b665d15` (UI API 2, `klang_ui_legacy`); override
+  `-DKLANG_DIR=../KLANG` for local
   KLANG development).
 - KLANG shared UI from `external/KLANG/shared`.
 - Zig 0.17.1 to compile the engine C sources: by default
@@ -206,7 +213,7 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 & $r --state                  # get/setStateInformation round-trip
 & $r --idle processor         # idle noise regression (engine-classic, engine-entropia, processor-fxoff too)
 & $r --meter                  # voice-mixer level meters: idle = 0, each MIDI note lights its voice
-& $r --hihat                  # HI-HAT CLOSED/OPEN title toggle (title click / rule click)
+& $r --hihat                  # Hi-Hat voice page: combined tone card and AEG layout
 & $r --presets                # preset manager: kits, user preset save/load + description/folder round-trip, 10 pattern sets
 & $r --import-lxr01 <folder> [subfolder]  # import an LXR-01/Catalyst SD folder into Documents/SCHLAG/presets
 & $r --presetbrowser          # preset dropdown opens the KLANG BrowserPopup
@@ -277,6 +284,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
   `docs/ARCHITECTURE.md` - architecture spec, decisions and status;
   `docs/ROADMAP.md` - current open points / next-session plan;
+  `docs/RELEASE-NOTES-1.1.1.md` - release notes for 1.1.1;
   `docs/RELEASE-NOTES-1.1.md` - release notes for 1.1;
   `docs/RELEASE-NOTES-1.0.md` - release notes for 1.0;
   `docs/RELEASE-NOTES-0.2.0-alpha.md` - archived 0.2.0-alpha release notes;

@@ -56,8 +56,10 @@ base size of **980 x 624 px** and scales freely from **735 x 468** to
 **1960 x 1248 px** with a fixed aspect ratio (980/624). No permanent numeric
 readouts clutter the panels: knob captions show the value while dragging, and
 momentary buttons flash inverted on click. Empty sections are hidden and the
-columns reflow. The Hi-Hat engine uses one wide two-column **HI-HAT** card for
-OSC and AEG, with the remaining sections fitted into the other columns.
+columns reflow. Every voice page starts with one untitled combined tone
+card spanning the two left columns; its internal sub-blocks are titled
+`OSC`, `FM`, `MOD` and `CLICK` (the Hi-Hat sub-block is also titled `OSC`)
+using the same title geometry as the other section cards.
 
 Dropdowns and the two-column preset browser can be operated with the mouse or
 the keyboard. In every popup list the current/selected entry is marked by a
@@ -593,9 +595,9 @@ LXR-02 voice engines:
 - **Cymbal**: a 3-operator FM voice: a main oscillator modulated by two
   modulation oscillators (`Osc1` and `Osc2`), with Repeat in the AEG.
 - **Hi-Hat**: nearly identical to the Cymbal voice but with two amplitude
-  decay times (`Dec Cl`, `Dec Op`). A closed hit chokes the open hat. On the
-  Hi-Hat engine the OSC and AEG share one wide two-column **HI-HAT** card;
-  the red `Dec Op` knob and curve sit with the white `Dec Cl` curve.
+  decay times (`Dec Cl`, `Dec Op`). A closed hit chokes the open hat. The
+  AEG card carries the white `Dec Cl` curve and the red `Dec Op` curve; the
+  OSC sub-block in the combined tone card is still titled `OSC`.
 
 Stock mapping: slots 1-3 run the Drum engine, slot 4 Snare, slot 5 Cymbal and
 slot 6 Hi-Hat. Click the already selected voice tab to open the voice-type
@@ -617,15 +619,19 @@ faders are six (one per slot).
 Every voice page is rebuilt from the selected engine and follows the same
 four-column functional flow:
 
-- Column 1: `OSC` -> `FM` -> `SCOPE`, with the `SCOPE` card pinned at the
-  bottom.
-- Column 2: `MOD` -> `CLICK` -> `LFO`.
+- Columns 1 + 2 (top): one combined, untitled tone card with internal
+  sub-blocks `OSC`, `FM`, `MOD` and `CLICK`. Drum places OSC + FM in the left
+  column and MOD + CLICK in the right; Snare has no FM and places OSC + CLICK
+  left, MOD right; Cymbal and Hi-Hat swap FM and MOD (OSC + MOD left,
+  FM + CLICK right). Second-row blocks align across columns (FM + CLICK on
+  Drum, MOD + CLICK on Cymbal/Hi-Hat).
+- Columns 1 + 2 (bottom row): `SCOPE` (left) and `LFO` (right).
 - Column 3: `FILTER` -> `AEG`.
 - Column 4: `<VOICE> MIX` -> `VOICE MIXER`, with `Load Voice`,
   `Copy Voice` and `Paste Voice` along the bottom.
 
-Sections that do not exist for the selected engine (for example FM on a
-Snare engine) are hidden and the columns reflow. The AEG and FILTER cards
+Sub-blocks that do not exist for the selected engine (for example FM on a
+Snare engine) are hidden and the layout reflows. The AEG and FILTER cards
 each carry a live graph: the AEG curve simulates the firmware envelope (log
 time axis 1 ms - 30 s, attack/repeat/decay cycles; the Hi-Hat engine overlays
 the red Decay Open curve), and the filter graph shows the magnitude response
@@ -824,7 +830,7 @@ toggles that graph's animation. The per-graph state is remembered in
 The MOD card contains the second (pitch/modulation) envelope for Drum 1-3 and
 Snare, and the velocity modulation controls available on every voice. Cymbal
 and Hi-Hat show only the velocity row (`Velo Dest`, `Velo Amt`, `Velo>Vol`);
-the Hi-Hat reduces the MOD card to one row.
+the MOD sub-block is one row high on Cymbal and Hi-Hat.
 
 <a id="Pitch Decay, Pitch Slope and Amt"></a>
 
@@ -969,8 +975,9 @@ the Hi-Hat reduces the MOD card to one row.
 > balanced for a cleaner or denser metallic body.
 >
 > **Details:** The same structure is shared by Cymbal and Hi-Hat (the Hi-Hat
-> differs in its dual amplitude decay times). The FM card is placed in the
-> left column below the HI-HAT card on the HIHAT page. FM Freq controls use
+> differs in its dual amplitude decay times). On Cymbal/Hi-Hat the FM
+> sub-block sits in the right column of the combined tone card, level with
+> OSC; on Drum it sits below OSC in the left column. FM Freq controls use
 > the engine's bipolar offset display (around the base note); Gain and Wave
 > are part of the Cymbal/Hi-Hat voice group. There is no FM section on Snare.
 
@@ -2316,7 +2323,7 @@ preferences.
 ### CREDITS / GitHub
 
 > **What:** The two-column CREDITS card lists the project and its open-source
-> dependencies: SCHLAG v1.1, the clickable project link
+> dependencies: SCHLAG v1.1.1, the clickable project link
 > `https://github.com/studioBischof/SCHLAG` ("Open SCHLAG on GitHub"),
 > "THANKS TO THE OPEN SOURCE FROM" with Erica Synths - LXR-02 firmware
 > (GPL-3.0), Brendan Clarke - LXR Catalyst Edition firmware, ELABS RLX /

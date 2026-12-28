@@ -482,7 +482,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
   werden aus der Engine-Zuordnung aufgebaut (`rebuildVoiceControls`), Copy/Paste/Load Voice unten
   in Spalte 4, Voice-Mixer-Solo-Reihe im Voice-Mixer.
 - KLANG-Widgets (`MacroSixKnob/Choice/Toggle/PushButton/SectionFrame`, `PresetComboBox`) aus
-  `external/KLANG/shared/ui/PolyWidgets.h` bleiben (KLANG-Pin `f3ea250`, v1.6.13 + Popup-/
+  `external/KLANG/shared/ui/PolyWidgets.h` bleiben (KLANG-Pin `b665d15`, UI API 2 / `klang_ui_legacy`; vorher `f3ea250`, v1.6.13 + Popup-/
   Rec-Dot-Fixes); Theme über `klangtheme` + `PluginLookAndFeel.h`
   (`editorLookAndFeel()/applyEditorPalette()/editorUsesNewTheme()`, dort Z. 41/50/85) mit
   `KLANG_NEW_THEME=1` (wie im Mockup-CMake 36–43).
@@ -542,7 +542,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 ### CMake-Struktur (im SCHLAG-Repo)
 
 ```
-cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1 LANGUAGES C CXX)
+cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1.1 LANGUAGES C CXX)
 C++20, MSVC /Zc:__cplusplus, /Gy (Release), _USE_MATH_DEFINES
 option(SCHLAG_CLAP "Build CLAP" OFF)
 
@@ -1104,7 +1104,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   Voice-Pages: AEG-Envelope-Grafik (`VisualCurves.h`: Firmware-`slopeEg2`-Simulation,
   log-Zeitachse 1 ms–30 s, Repeat-Zyklen explizit, Attack 0 korrekt; Hi-Hat weiße
   Decay-Closed- + rote Decay-Open-Kurve), Filter-Frequenzgang-Grafik (Typ/Freq/Reso),
-  SCOPE-Sektion unter CLICK mit PRE/POST/LFO (PRE amp-EG-gated, POST Voice-Block, LFO live;
+  SCOPE-Sektion unten links unter der Ton-Karte mit PRE/POST/LFO (PRE amp-EG-gated, POST Voice-Block, LFO live;
   VBlank-Pacing ~60 fps, Hintergrundkurven im LFO-Modus pausiert); Hi-Hat wieder zweispaltig
   (HI-HAT-Karte OSC + ein AEG Attack/Dec CL/Slope/Dec OP, Dec OP rot; FILTER/MIX/VOICE MIXER
   in Spalte 3); MIDI Solo (Header-Button mit rotem Punkt, Kanal-1-Keyboard spielt gewählte
@@ -1196,7 +1196,12 @@ Flächen + Bevel-Kanten und kompakter Detailzone, SEQ-Highlight unter der Option
 229 Lock-Ziele inkl. Engine-Rollen-Pseudo-IDs 227/246, Scope-Modi nur fett ohne Unterstreichung,
 Popup-Textfarbe/Rec-Dot-Fixes in KLANG `f3ea250`, Morph-Preview-Keyboard-Fix; VST3/CLAP/
 Standalone Release-Builds, `docs/RELEASE-NOTES-1.1.md`, Landing Page v1.1 mit aktualisierten
-Screenshots und in die Feature-Boxen eingearbeiteten v1.1-Features.
+Screenshots und in die Feature-Boxen eingearbeiteten v1.1-Features. Danach **Release 1.1.1**
+(28.12.2026): kombinierte titellose Ton-Karte über Spalten 1+2 mit Untertiteln `OSC`/`FM`/`MOD`/
+`CLICK` (Drum OSC+FM / MOD+CLICK, Snare OSC+CLICK / MOD, Cymbal+Hi-Hat OSC+MOD / FM+CLICK;
+zweite Zeilen ausgerichtet), SCOPE/LFO in unterer Reihe, Hi-Hat-OSC-Untertitel `OSC`, KLANG
+UI API 2 (`klang_ui_legacy`, Pin `b665d15`), konsistente Pfeil-Cursor und gerahmte
+SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.1.1.md`.
 
 ---
 

@@ -4298,10 +4298,11 @@ int runHiHatTest()
         frame->mouseDown (ev);
     };
 
-    // 4-column layout: the HI-HAT page shows a normal OSC card (Osc Wave,
-    // Coarse, Fine, PWM) and its own AEG card below FILTER with the white
-    // Decay Closed + red Decay Open curves and 4 knobs (Attack, Dec Cl,
-    // Slope, Dec Op). The old CL/OP title toggle is gone.
+    // 1.1.1 layout: the voice page opens with the untitled combined card
+    // (OSC / FM / MOD / CLICK sub-blocks) spanning the two left columns
+    // (464 px). Hi-Hat has 4 OSC + 6 FM + 3 MOD + 3 CLICK controls in it and
+    // no AEG curve; AEG remains its own 224 px card with 4 knobs + curve.
+    // The old CL/OP title toggle is gone.
     auto countCurves = [] (juce::Component& frame)
     {
         int curves = 0;
@@ -4310,26 +4311,29 @@ int runHiHatTest()
                 ++curves;
         return curves;
     };
-    polyui::MacroSixSectionFrame* oscFrame = frames.front();
+    polyui::MacroSixSectionFrame* toneFrame = frames.front();
+    auto* toneCard = dynamic_cast<ToneSectionFrame*> (toneFrame);
     polyui::MacroSixSectionFrame* aegFrame = nullptr;
     for (auto* f : frames)
         if (countCurves (*f) == 1 && aegFrame == nullptr)
             aegFrame = f;
 
-    const int oscWidth = oscFrame->getWidth();
-    const int oscChildren = oscFrame->getNumChildComponents();
-    const int oscCurves = countCurves (*oscFrame);
-    clickAt ((float) oscWidth * 0.5f);
-    const int afterClick = oscFrame->getNumChildComponents();
-    std::cout << "hihat: oscWidth=" << oscWidth << " oscChildren=" << oscChildren
-              << " oscCurves=" << oscCurves << " afterTitleClick=" << afterClick
+    const int toneWidth = toneFrame->getWidth();
+    const int toneChildren = toneFrame->getNumChildComponents();
+    const int toneCurves = countCurves (*toneFrame);
+    clickAt ((float) toneWidth * 0.5f);
+    const int afterClick = toneFrame->getNumChildComponents();
+    std::cout << "hihat: toneWidth=" << toneWidth << " toneChildren=" << toneChildren
+              << " toneCurves=" << toneCurves << " afterTitleClick=" << afterClick
               << " aegWidth=" << (aegFrame != nullptr ? aegFrame->getWidth() : -1)
               << " aegChildren=" << (aegFrame != nullptr ? aegFrame->getNumChildComponents() : -1)
               << "\n";
-    const int expectedWidth = designtokens::columnWidth;
-    const bool ok = oscWidth == expectedWidth && oscChildren == 4
-                    && oscCurves == 0 && afterClick == oscChildren
-                    && aegFrame != nullptr && aegFrame->getWidth() == expectedWidth
+    const int expectedWidth = 2 * designtokens::columnWidth
+                              + designtokens::columnGap;
+    const bool ok = toneCard != nullptr && toneWidth == expectedWidth
+                    && toneChildren == 16 && toneCurves == 0
+                    && afterClick == toneChildren && aegFrame != nullptr
+                    && aegFrame->getWidth() == designtokens::columnWidth
                     && aegFrame->getNumChildComponents() == 5;
     std::cout << "hihat: " << (ok ? "OK" : "FAILED") << "\n";
     return ok ? 0 : 2;
