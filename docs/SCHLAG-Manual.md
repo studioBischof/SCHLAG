@@ -696,15 +696,13 @@ four-column functional flow:
   FM + CLICK right). Second-row blocks align across columns (FM + CLICK on
   Drum, MOD + CLICK on Cymbal/Hi-Hat).
 - Columns 1 + 2 (bottom row): `SCOPE` (left) and `LFO` (right).
-- Column 3: one merged `AEG` + `FILTER` card with both headings painted
-  inside it (`AEG` on top, `FILTER` below).
-- Column 4: one merged `<VOICE> MIX` + `VOICE MIXER` card with both headings
-  painted inside it, with `Load Voice`, `Copy Voice` and `Paste Voice` along
-  the bottom.
+- Column 3: `FILTER` -> `AEG`.
+- Column 4: `<VOICE> MIX` -> `VOICE MIXER`, with `Load Voice`,
+  `Copy Voice` and `Paste Voice` along the bottom.
 
 Sub-blocks that do not exist for the selected engine (for example FM on a
-Snare engine) are hidden and the layout reflows. The merged AEG/FILTER card
-carries both live graphs: the AEG curve simulates the firmware envelope (log
+Snare engine) are hidden and the layout reflows. The AEG and FILTER cards
+each carry a live graph: the AEG curve simulates the firmware envelope (log
 time axis 1 ms - 30 s, attack/repeat/decay cycles; the Hi-Hat engine overlays
 the red Decay Open curve), and the filter graph shows the magnitude response
 of the selected filter type, cutoff, resonance and drive.
@@ -1174,8 +1172,8 @@ zero-delay-feedback model. The FILTER card contains **Filter Type**,
 > Drive returns it to 0 (the default). The voice's separate MIX Drive and the
 > master Drive (FX page) are different stages and can be combined. The filter
 > graph is UI-only (based on the current parameters); the drive value
-> influences the plotted response. FILTER is the lower block inside the shared
-> AEG + FILTER card in column 3 on every voice page.
+> influences the plotted response. FILTER is the first card in column 3 on
+> every voice page, above MIX and VOICE MIXER.
 
 <a id="LFO"></a>
 
@@ -1291,9 +1289,8 @@ parameter on any voice. Each voice's LFO card shows `Wave`, `Freq` (shown as
 
 ## Mix and Voice Mixer
 
-On every voice page the merged MIX / VOICE MIXER card contains both the
-voice's output stage (top, `<VOICE> MIX` heading) and the six voice volume
-faders (below, `VOICE MIXER` heading) inside one frame.
+The MIX card on every voice page contains the voice's output stage; the
+VOICE MIXER card below it holds the six voice volume faders.
 
 <a id="Mix Pan, Smp Rate and Drive"></a>
 

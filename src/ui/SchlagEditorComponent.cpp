@@ -5044,12 +5044,6 @@ void SchlagEditorComponent::buildSections()
             mixerFrame = mixed.get();
             s.frame = std::move(mixed);
         }
-        else if (group == 1)
-        {
-            // AEG and FILTER share one card; both headings are painted
-            // inside it as sub-headings.
-            s.frame = std::make_unique<ToneSectionFrame>();
-        }
         else
         {
             s.frame = std::make_unique<MacroSixSectionFrame>(s.title);
@@ -5072,20 +5066,22 @@ void SchlagEditorComponent::buildSections()
 
     // The tone-shaping controls before envelope and filter live together in
     // one untitled card (internal sub-blocks OSC / FM / MOD / CLICK).
-    // Right side: AEG + FILTER merged in column 3, MIX + VOICE MIXER merged
-    // in column 4. LFO and SCOPE sit in the bottom row below the tone card.
+    // Right side: AEG + FILTER in column 3 (AEG first on drum voices),
+    // MIX + VOICE MIXER merged in column 4. LFO and SCOPE sit in the bottom
+    // row below the tone card.
     const int toneWidth = 2 * designtokens::columnWidth
                           + designtokens::columnGap;
-    const Def leftDefs[4] = {
+    const Def leftDefs[5] = {
         { "", 8, 24 },
-        { "AEG", 1, 8 },
+        { "AEG", 1, 4 },
+        { "FILTER", 5, 4 },
         { "LFO", 6, 8 },
         { "MIX", 7, 6 },
     };
-    const int leftColumn[4] = { 0, 2, 1, 3 };
+    const int leftColumn[5] = { 0, 2, 2, 1, 3 };
     int columnY[4] = { kBodyTop, kBodyTop, kBodyTop, kBodyTop };
 
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         const int col = leftColumn[i];
         const int width = leftDefs[i].group == 8
@@ -5908,96 +5904,6 @@ void SchlagEditorComponent::rebuildVoiceControls()
             continue;
         }
 
-        if (s.group == 1)
-        {
-            // Merged AEG + FILTER card: both blocks live in one frame with
-            // their own painted headings, concatenated knobs and curves.
-            std::vector<UiSlot> aegSlots, filterSlots;
-            std::vector<std::vector<float>> aegRows, filterRows;
-            buildGroupSlots (1, aegSlots, aegRows);
-            buildGroupSlots (5, filterSlots, filterRows);
-
-            auto addBlock = [&] (const String& title,
-                                 const std::vector<UiSlot>& slots,
-                                 const std::vector<std::vector<float>>& rows)
-            {
-                VoiceSection::ToneBlock block;
-                block.title = title;
-                block.firstControl = (int) s.controls.size();
-                for (const auto& slot : slots)
-                    appendControl (s, slot);
-                block.controlCount =
-                    (int) s.controls.size() - block.firstControl;
-                block.rowWeights = rows;
-                if (block.controlCount > 0 && block.rowWeights.empty())
-                {
-                    std::vector<float> row;
-                    for (int i = 0; i < block.controlCount; ++i)
-                        row.push_back (1.0f);
-                    block.rowWeights.push_back (std::move (row));
-                }
-                s.toneBlocks.push_back (std::move (block));
-            };
-            addBlock ("AEG", aegSlots, aegRows);
-            addBlock ("FILTER", filterSlots, filterRows);
-
-            s.visible = ! s.controls.empty();
-            if (s.visible)
-            {
-                s.frame->addAndMakeVisible (aegCurve);
-                s.frame->addAndMakeVisible (filterCurve);
-
-                const auto controlHeight = [] (const SlotControl& control)
-                {
-                    if (control.captionlessChoice && control.isChoice)
-                        return designtokens::choiceBoxHeight;
-                    return control.isChoice
-                               ? (designtokens::choiceLabelHeight
-                                  + designtokens::choiceBoxHeight)
-                               : designtokens::rowKnobs;
-                };
-                const auto blockKnobArea =
-                    [&] (const VoiceSection::ToneBlock& block)
-                {
-                    int total = 0;
-                    int index = block.firstControl;
-                    const int controlEnd =
-                        block.firstControl + block.controlCount;
-                    for (int row = 0;
-                         row < (int) block.rowWeights.size(); ++row)
-                    {
-                        int rowHeight = 0;
-                        const int count =
-                            (int) block.rowWeights[(size_t) row].size();
-                        for (int c = 0; c < count && index < controlEnd;
-                             ++c, ++index)
-                            rowHeight = jmax (
-                                rowHeight,
-                                controlHeight (s.controls[(size_t) index]));
-                        if (rowHeight <= 0)
-                            rowHeight = designtokens::rowKnobs;
-                        total += rowHeight;
-                        if (row > 0)
-                            total += designtokens::knobRowGap2;
-                    }
-                    return total;
-                };
-                const int aegKnobArea =
-                    s.toneBlocks.size() >= 1 ? blockKnobArea (s.toneBlocks[0])
-                                             : 0;
-                const int filterKnobArea =
-                    s.toneBlocks.size() >= 2 ? blockKnobArea (s.toneBlocks[1])
-                                             : 0;
-                s.height = designtokens::contentTop + kCurveHeight
-                           + kCurveGap + aegKnobArea
-                           + kToneBlockGap + kToneHeadingHeight
-                           + kCurveHeight + kCurveGap + filterKnobArea
-                           + designtokens::contentBottom;
-            }
-            layoutSectionControls (s);
-            continue;
-        }
-
         std::vector<UiSlot> slots;
         buildGroupSlots (s.group, slots, s.rowWeights);
 
@@ -6103,7 +6009,8 @@ void SchlagEditorComponent::rebuildVoiceControls()
     const int voiceBottom = kBodyTop + kBodyHeight - 6;
 
     VoiceSection* tone = nullptr;
-    VoiceSection* ampFilter = nullptr;
+    VoiceSection* filter = nullptr;
+    VoiceSection* aeg = nullptr;
     VoiceSection* lfo = nullptr;
     VoiceSection* mix = nullptr;
     for (auto& s : sections)
@@ -6112,8 +6019,10 @@ void SchlagEditorComponent::rebuildVoiceControls()
             continue;
         if (s.group == 8)
             tone = &s;
+        else if (s.group == 5)
+            filter = &s;
         else if (s.group == 1)
-            ampFilter = &s;
+            aeg = &s;
         else if (s.group == 6)
             lfo = &s;
         else if (s.group == 7)
@@ -6130,20 +6039,45 @@ void SchlagEditorComponent::rebuildVoiceControls()
         tone->frame->setBounds (tone->x, tone->y, tone->width, tone->height);
     }
 
-    // Column 3: merged AEG + FILTER card, stretched down to the common bottom
-    // edge (both curve plots share the spare height).
+    // Column 3: AEG + FILTER (drum voices put the primary envelope first),
+    // stretched evenly down to the common bottom edge.
     const int col2X = designtokens::edgeMargin
                       + 2 * (designtokens::columnWidth
                              + designtokens::columnGap);
-    if (ampFilter != nullptr)
+    if (aeg != nullptr)
     {
-        ampFilter->x = col2X;
-        ampFilter->y = kBodyTop;
-        ampFilter->height =
-            jmax (ampFilter->height, voiceBottom - kBodyTop);
-        ampFilter->frame->setBounds (ampFilter->x, ampFilter->y,
-                                     ampFilter->width, ampFilter->height);
-        layoutSectionControls (*ampFilter);
+        aeg->x = col2X;
+        aeg->y = kBodyTop;
+        aeg->frame->setBounds (aeg->x, aeg->y, aeg->width, aeg->height);
+    }
+    if (filter != nullptr)
+    {
+        filter->x = col2X;
+        filter->y = aeg != nullptr
+                        ? aeg->y + aeg->height + designtokens::sectionGap
+                        : kBodyTop;
+        filter->frame->setBounds (filter->x, filter->y, filter->width,
+                                  filter->height);
+    }
+    if (filter != nullptr && aeg != nullptr)
+    {
+        const int colBottom = jmax (aeg->y + aeg->height,
+                                    filter->y + filter->height);
+        const int extra = voiceBottom - colBottom;
+        if (extra > 0)
+        {
+            const int addAeg = extra / 2;
+            const int addFilter = extra - addAeg;
+            aeg->height += addAeg;
+            aeg->frame->setBounds (aeg->x, aeg->y,
+                                   aeg->width, aeg->height);
+            layoutSectionControls (*aeg);
+            filter->y += addAeg;
+            filter->height += addFilter;
+            filter->frame->setBounds (filter->x, filter->y,
+                                      filter->width, filter->height);
+            layoutSectionControls (*filter);
+        }
     }
 
     // LFO bottom-aligned in the second column of the bottom row.
@@ -6327,140 +6261,6 @@ void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
                                     headingWidth, kToneHeadingHeight } });
             combined->setSubHeadings (std::move (headings));
         }
-    }
-
-    // Merged AEG + FILTER card: one panel with two painted headings and both
-    // curve plots; spare height is split evenly between the two curves.
-    if (s.group == 1)
-    {
-        const int blockX = contentX;
-        const int blockW = s.width - 2 * contentX;
-        const int rowGap = designtokens::knobRowGap2;
-        const auto controlHeight = [] (const SlotControl& control)
-        {
-            if (control.captionlessChoice && control.isChoice)
-                return designtokens::choiceBoxHeight;
-            return control.isChoice
-                       ? (designtokens::choiceLabelHeight
-                          + designtokens::choiceBoxHeight)
-                       : designtokens::rowKnobs;
-        };
-        const auto measureBlock = [&] (const VoiceSection::ToneBlock& block)
-        {
-            int total = 0;
-            int index = block.firstControl;
-            const int controlEnd = block.firstControl + block.controlCount;
-            for (int row = 0; row < (int) block.rowWeights.size(); ++row)
-            {
-                const int count =
-                    (int) block.rowWeights[(size_t) row].size();
-                int rowHeight = 0;
-                for (int c = 0; c < count && index < controlEnd; ++c, ++index)
-                    rowHeight = jmax (
-                        rowHeight, controlHeight (s.controls[(size_t) index]));
-                if (rowHeight <= 0)
-                    rowHeight = designtokens::rowKnobs;
-                total += rowHeight;
-                if (row > 0)
-                    total += rowGap;
-            }
-            return total;
-        };
-
-        const int aegKnobArea =
-            s.toneBlocks.size() >= 1 ? measureBlock (s.toneBlocks[0]) : 0;
-        const int filterKnobArea =
-            s.toneBlocks.size() >= 2 ? measureBlock (s.toneBlocks[1]) : 0;
-        const int naturalHeight =
-            designtokens::contentTop + kCurveHeight + kCurveGap + aegKnobArea
-            + kToneBlockGap + kToneHeadingHeight + kCurveHeight + kCurveGap
-            + filterKnobArea + designtokens::contentBottom;
-        const int extra = jmax (0, s.height - naturalHeight);
-        const int aegCurveH = kCurveHeight + extra / 2;
-        const int filterCurveH = kCurveHeight + (extra - extra / 2);
-
-        const int aegCurveY = designtokens::contentTop;
-        const int aegKnobsY = aegCurveY + aegCurveH + kCurveGap;
-        const int aegBottom = aegKnobsY + aegKnobArea;
-        const int filterHeadingY = aegBottom + kToneBlockGap;
-        const int filterCurveY = filterHeadingY + kToneHeadingHeight;
-        const int filterKnobsY = filterCurveY + filterCurveH + kCurveGap;
-
-        if (auto* combined = dynamic_cast<ToneSectionFrame*> (s.frame.get()))
-        {
-            const int headingWidth = s.width - 2 * designtokens::titleInsetX;
-            std::vector<ToneSectionFrame::SubHeading> headings;
-            headings.push_back ({ "AEG",
-                                  { designtokens::titleInsetX,
-                                    designtokens::titleInsetY,
-                                    headingWidth, kToneHeadingHeight } });
-            headings.push_back ({ "FILTER",
-                                  { designtokens::titleInsetX,
-                                    filterHeadingY, headingWidth,
-                                    kToneHeadingHeight } });
-            combined->setSubHeadings (std::move (headings));
-        }
-
-        aegCurve.setBounds (blockX, aegCurveY, blockW, aegCurveH);
-        filterCurve.setBounds (blockX, filterCurveY, blockW, filterCurveH);
-
-        const auto layoutBlock = [&] (const VoiceSection::ToneBlock& block,
-                                      int topY)
-        {
-            int controlIndex = block.firstControl;
-            const int controlEnd = block.firstControl + block.controlCount;
-            int rowY = topY;
-            for (int row = 0; row < (int) block.rowWeights.size(); ++row)
-            {
-                const auto& weights = block.rowWeights[(size_t) row];
-                const int count = (int) weights.size();
-                if (count <= 0)
-                    continue;
-                const int rowStart = controlIndex;
-                int rowHeight = 0;
-                for (int c = 0; c < count && rowStart + c < controlEnd; ++c)
-                    rowHeight = jmax (
-                        rowHeight,
-                        controlHeight (s.controls[(size_t) (rowStart + c)]));
-                if (rowHeight <= 0)
-                    rowHeight = designtokens::rowKnobs;
-                float totalWeight = 0.0f;
-                for (float weight : weights)
-                    totalWeight += jmax (0.01f, weight);
-                const int available = blockW - (count - 1) * rowGap;
-                int left = blockX;
-                float cumulative = 0.0f;
-                for (int col = 0; col < count && controlIndex < controlEnd;
-                     ++col)
-                {
-                    cumulative += jmax (0.01f, weights[(size_t) col]);
-                    const int sumWidths =
-                        col == count - 1
-                            ? available
-                            : (int) std::lround ((double) available
-                                                 * (double) cumulative
-                                                 / (double) totalWeight);
-                    const int right = blockX + sumWidths + col * rowGap;
-                    const int width = jmax (1, right - left);
-                    auto& control = s.controls[(size_t) controlIndex++];
-                    const int controlH = controlHeight (control);
-                    int controlY = rowY;
-                    if (control.captionlessChoice && control.isChoice
-                        && rowHeight > designtokens::choiceBoxHeight)
-                        controlY += (rowHeight
-                                     - designtokens::knobLabelHeight
-                                     - designtokens::choiceBoxHeight) / 2;
-                    control.comp->setBounds (left, controlY, width, controlH);
-                    left = right + rowGap;
-                }
-                rowY += rowHeight + rowGap;
-            }
-        };
-        if (s.toneBlocks.size() >= 1)
-            layoutBlock (s.toneBlocks[0], aegKnobsY);
-        if (s.toneBlocks.size() >= 2)
-            layoutBlock (s.toneBlocks[1], filterKnobsY);
-        return;
     }
 
     // Combined TONE card: sub-blocks laid out on an internal two-column grid.

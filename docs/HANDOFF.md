@@ -149,12 +149,6 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `SCHLAGMockup`-Snapshots weiter **30/30 pixelgleich**; keine Änderung an
   Audio oder Referenz-Hashes (Version war bei diesem Zwischenstand 1.1.1,
   jetzt Release 1.1.2).
-- **AEG + FILTER verschmolzen (28.12.2026, alle Voices):** Spalte 3 zeigt
-  AEG (Heading `AEG`, Kurve, Knoepfe) und FILTER (Heading `FILTER`, Kurve,
-  Knoepfe) in einer gemeinsamen Sektion (`ToneSectionFrame` mit zwei
-  Innentiteln); beide Kurven teilen sich die freie Hoehe bis zur gemeinsamen
-  Unterkante. Farbe/Primary-Status unveraendert. Keine Audio-/Parameter-
-  aenderung; 18 Voice-Snapshots und Landing-Screenshots neu erzeugt.
 - **AEG ueber FILTER (28.12.2026, alle Voices):** Spalte 3 zeigt oben die
   AEG-Karte (Haupt-Huellkurve) und darunter FILTER (Cutoff/Resonance/Drive
   plus Verlauf); beide Karten teilen sich die Resthoehe weiterhin gleichmaessig
