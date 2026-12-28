@@ -12,7 +12,7 @@ Nachzügler). Für die nächste Session: unten mit **"Empfohlene Reihenfolge"** 
 TONE-Titel/Trennlinie); engineabhängige Platzierung (Drum links OSC+FM / rechts MOD+CLICK,
 Snare links OSC+CLICK / rechts MOD, Cymbal/Hi-Hat links OSC+MOD / rechts FM+CLICK) mit
 ausgerichteten zweiten Zeilen (Drum FM=CLICK, Cymbal/Hi-Hat MOD=CLICK); SCOPE/LFO in der unteren
-Reihe; Hi-Hat-OSC-Untertitel `OSC`; KLANG UI API 2 (`klang_ui_legacy`, Pin `b665d15`);
+Reihe; Hi-Hat-OSC-Untertitel `OSC`; KLANG UI API 2 (`klang_ui_legacy`, Pin `5cb52f1`);
 konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken, Landing Page/Screenshots v1.1.1.
 Verifikation: `SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün,
 VST3/CLAP/Standalone Release-Builds.

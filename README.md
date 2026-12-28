@@ -166,7 +166,7 @@ Note-Off handling, CLAP bus wrapper.
 
 - Windows, Visual Studio 18 (MSVC x64) with CMake.
 - JUCE and `clap-juce-extensions` from `external/KLANG/vendor` (pinned KLANG
-  submodule at `b665d15` (UI API 2, `klang_ui_legacy`); override
+  submodule at `5cb52f1` (UI API 2, `klang_ui_legacy`); override
   `-DKLANG_DIR=../KLANG` for local
   KLANG development).
 - KLANG shared UI from `external/KLANG/shared`.

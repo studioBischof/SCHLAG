@@ -125,7 +125,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   unverändert. Hi-Hat-OSC-Untertitel heißt `OSC` (alte HI-HAT-Karte entfernt).
 - **Aktueller Release (**1.1.1**, 28.12.2026):** Kombinierte Ton-Karte (OSC /
   FM / MOD / CLICK) auf allen Voice-Seiten, ausgerichtete zweite Zeilen,
-  KLANG-UI-API-2-Legacy-Theme-Familie (`external/KLANG` Pin `b665d15`),
+  KLANG-UI-API-2-Legacy-Theme-Familie (`external/KLANG` Pin `5cb52f1`),
   konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken und Landing-Page-Politur;
   siehe `docs/RELEASE-NOTES-1.1.1.md`. Vorheriger Release (**1.1**, 25.12.2026):
   Per-Slot-Voice-Engines, Voice-Mixer-Solo, 4-Spalten-Layout/Editor 980×624,
@@ -803,7 +803,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
   `SCHLAGMockup`; Projektversion 1.1.1; nutzt den gepinnten KLANG-Submodul
-  `external/KLANG` (`b665d15`, UI API 2 / `klang_ui_legacy`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
+  `external/KLANG` (`5cb52f1`, UI API 2 / `klang_ui_legacy`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
   `docs/.nojekyll` - Landing Page
   (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.1-Features in den Feature-Boxen)
@@ -840,7 +840,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert
 - Referenzprojekt: `../LXR-02` (Rust-Port, u. a. `src/editor.rs`, `src/editor/*.rs`, `src/entropia.rs`, `engine/lxr_entropia.c`)
 - Designbibliothek: `external/KLANG/shared` (Widgets, DesignTokens, Themes); der
-  Submodul-Pin ist `b665d15` (KLANG UI API 2 / `klang_ui_legacy`)
+  Submodul-Pin ist `5cb52f1` (KLANG UI API 2 / `klang_ui_legacy`)
 
 ---
 

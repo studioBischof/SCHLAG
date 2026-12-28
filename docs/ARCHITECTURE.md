@@ -482,7 +482,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
   werden aus der Engine-Zuordnung aufgebaut (`rebuildVoiceControls`), Copy/Paste/Load Voice unten
   in Spalte 4, Voice-Mixer-Solo-Reihe im Voice-Mixer.
 - KLANG-Widgets (`MacroSixKnob/Choice/Toggle/PushButton/SectionFrame`, `PresetComboBox`) aus
-  `external/KLANG/shared/ui/PolyWidgets.h` bleiben (KLANG-Pin `b665d15`, UI API 2 / `klang_ui_legacy`; vorher `f3ea250`, v1.6.13 + Popup-/
+  `external/KLANG/shared/core/ui/PolyWidgets.h` bleiben (KLANG-Pin `5cb52f1`, UI API 2 / `klang_ui_legacy`; vorher `f3ea250`, v1.6.13 + Popup-/
   Rec-Dot-Fixes); Theme über `klangtheme` + `PluginLookAndFeel.h`
   (`editorLookAndFeel()/applyEditorPalette()/editorUsesNewTheme()`, dort Z. 41/50/85) mit
   `KLANG_NEW_THEME=1` (wie im Mockup-CMake 36–43).
@@ -1200,7 +1200,7 @@ Screenshots und in die Feature-Boxen eingearbeiteten v1.1-Features. Danach **Rel
 (28.12.2026): kombinierte titellose Ton-Karte über Spalten 1+2 mit Untertiteln `OSC`/`FM`/`MOD`/
 `CLICK` (Drum OSC+FM / MOD+CLICK, Snare OSC+CLICK / MOD, Cymbal+Hi-Hat OSC+MOD / FM+CLICK;
 zweite Zeilen ausgerichtet), SCOPE/LFO in unterer Reihe, Hi-Hat-OSC-Untertitel `OSC`, KLANG
-UI API 2 (`klang_ui_legacy`, Pin `b665d15`), konsistente Pfeil-Cursor und gerahmte
+UI API 2 (`klang_ui_legacy`, Pin `5cb52f1`), konsistente Pfeil-Cursor und gerahmte
 SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.1.1.md`.
 
 ---

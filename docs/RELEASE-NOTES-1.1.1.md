@@ -44,8 +44,10 @@ the LXR-02 firmware DSP engine, presets and patterns are unchanged.
   `FILTER`/`AEG` remain in column 3 and `<VOICE> MIX`/`VOICE MIXER` in column 4
   at the established 980 x 624 base size.
 - **Under the hood / polish since 1.1:** KLANG UI API 2 with the explicit
-  `klang_ui_legacy` theme family (submodule pin `b665d15`), consistent arrow
-  cursors across editor controls, rimmed sequencer detail bars, and updated
+  `klang_ui_legacy` theme family (submodule pin `5cb52f1`, including the
+  physically separated `shared/core`, `shared/film` and `shared/legacy` UI
+  kit), consistent arrow cursors across editor controls, aligned Drum click
+  dropdown / Velo>Vol toggle rows, rimmed sequencer detail bars, and updated
   landing-page/screenshot copy. The `--hihat` regression test now checks the
   combined tone card and AEG geometry.
 
@@ -56,10 +58,10 @@ the LXR-02 firmware DSP engine, presets and patterns are unchanged.
   headless modes/idle scenarios, audio safety, smoke, seq), including the
   updated `--hihat` voice-page layout test.
 - Release builds: VST3, CLAP and Standalone built with the pinned KLANG commit
-  `b665d15` (UI API 2 / `klang_ui_legacy`); 30 mockup snapshots and the three
+  `5cb52f1` (UI API 2 / `klang_ui_legacy`); 30 mockup snapshots and the three
   landing-page screenshots refreshed.
-- SHA-256 (`SCHLAG-1.1.1-win64.zip`, 13,808,216 bytes):
-  `B881353F63DC8E09FB8243BDFD9493FC3DD635B89C1CB5867FF97AEF53F8EC81`
+- SHA-256 (`SCHLAG-1.1.1-win64.zip`, 14,289,417 bytes):
+  `792C0556F658E755FB3D38C699DF838C46866767F337A2EA5DBDA3FEB18BDF9B`
 
 ## Credits & licence
 
