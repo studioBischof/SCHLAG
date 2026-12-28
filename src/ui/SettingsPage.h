@@ -10,6 +10,7 @@
 
 #include "PolyWidgets.h"
 #include "SchlagLayout.h"
+#include "GithubUpdateCheck.h"
 
 class CreditsText : public juce::Component
 {
@@ -23,6 +24,8 @@ private:
     juce::StringArray lines;
     juce::StringArray licenseLines;
     polyui::MacroSixLinkLabel githubLink;
+    polyui::MacroSixLinkLabel updateLabel;
+    klangupdate::GithubUpdateChecker updateChecker;
 };
 
 // Settings page: theme switch, per-voice output routing, MIDI input mapping,
@@ -40,11 +43,15 @@ public:
                  std::function<void()> onImportLxr01In = {},
                  std::function<void()> onScanSamplesIn = {},
                  bool initialVoiceViewFollow = false,
-                 std::function<void(bool)> onVoiceViewFollowSelected = {});
+                 std::function<void(bool)> onVoiceViewFollowSelected = {},
+                 bool initialMcpEnabled = false,
+                 std::function<juce::String(bool)> onMcpEnabledSelected = {});
 
     void setThemeIndex(int index);
     void setAnimationMode(int mode);
     void setVoiceViewFollow(bool enabled);
+    void setMcpState(bool enabled, const juce::String& statusText,
+                     const juce::String& copyUrl = {});
     void paint(juce::Graphics& g) override;
 
 private:
@@ -64,6 +71,8 @@ private:
     std::function<void()> onImportLxr01;
     std::function<void()> onScanSamples;
     std::function<void(bool)> onVoiceViewFollow;
+    std::function<juce::String(bool)> onMcpEnabled;
+    juce::String mcpCopyUrl { "http://127.0.0.1:61171/mcp" };
     polyui::MacroSixPushButton darkButton { "DARK" };
     polyui::MacroSixPushButton midDarkButton { "MID-DARK" };
     polyui::MacroSixPushButton creamButton { "CREAM" };
@@ -76,6 +85,9 @@ private:
     polyui::MacroSixPushButton importFolderButton { "IMPORT FOLDER" };
     polyui::MacroSixPushButton importLxr01Button { "IMPORT LXR-01" };
     polyui::MacroSixPushButton scanSamplesButton { "SCAN SAMPLE FOLDER" };
+    polyui::MacroSixPushButton mcpOffButton { "Off" };
+    polyui::MacroSixPushButton mcpOnButton { "On" };
+    polyui::MacroSixPushButton mcpCopyButton { "Copy URL" };
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceStereoButtons;
     std::array<std::unique_ptr<polyui::MacroSixPushButton>, 6> voiceAltButtons;
     std::array<std::unique_ptr<juce::Label>, 6> voiceRowLabels;
@@ -91,6 +103,7 @@ private:
         sampleImportLabel;
     juce::Label midiStartLabel, midiLayoutLabel, midiNote, midiLayoutNote;
     juce::Label midiOutLabel;
+    juce::Label mcpStatusLabel, mcpHintLabel;
     std::unique_ptr<polyui::MacroSixPushButton> midiOutToggle;
     juce::Label importNote;
     std::unique_ptr<juce::ParameterAttachment> startNoteAttachment;

@@ -22,6 +22,7 @@
 #include "SafetyStage.h"
 
 struct MockParamDef;
+class SchlagMcp;
 
 class SchlagAudioProcessor : public juce::AudioProcessor,
                              public SchlagController,
@@ -134,6 +135,15 @@ public:
     // Trigger a voice from the UI (pads / tests).
     void triggerVoice (int voice, uint8_t velocity = 100);
 
+    // Local MCP server (Settings -> MCP SERVER). Owned by the processor so it
+    // keeps running while the editor window is closed.
+    bool setMcpEnabled (bool enabled);
+    bool isMcpRunning() const;
+    juce::String getMcpStatusText() const;
+    juce::String getMcpUrl() const;
+    void injectMcpMidiMessage (const juce::MidiMessage& message,
+                               int sampleOffset = 0);
+
     double getHostSampleRate() const { return currentSampleRate.load (std::memory_order_acquire); }
 
 private:
@@ -186,6 +196,10 @@ private:
 
     juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState apvts;
+
+    std::unique_ptr<SchlagMcp> mcp;
+    juce::CriticalSection mcpMidiLock;
+    juce::MidiBuffer mcpPendingMidi;
 
     schlag::PatternModel patternModel;
     schlag::PresetManager presetManager;

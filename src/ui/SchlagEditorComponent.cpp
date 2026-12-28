@@ -1767,7 +1767,29 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
             if (controller != nullptr)
                 schlag::writeGuiStateProperty ("voiceViewFollowsMidi", enabled ? 1 : 0);
            #endif
+        },
+        controller != nullptr && controller->isMcpRunning(),
+        [this](bool enabled) -> juce::String
+        {
+            if (controller != nullptr)
+                controller->setMcpEnabled (enabled);
+
+            if (settingsPage != nullptr)
+                settingsPage->setMcpState (
+                    controller != nullptr && controller->isMcpRunning(),
+                    controller != nullptr ? controller->getMcpStatusText()
+                                          : juce::String(),
+                    controller != nullptr ? controller->getMcpUrl()
+                                          : juce::String());
+            return {};
         });
+    if (settingsPage != nullptr)
+        settingsPage->setMcpState (
+            controller != nullptr && controller->isMcpRunning(),
+            controller != nullptr ? controller->getMcpStatusText()
+                                  : juce::String(),
+            controller != nullptr ? controller->getMcpUrl()
+                                  : juce::String());
     addChildComponent(*settingsPage);
     settingsPage->setBounds(designtokens::edgeMargin, kBodyTop,
                             kContentRight - designtokens::edgeMargin, kBodyHeight);

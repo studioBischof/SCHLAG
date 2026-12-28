@@ -2,6 +2,8 @@
 
 #include "model/GuiState.h"
 
+#include <cmath>
+
 using namespace juce;
 using namespace klangtheme;
 using namespace polyui;
@@ -61,11 +63,18 @@ private:
 
 CreditsText::CreditsText()
 {
+   #if defined (SCHLAG_VERSION_STRING)
+    const juce::String versionLine =
+        juce::String ("SCHLAG v") + SCHLAG_VERSION_STRING;
+   #else
+    const juce::String versionLine = "SCHLAG v1.1.3";
+   #endif
+
     lines = {
-        "SCHLAG v1.1.2",
+        versionLine,
         " ",
         "",
-        "THANKS TO THE OPEN SOURCE FROM",
+        "THANKS TO THE OPEN SOURCES FROM",
         "Erica Synths - LXR-02 firmware (GPL-3.0)",
         "Brendan Clarke - LXR Catalyst Edition firmware",
         "ELABS RLX / EntropiaLabs - original LXR-02 port",
@@ -96,11 +105,65 @@ CreditsText::CreditsText()
     };
     addAndMakeVisible(githubLink);
     githubLink.setBounds(0, 17, 332, 16);
+
+    // GitHub update notice shown next to the version line (clickable to the
+    // project landing page) when a newer release is available.
+    updateLabel.setFont(Font(klangfont::options(10.5f, Font::plain)));
+    updateLabel.setColour(Label::textColourId, polytheme::accent);
+    updateLabel.setBorderSize(BorderSize<int>(0));
+    updateLabel.setJustificationType(Justification::centredLeft);
+    updateLabel.setTooltip("Open SCHLAG landing page");
+    updateLabel.onClick = []
+    {
+        URL("https://studiobischof.github.io/SCHLAG/").launchInDefaultBrowser();
+    };
+    updateLabel.setVisible(false);
+    addAndMakeVisible(updateLabel);
+    updateLabel.setVisible(false);
+
+    {
+        juce::Component::SafePointer<CreditsText> safeThis(this);
+        updateChecker.check(
+            "studioBischof/SCHLAG",
+            versionLine.fromFirstOccurrenceOf("v", false, false),
+            [safeThis](const juce::String& latestTag)
+            {
+                if (safeThis == nullptr)
+                    return;
+
+                safeThis->updateLabel.setText(
+                    juce::String(juce::CharPointer_UTF8(
+                        "\xE2\x80\x93 an update is available on GitHub: "))
+                        + latestTag,
+                    dontSendNotification);
+                safeThis->updateLabel.setVisible(true);
+                safeThis->resized();
+                safeThis->repaint();
+            });
+    }
 }
 
 void CreditsText::resized()
 {
     const int w = getWidth();
+    const Font versionFont(klangfont::options(11.5f, Font::bold));
+    const int versionWidth = (int) std::ceil(
+        GlyphArrangement::getStringWidth(versionFont, lines[0]));
+
+    if (updateLabel.isVisible() && updateLabel.getText().isNotEmpty())
+    {
+        const int updateWidth = jmin(
+            jmax(0, w - versionWidth - 8),
+            (int) std::ceil(GlyphArrangement::getStringWidth(
+                updateLabel.getFont(), updateLabel.getText()))
+                + 4);
+        updateLabel.setBounds(versionWidth + 8, 0, updateWidth, 16);
+    }
+    else
+    {
+        updateLabel.setBounds(0, 0, 0, 0);
+    }
+
     if (w >= 630)
         githubLink.setBounds(0, 17, 332, 16);
     else if (w >= 360)
@@ -112,33 +175,39 @@ void CreditsText::resized()
 void CreditsText::paint(Graphics& g)
 {
     const auto paintColumn = [&g](const StringArray& text, int x, int width,
-                                  int lineStep, int startY = 0,
-                                  float baseSize = 10.5f)
+                                  int lineStep, int startY,
+                                  float baseSize, int startIndex = 0)
     {
         int y = startY;
-        for (int i = 0; i < text.size(); ++i)
+        for (int i = startIndex; i < text.size(); ++i)
         {
             const auto& line = text[i];
             const bool heading = line.isNotEmpty() && line == line.toUpperCase();
-            const bool first = i == 0;
-            g.setFont(Font(klangfont::options(first ? baseSize + 1.0f : baseSize,
-                                              (first || heading) ? Font::bold
-                                                                 : Font::plain)));
-            g.setColour(first ? color::text::primaryWhite
-                              : (heading ? color::text::labelGray
-                                         : color::text::mutedGray));
+            g.setFont(Font(klangfont::options(baseSize,
+                                              heading ? Font::bold
+                                                      : Font::plain)));
+            g.setColour(heading ? color::text::labelGray
+                                : color::text::mutedGray);
             g.drawText(line, x, y, width, 16,
                        Justification::centredLeft, false);
             y += line.isEmpty() ? 8 : lineStep;
         }
     };
 
+    // Version line spans the full card width so the optional update notice can
+    // sit right next to it without colliding with the license column.
+    const Font versionFont(klangfont::options(11.5f, Font::bold));
+    g.setFont(versionFont);
+    g.setColour(color::text::primaryWhite);
+    g.drawText(lines[0], 0, 0, getWidth(), 16,
+               Justification::centredLeft, false);
+
     const int w = getWidth();
     if (w < 360)
     {
         // Narrow single-column card: stack both blocks with a smaller size.
-        paintColumn(lines, 0, w, 15, 0, 9.0f);
-        paintColumn(licenseLines, 0, w, 17, 146, 9.0f);
+        paintColumn(lines, 0, w, 15, 18, 9.0f, 1);
+        paintColumn(licenseLines, 0, w, 17, 150, 9.0f);
         return;
     }
 
@@ -147,16 +216,16 @@ void CreditsText::paint(Graphics& g)
         // Medium two-column card (CREDITS under GENERAL/IMPORT): two equal
         // columns with the smaller 9 pt size so every line fits.
         const int colW = (w - 8) / 2;
-        paintColumn(lines, 0, colW, 15, 0, 9.0f);
-        paintColumn(licenseLines, colW + 8, colW, 17, 0, 9.0f);
+        paintColumn(lines, 0, colW, 15, 18, 9.0f, 1);
+        paintColumn(licenseLines, colW + 8, colW, 17, 18, 9.0f);
         return;
     }
 
     // The left column has one more line (Björn's credit); 15 px line steps
     // keep the heading clear of the clickable GitHub link while all six
     // credits still fit inside the card.
-    paintColumn(lines, 0, 332, 15);
-    paintColumn(licenseLines, 348, 332, 17);
+    paintColumn(lines, 0, 332, 15, 18, 10.5f, 1);
+    paintColumn(licenseLines, 348, 332, 17, 18, 10.5f);
 }
 
 SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
@@ -170,7 +239,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
                            std::function<void()> onImportLxr01In,
                            std::function<void()> onScanSamplesIn,
                            bool initialVoiceViewFollow,
-                           std::function<void(bool)> onVoiceViewFollowSelected)
+                           std::function<void(bool)> onVoiceViewFollowSelected,
+                           bool initialMcpEnabled,
+                           std::function<juce::String(bool)> onMcpEnabledSelected)
     : apvts(state),
       onTheme(std::move(onThemeSelected)),
       onAnimation(std::move(onAnimationModeSelected)),
@@ -179,7 +250,8 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
       onImportFolder(std::move(onImportFolderIn)),
       onImportLxr01(std::move(onImportLxr01In)),
       onScanSamples(std::move(onScanSamplesIn)),
-      onVoiceViewFollow(std::move(onVoiceViewFollowSelected))
+      onVoiceViewFollow(std::move(onVoiceViewFollowSelected)),
+      onMcpEnabled(std::move(onMcpEnabledSelected))
 {
     // Four-column settings layout (224 px columns): GENERAL, IMPORT,
     // OUTPUT ROUTING and MIDI across the top row; CREDITS sits below
@@ -519,6 +591,60 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         };
     }
 
+    // Own MCP SERVER section directly below the MIDI card. Local HTTP
+    // endpoint for AI control with Off/On switch, Copy URL and status line.
+    auto* mcpCard = addCard("MCP SERVER", 480, 336, 224, 164);
+    setupSegment(mcpOffButton, "Off", 0, 2, 10.0f);
+    setupSegment(mcpOnButton, "On", 1, 2, 10.0f);
+    setupSmall(mcpCopyButton, "Copy URL");
+    mcpCard->addAndMakeVisible(mcpOffButton);
+    mcpCard->addAndMakeVisible(mcpOnButton);
+    mcpCard->addAndMakeVisible(mcpCopyButton);
+    mcpOffButton.setBounds(12, 42, 56, 28);
+    mcpOnButton.setBounds(68, 42, 56, 28);
+    mcpCopyButton.setBounds(132, 42, 80, 28);
+    mcpCopyButton.setTooltip("Copy the MCP server URL to the clipboard");
+    mcpOffButton.setTooltip("MCP server off - no AI control");
+    mcpOnButton.setTooltip("Start the local MCP server for AI control");
+    mcpCopyButton.onClick = [this]
+    {
+        if (mcpCopyUrl.isNotEmpty())
+            SystemClipboard::copyTextToClipboard(mcpCopyUrl);
+
+        mcpCopyButton.flashFor(120);
+    };
+    mcpOffButton.onClick = [this]
+    {
+        if (onMcpEnabled)
+            onMcpEnabled(false);
+        else
+            setMcpState(false, {});
+    };
+    mcpOnButton.onClick = [this]
+    {
+        if (onMcpEnabled)
+            onMcpEnabled(true);
+        else
+            setMcpState(false, {});
+    };
+
+    mcpStatusLabel.setFont(Font(klangfont::options(8.5f)));
+    mcpStatusLabel.setColour(Label::textColourId, color::text::mutedGray);
+    mcpStatusLabel.setJustificationType(Justification::centredLeft);
+    mcpStatusLabel.setInterceptsMouseClicks(false, false);
+    mcpCard->addAndMakeVisible(mcpStatusLabel);
+    mcpStatusLabel.setBounds(12, 80, 200, 16);
+
+    mcpHintLabel.setText("Local HTTP endpoint for AI control.\nCopy the URL into your MCP client.",
+                         dontSendNotification);
+    mcpHintLabel.setFont(Font(klangfont::options(9.0f)));
+    mcpHintLabel.setColour(Label::textColourId, color::text::mutedGray);
+    mcpHintLabel.setJustificationType(Justification::centredLeft);
+    mcpHintLabel.setInterceptsMouseClicks(false, false);
+    mcpCard->addAndMakeVisible(mcpHintLabel);
+    mcpHintLabel.setBounds(12, 104, 200, 32);
+    setMcpState(initialMcpEnabled, {});
+
     // Credits below GENERAL/IMPORT, spanning columns 1-2 (two text columns).
     auto* creditsCard = addCard("CREDITS", 0, 260, 464, 240);
     creditsCard->addAndMakeVisible(credits);
@@ -554,6 +680,23 @@ void SettingsPage::setVoiceViewFollow(bool enabled)
 {
     voiceFollowButton.setToggleState(enabled, dontSendNotification);
     voiceFollowButton.repaint();
+}
+
+void SettingsPage::setMcpState(bool enabled, const juce::String& statusText,
+                               const juce::String& copyUrl)
+{
+    if (copyUrl.isNotEmpty())
+        mcpCopyUrl = copyUrl;
+
+    mcpOffButton.setToggleState(! enabled, dontSendNotification);
+    mcpOnButton.setToggleState(enabled, dontSendNotification);
+    mcpOffButton.repaint();
+    mcpOnButton.repaint();
+    mcpStatusLabel.setText(statusText, dontSendNotification);
+    mcpStatusLabel.setColour(Label::textColourId,
+                             enabled ? polytheme::accent
+                                     : color::text::mutedGray);
+    mcpStatusLabel.repaint();
 }
 
 void SettingsPage::paint(Graphics& g)

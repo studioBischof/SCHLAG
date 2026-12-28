@@ -11,14 +11,14 @@ system (`external/KLANG/shared`) and the design decisions in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The full reference manual is
 [`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md).
 
-Current release: **v1.1.2** - Windows x64 download
-[`SCHLAG-1.1.2-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.2/SCHLAG-1.1.2-win64.zip)
+Current release: **v1.1.3** - Windows x64 download
+[`SCHLAG-1.1.3-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.3/SCHLAG-1.1.3-win64.zip)
 (VST3, CLAP, Standalone; release notes in
-[`docs/RELEASE-NOTES-1.1.2.md`](docs/RELEASE-NOTES-1.1.2.md)).
+[`docs/RELEASE-NOTES-1.1.3.md`](docs/RELEASE-NOTES-1.1.3.md)).
 
 ## Status
 
-v1.1.2 is the current stable release. Core features implemented and verified:
+v1.1.3 is the current stable release. Core features implemented and verified:
 
 - **Per-slot voice engines:** each of the six voice slots can run **Drum**,
   **Snare**, **Cymbal** or **Hi-Hat**, with multiple slots sharing the same
@@ -181,7 +181,7 @@ Note-Off handling, CLAP bus wrapper.
 
 - Windows, Visual Studio 18 (MSVC x64) with CMake.
 - JUCE and `clap-juce-extensions` from `external/KLANG/vendor` (pinned KLANG
-  submodule at `9065e5f` (KLANG v1.7.2, UI API 2, `schlag_ui`); override
+  submodule at `0f66aba` (KLANG v1.7.3, UI API 2, `schlag_ui`); override
   `-DKLANG_DIR=../KLANG` for local
   KLANG development).
 - KLANG shared UI from `external/KLANG/shared`.
@@ -300,6 +300,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
   `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
   `docs/ARCHITECTURE.md` - architecture spec, decisions and status;
   `docs/ROADMAP.md` - current open points / next-session plan;
+  `docs/RELEASE-NOTES-1.1.3.md` - release notes for 1.1.3;
   `docs/RELEASE-NOTES-1.1.2.md` - release notes for 1.1.2;
   `docs/RELEASE-NOTES-1.1.1.md` - release notes for 1.1.1;
   `docs/RELEASE-NOTES-1.1.md` - release notes for 1.1;

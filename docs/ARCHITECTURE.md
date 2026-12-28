@@ -542,7 +542,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 ### CMake-Struktur (im SCHLAG-Repo)
 
 ```
-cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1.2 LANGUAGES C CXX)
+cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1.3 LANGUAGES C CXX)
 C++20, MSVC /Zc:__cplusplus, /Gy (Release), _USE_MATH_DEFINES
 option(SCHLAG_CLAP "Build CLAP" OFF)
 

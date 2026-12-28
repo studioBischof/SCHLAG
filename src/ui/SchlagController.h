@@ -98,4 +98,10 @@ public:
 
     // "I feel lucky": randomize the six voices' sound parameters.
     virtual void randomizeKit (uint32_t /*seed*/) {}
+
+    // Local MCP server (Settings -> MCP SERVER).
+    virtual bool setMcpEnabled (bool /*enabled*/) { return false; }
+    virtual bool isMcpRunning() const { return false; }
+    virtual juce::String getMcpStatusText() const { return {}; }
+    virtual juce::String getMcpUrl() const { return {}; }
 };

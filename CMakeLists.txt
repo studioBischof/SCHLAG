@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SCHLAGMockup VERSION 1.1.2 LANGUAGES C CXX)
+project(SCHLAGMockup VERSION 1.1.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -131,6 +131,7 @@ target_compile_definitions(SCHLAGMockup PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
+    SCHLAG_VERSION_STRING="${PROJECT_VERSION}"
 )
 
 target_link_libraries(SCHLAGMockup PRIVATE
@@ -312,6 +313,7 @@ option(SCHLAG_CLAP "Also build the CLAP format (SCHLAG_CLAP target)" OFF)
 set(SCHLAG_SHARED_SOURCES
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/McpControl.cpp
     src/SchlagParameters.cpp
     src/engine/LxrEngine.cpp
     src/engine/LxrResampler.cpp
@@ -337,6 +339,7 @@ set(SCHLAG_SHARED_DEFINES
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
     JUCE_VST3_CAN_REPLACE_VST2=0
+    SCHLAG_VERSION_STRING="${PROJECT_VERSION}"
 )
 
 if (SCHLAG_CLAP)

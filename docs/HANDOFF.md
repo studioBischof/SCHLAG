@@ -14,6 +14,17 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Umgesetzt ist ein **VST3/CLAP/Standalone-Plugin** mit realer LXR-02-C-Engine, APVTS, Sequencer,
   Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
   Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
+- **MCP-Server & Update-Hinweis (28.12.2026):** Settings hat unterhalb der
+  `MIDI`-Karte eine eigene Section `MCP SERVER` (Off/On, `Copy URL`
+  `http://127.0.0.1:61171/mcp`, Statuszeile); Schalter `mcpEnabled` in
+  `Documents/SCHLAG/ui/gui-state.json`, lokaler Streamable-HTTP-Server
+  (127.0.0.1:61171, Endpunkt `/mcp`) mit Tools für Info, Parameter, Presets,
+  Pattern-Projekte/Patterns/Mutes, Voice-Trigger, Transport/Recording und
+  Noten. `CREDITS` zeigt bei neuerer GitHub-Version
+  (`studioBischof/SCHLAG`) neben der Versionszeile den klickbaren Hinweis
+  `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4` → `https://studiobischof.github.io/SCHLAG/`.
+  `tools/run-checks.ps1` hat jetzt **26 Gates** inkl. `--check-mcp`
+  (Unit-Tests unverändert).
 - **TR-Patches (23.12.2026):** Die Fabrik-Sample-Liste enthält zusätzlich die 16
   Samples von Björn Fogelbergs TR-707/808/909-Patchset (`presets/samples/TR-Patches/`,
   eingebettet nach den 9 Catalyst-WAVs → Sample-Indizes 9..24 bzw. Wellenwerte 15..30).
@@ -693,7 +704,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
     - `SCHLAG v1.1.2`
     - klickbarer Projekt-Link `https://github.com/studioBischof/SCHLAG` (eigene Projektseite;
       öffnet GitHub im Standardbrowser, Tooltip `Open SCHLAG on GitHub`; Landing Page `docs/index.html`)
-    - `THANKS TO THE OPEN SOURCE FROM`
+    - `THANKS TO THE OPEN SOURCES FROM`
     - `Erica Synths - LXR-02 firmware (GPL-3.0)`
     - `Brendan Clarke - LXR Catalyst Edition firmware`
     - `ELABS RLX / EntropiaLabs - original LXR-02 port`
@@ -846,8 +857,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `lxr_engine.dll`), `tools/compare_snapshots.ps1` – Generatoren/Snapshot-Gate
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
-  `SCHLAGMockup`; Projektversion 1.1.2; nutzt den gepinnten KLANG-Submodul
-  `external/KLANG` (`9065e5f`, KLANG v1.7.2, UI API 2 / `schlag_ui`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
+  `SCHLAGMockup`; Projektversion 1.1.3; nutzt den gepinnten KLANG-Submodul
+  `external/KLANG` (`0f66aba`, KLANG v1.7.3, UI API 2 / `schlag_ui`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
   `docs/.nojekyll` - Landing Page
   (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.2-Features in den Feature-Boxen inkl. ALLY)
@@ -916,7 +927,7 @@ Hinweise:
 - Testmodi: `SCHLAGRender --seqedit`, `--engines`, `--presets`, `--multiinstance`, `--graphs`,
   `--skipbench`, `--import-lxr01 <folder> [subfolder]` sowie die übrigen `SCHLAGRender`-Modi inkl.
   `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks);
-  `tools/run-checks.ps1` bündelt **25 Gates** (21 Headless-Modi/Idle-Szenarien inkl. `--audit-interaction`); Editor
+  `tools/run-checks.ps1` bündelt **26 Gates** (21 Headless-Modi/Idle-Szenarien inkl. `--audit-interaction` sowie `--check-mcp`); Editor
   **980×624** (`--resize`: 735×468..1960×1248, Aspect 980/624); VST3/CLAP/Standalone nach den
   v1.1.2-Änderungen neu gebaut/deployt; Snapshots: kombinierte Ton-Karte, 1-Bar-SEQ quadratisch, 4-Bar volle Zeilenhöhe,
   keine Undo/Redo-Buttons, NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche

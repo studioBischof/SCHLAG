@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 
+#include "McpControl.h"
+
 #include "PluginEditor.h"
 #include "SchlagData.h"
 #include "SchlagParameters.h"
@@ -235,12 +237,46 @@ SchlagAudioProcessor::SchlagAudioProcessor()
     }
 
     apvts.addParameterListener ("morphKitA", this);
+
+    mcp = std::make_unique<SchlagMcp> (*this);
+   #if ! defined (SCHLAG_DISABLE_SAVED_UI_SETTINGS)
+    if (schlag::loadGuiStateInt ("mcpEnabled", 0) != 0)
+        mcp->setEnabled (true);
+   #endif
 }
 
 SchlagAudioProcessor::~SchlagAudioProcessor()
 {
     cancelPendingUpdate();
     apvts.removeParameterListener ("morphKitA", this);
+    mcp.reset();
+}
+
+bool SchlagAudioProcessor::setMcpEnabled (bool enabled)
+{
+    return mcp != nullptr && mcp->setEnabled (enabled);
+}
+
+bool SchlagAudioProcessor::isMcpRunning() const
+{
+    return mcp != nullptr && mcp->isEnabled();
+}
+
+juce::String SchlagAudioProcessor::getMcpStatusText() const
+{
+    return mcp != nullptr ? mcp->getStatusText() : juce::String();
+}
+
+juce::String SchlagAudioProcessor::getMcpUrl() const
+{
+    return mcp != nullptr ? mcp->getUrl() : juce::String();
+}
+
+void SchlagAudioProcessor::injectMcpMidiMessage (const juce::MidiMessage& message,
+                                                 int sampleOffset)
+{
+    const juce::ScopedLock lock (mcpMidiLock);
+    mcpPendingMidi.addEvent (message, juce::jmax (0, sampleOffset));
 }
 
 bool SchlagAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -742,6 +778,21 @@ void SchlagAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     {
         buffer.clear();
         return;
+    }
+
+    // Merge MIDI injected through the MCP tools (note_on/note_off/all_notes_off).
+    {
+        const juce::ScopedTryLock lock (mcpMidiLock);
+
+        if (lock.isLocked() && ! mcpPendingMidi.isEmpty())
+        {
+            for (const auto metadata : mcpPendingMidi)
+                midiMessages.addEvent (metadata.getMessage(),
+                                       juce::jlimit (0, numSamples - 1,
+                                                     metadata.samplePosition));
+
+            mcpPendingMidi.clear();
+        }
     }
 
     if (forceSync.exchange (false, std::memory_order_acq_rel))

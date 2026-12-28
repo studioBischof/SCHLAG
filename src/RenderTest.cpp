@@ -49,6 +49,7 @@
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "McpControl.h"
 #include "SchlagData.h"
 #include "SchlagParameters.h"
 #include "AudioSafetyLimits.h"
@@ -8395,6 +8396,163 @@ int runInteractionAudit (const juce::String& dumpPath = {})
     return errors;
 }
 
+int runMcpTest()
+{
+    bool ok = true;
+    const auto check = [&ok] (bool condition, const char* label)
+    {
+        if (! condition)
+        {
+            ok = false;
+            std::cout << "FAIL " << label << "\n";
+        }
+    };
+
+    auto proc = std::make_unique<SchlagAudioProcessor>();
+    SchlagMcp mcp (*proc);
+
+    auto call = [&mcp] (const char* name, const char* json)
+    {
+        return mcp.handleToolForTests (name, juce::JSON::parse (json));
+    };
+
+    auto r = call ("get_info", "{}");
+    check (! r.isError && r.structured["product"].toString() == "SCHLAG",
+           "schlag get_info");
+
+    r = call ("list_parameters", "{\"filter\":\"p88\"}");
+    const auto* params = r.structured["parameters"].getArray();
+    check (! r.isError && params != nullptr && params->size() >= 1,
+           "schlag list_parameters filter");
+
+    r = call ("set_parameter", "{\"id\":\"p88\",\"value\":90}");
+    check (! r.isError && (bool) r.structured["ok"]
+               && std::abs (proc->getAPVTS().getRawParameterValue ("p88")->load()
+                            - 90.0f) < 1.0f,
+           "schlag set_parameter p88");
+
+    r = call ("set_parameters",
+              "{\"parameters\":{\"masterVolume\":75,\"p50\":110}}");
+    check (! r.isError && (bool) r.structured["ok"]
+               && std::abs (proc->getAPVTS().getRawParameterValue ("masterVolume")->load()
+                            - 75.0f) < 1.0f,
+           "schlag set_parameters batch");
+
+    r = call ("list_presets", "{}");
+    const auto* presets = r.structured["presets"].getArray();
+    check (! r.isError && presets != nullptr && presets->size() > 0
+               && (int) r.structured["count"] >= 135,
+           "schlag list_presets");
+
+    r = call ("load_preset", "{\"name\":\"Init Kit\"}");
+    check (! r.isError && (bool) r.structured["loaded"],
+           "schlag load_preset Init Kit");
+
+    r = call ("list_pattern_projects", "{}");
+    check (! r.isError && r.structured["projects"].getArray() != nullptr
+               && (int) r.structured["count"] > 0,
+           "schlag list_pattern_projects");
+
+    r = call ("get_pattern", "{\"index\":0}");
+    check (! r.isError && r.structured["tracks"].getArray() != nullptr
+               && r.structured["tracks"].getArray()->size() == 7,
+           "schlag get_pattern");
+
+    r = call ("set_pattern_step",
+              "{\"pattern\":5,\"track\":0,\"step\":8,\"on\":true,"
+              "\"velocity\":111,\"note\":48,\"prob\":85,\"flam\":2,"
+              "\"shift\":1,\"dest1\":37,\"value1\":64}");
+    check (! r.isError && (bool) r.structured["changed"]
+               && (bool) r.structured["stepData"]["on"]
+               && (int) r.structured["stepData"]["velocity"] == 111
+               && (int) r.structured["stepData"]["note"] == 48
+               && (int) r.structured["stepData"]["prob"] == 85
+               && r.structured["stepData"]["dest"].getArray() != nullptr
+               && r.structured["stepData"]["dest"].getArray()->size() == 2
+               && (int) r.structured["stepData"]["dest"].getArray()
+                      ->getReference (0)
+                      == 37,
+           "schlag set_pattern_step");
+
+    r = call ("get_pattern", "{\"index\":5}");
+    if (! r.isError && r.structured["tracks"].getArray() != nullptr
+        && r.structured["tracks"].getArray()->size() == 7)
+    {
+        const auto& track0 =
+            (*r.structured["tracks"].getArray()) [0];
+        const auto& step8 = (*track0["steps"].getArray()) [8];
+        check ((bool) step8["on"]
+                   && (int) step8["velocity"] == 111
+                   && (int) step8["note"] == 48,
+               "schlag set_pattern_step persisted in get_pattern");
+    }
+    else
+    {
+        check (false, "schlag get_pattern after step edit");
+    }
+
+    r = call ("set_pattern_track",
+              "{\"pattern\":5,\"track\":2,\"length\":12,"
+              "\"euclid\":{\"length\":12,\"steps\":5,\"rotation\":1}}");
+    check (! r.isError && (bool) r.structured["changed"]
+               && (int) r.structured["length"] == 12
+               && r.structured["onSteps"].getArray() != nullptr
+               && r.structured["onSteps"].getArray()->size() == 5,
+           "schlag set_pattern_track euclid");
+
+    r = call ("set_pattern",
+              "{\"pattern\":5,\"action\":\"transpose\",\"semitones\":12}");
+    check (! r.isError && r.structured["summary"].isObject(),
+           "schlag set_pattern transpose");
+
+    r = call ("set_pattern", "{\"pattern\":5,\"action\":\"shuffle\",\"value\":20}");
+    check (! r.isError
+               && (int) r.structured["summary"]["shuffle"] == 20,
+           "schlag set_pattern shuffle");
+
+    r = call ("set_active_pattern", "{\"index\":3,\"immediate\":true}");
+    check (! r.isError && (int) r.structured["requested"] == 3,
+           "schlag set_active_pattern");
+
+    r = call ("get_mutes", "{}");
+    check (! r.isError && r.structured["tracks"].getArray() != nullptr
+               && r.structured["tracks"].getArray()->size() == 7,
+           "schlag get_mutes");
+
+    r = call ("set_track_mute", "{\"track\":4,\"muted\":true}");
+    check (! r.isError && (bool) r.structured["muted"]
+               && proc->isTrackMuted (4),
+           "schlag set_track_mute");
+
+    r = call ("set_transport_playing", "{\"playing\":true}");
+    check (! r.isError && proc->isTransportPlaying(),
+           "schlag set_transport_playing");
+
+    r = call ("set_recording", "{\"on\":true}");
+    check (! r.isError && proc->isRecording(),
+           "schlag set_recording");
+
+    r = call ("trigger_voice", "{\"voice\":2,\"velocity\":99}");
+    check (! r.isError && (bool) r.structured["triggered"]
+               && (int) r.structured["voice"] == 2,
+           "schlag trigger_voice");
+
+    r = call ("note_on", "{\"note\":36,\"velocity\":100}");
+    check (! r.isError && (bool) r.structured["sent"],
+           "schlag note_on");
+
+    r = call ("note_off", "{\"note\":36}");
+    check (! r.isError && (bool) r.structured["sent"],
+           "schlag note_off");
+
+    r = call ("all_notes_off", "{}");
+    check (! r.isError && (bool) r.structured["ok"],
+           "schlag all_notes_off");
+
+    std::cout << "schlag mcp check " << (ok ? "OK" : "FAILED") << "\n";
+    return ok ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
@@ -8409,6 +8567,9 @@ int main (int argc, char** argv)
 
     if (mode == "--graphs")
         return runGraphsTest();
+
+    if (mode == "--check-mcp")
+        return runMcpTest();
 
     if (mode == "--smoke")
     {

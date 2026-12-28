@@ -15,6 +15,17 @@ MIX-Regler oben, Voice-Mixer-Fader/Captions/SOLO direkt darunter. Keine
 Audio-/Parameteraenderung; 18 Voice-Snapshots + Landing-Screenshots
 aktualisiert, `run-checks` 25 Gates gruen.
 
+**Release 1.1.3 (28.12.2026):** gepackt als `SCHLAG-1.1.3-win64.zip` (Tag `v1.1.3`; `SCHLAG.vst3`,
+`SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
+`NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
+`docs/RELEASE-NOTES-1.1.3.md`). Neu: GitHub-Update-Hinweis in CREDITS
+(`SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4`), lokaler MCP-Server (Settings ->
+eigene Section `MCP SERVER` unter MIDI: Off/On, Copy URL `http://127.0.0.1:61171/mcp`,
+Status/Hinweis; Tools fuer Info, Parameter, Presets, Pattern-Projekte/Patterns, Mutes, Trigger,
+Transport/Aufnahme und Noten), Ueberschrift `THANKS TO THE OPEN SOURCES FROM`, KLANG-Submodul
+auf den 1.7.3-Stand mit Shared-MCP-/Update-Check-Headern; `run-checks` **26 Gates** inkl.
+`--check-mcp`. Verifikation: `SCHLAGTests` 5280 Checks, `run-checks.ps1` 26 Gates gruen.
+
 **Release 1.1.2 (28.12.2026):** gepackt als `SCHLAG-1.1.2-win64.zip` (Tag `v1.1.2`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
 `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes

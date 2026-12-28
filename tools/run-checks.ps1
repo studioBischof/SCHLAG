@@ -94,7 +94,8 @@ try {
             '--engine', '--multiinstance', '--state', '--seqedit',
             '--meter', '--hihat', '--fx', '--resize', '--morph',
             '--voiceclip', '--midiinput', '--morphdisplay', '--graphs',
-            '--engines', '--presets', '--presetbrowser', '--audit-interaction',
+            '--check-mcp', '--engines', '--presets', '--presetbrowser',
+            '--audit-interaction',
             '--idle processor', '--idle engine-classic', '--idle engine-entropia',
             '--idle processor-fxoff'
         )

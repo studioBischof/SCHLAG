@@ -2189,13 +2189,15 @@ embedded **Kit B** selected in the KIT B card; the old per-voice `KIT B` /
 ## Settings
 
 The Settings page holds the global appearance and I/O configuration.
-`GENERAL` runs down the full left column; `OUTPUT ROUTING` sits top right with
-the single-column `MIDI` card directly below it, and the `CREDITS` card spans
-the bottom. The `GENERAL` card contains THEME, ANIMATIONS, USER FOLDER
-(Rescan/Open), the `IMPORT PRESETS` block (`IMPORT PRESET` / `IMPORT FOLDER` /
-`IMPORT LXR-01`) and the `SAMPLE IMPORT` block (`SCAN SAMPLE FOLDER`). Settings
-values are stored in `Documents/SCHLAG/ui/gui-state.json` as user-global
-preferences.
+`GENERAL` runs down the left column; `IMPORT` sits next to it; `OUTPUT
+ROUTING` sits top right, the single-column `MIDI` card directly below it, and
+the own `MCP SERVER` section sits below `MIDI` (the `CREDITS` card spans the
+bottom). The `GENERAL` card contains THEME, ANIMATIONS and USER FOLDER
+(Rescan/Open), the `IMPORT` card contains the `IMPORT PRESETS` block (`IMPORT
+PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01`) and the `SAMPLE IMPORT` block
+(`SCAN SAMPLE FOLDER`). Settings values are stored in
+`Documents/SCHLAG/ui/gui-state.json` as user-global preferences (including the
+`mcpEnabled` MCP-server switch).
 
 <a id="Theme"></a>
 
@@ -2253,6 +2255,30 @@ preferences.
 > FOLDER / OPEN FOLDER row and holds `IMPORT PRESET` / `IMPORT FOLDER` /
 > `IMPORT LXR-01`. The `SAMPLE IMPORT` heading below it sits above the single
 > `SCAN SAMPLE FOLDER` button.
+
+<a id="MCP Server"></a>
+
+### MCP SERVER (Off / On, Copy URL)
+
+> **What:** Own `MCP SERVER` section directly below the `MIDI` card with an
+> `Off | On` switch, a `Copy URL` button, a status line and a short hint.
+>
+> **Effect:** Enables a local Streamable-HTTP MCP server on
+> `http://127.0.0.1:61171/mcp` (127.0.0.1 only); `Copy URL` copies that
+> address to the clipboard. The switch is saved as `mcpEnabled` in
+> `Documents/SCHLAG/ui/gui-state.json` and runs while the plugin instance runs.
+>
+> **Use:** Connect a local MCP client (e.g. OpenCode) as a remote MCP server
+> with type `remote` and URL `http://127.0.0.1:61171/mcp` to inspect and edit
+> the plugin.
+>
+> **Details:** Tools: `get_info`, `list_parameters`, `get_parameter`,
+> `set_parameter`, `set_parameters`, `list_presets`, `load_preset`,
+> `save_preset`, `list_pattern_projects`, `load_pattern_project`,
+> `list_patterns`, `get_pattern`, `set_pattern_step`, `set_pattern_track`,
+> `set_pattern`, `set_active_pattern`, `get_mutes`, `set_track_mute`,
+> `save_pattern_set`, `trigger_voice`, `set_transport_playing`,
+> `set_recording`, `note_on`, `note_off`, `all_notes_off`.
 
 <a id="Samples"></a>
 
@@ -2394,9 +2420,9 @@ preferences.
 ### CREDITS / GitHub
 
 > **What:** The two-column CREDITS card lists the project and its open-source
-> dependencies: SCHLAG v1.1.2, the clickable project link
+> dependencies: SCHLAG v1.1.3, the clickable project link
 > `https://github.com/studioBischof/SCHLAG` ("Open SCHLAG on GitHub"),
-> "THANKS TO THE OPEN SOURCE FROM" with Erica Synths - LXR-02 firmware
+> "THANKS TO THE OPEN SOURCES FROM" with Erica Synths - LXR-02 firmware
 > (GPL-3.0), Brendan Clarke - LXR Catalyst Edition firmware, ELABS RLX /
 > EntropiaLabs - original LXR-02 port, CLATTER - random kit archetype recipes
 > (GPL-3.0, https://github.com/clickysteve/clatter), and Björn Fogelberg -
@@ -2404,7 +2430,10 @@ preferences.
 > GPL-3.0-only).
 >
 > **Effect:** Clicking the GitHub link opens the project page in the default
-> browser.
+> browser. If a newer release exists on GitHub (`studioBischof/SCHLAG`), a
+> clickable update hint appears next to the version line, e.g.
+> `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4`; clicking opens
+> `https://studiobischof.github.io/SCHLAG/`.
 >
 > **Use:** Find the repository, licence texts and issue tracker; the full
 > licence terms ship as `LICENSE` and `NOTICE.md` in the repository/release.
