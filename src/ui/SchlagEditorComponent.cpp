@@ -938,14 +938,15 @@ void MixerCurveOverlay::apply(const MouseEvent& e)
 // Single latched on/off button face (LFO Sync, Velo>Vol): one rounded button
 // whose active state is bold on the lighter fill instead of an Off|On pair.
 void paintSingleToggleButton(Graphics& g, Rectangle<int> bounds, bool on,
-                             const String& text, float fontReferenceHeight)
+                             const String& text, float fontReferenceHeight,
+                             float maxFontHeight = designtokens::typography::toggleMax)
 {
     if (bounds.getWidth() <= 1 || bounds.getHeight() <= 1)
         return;
 
     const auto r = bounds.toFloat();
     const auto toggleHeight =
-        jmin(designtokens::typography::toggleMax,
+        jmin(maxFontHeight,
              fontReferenceHeight * designtokens::typography::heightRatio);
     const auto font = Font(klangfont::options(toggleHeight,
                                               on ? Font::bold : Font::plain));
@@ -987,6 +988,11 @@ LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
 
     if (singleButtonMode)
     {
+        // The caption text lives inside the switch itself (e.g. VELO>VOL)
+        // in caption size so it fits the narrow 3-column MOD cell; the top
+        // label row stays reserved so the switch lines up with the dropdown
+        // boxes next to it.
+        label.setVisible(false);
         setMouseCursor(MouseCursor::PointingHandCursor);
     }
     else
@@ -995,7 +1001,8 @@ LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
         toggle->setLabelVisible(false);
         addAndMakeVisible(*toggle);
     }
-    overlay = std::make_unique<DisplayOverlay>(choiceNames, singleButtonMode);
+    overlay = std::make_unique<DisplayOverlay>(choiceNames, singleButtonMode,
+                                               labelText.toUpperCase());
     addAndMakeVisible(*overlay);
     overlay->setVisible(false);
 
@@ -1033,8 +1040,9 @@ void LabeledToggle::paint(Graphics& g)
 {
     if (! singleButtonMode)
         return;
-    paintSingleToggleButton(g, switchBounds, baseIndex > 0,
-                            baseIndex > 0 ? "On" : "Off", (float) getHeight());
+    paintSingleToggleButton(g, switchBounds, baseIndex > 0, label.getText(),
+                            (float) getHeight(),
+                            designtokens::typography::heading);
 }
 
 void LabeledToggle::mouseDown(const MouseEvent& e)
@@ -1066,8 +1074,10 @@ void LabeledToggle::setOnUserEditStart(std::function<void()> callback)
 }
 
 LabeledToggle::DisplayOverlay::DisplayOverlay(StringArray choiceNames,
-                                              bool singleButton)
-    : names(std::move(choiceNames)), singleButtonMode(singleButton)
+                                              bool singleButton,
+                                              String singleButtonLabel)
+    : names(std::move(choiceNames)), singleLabel(std::move(singleButtonLabel)),
+      singleButtonMode(singleButton)
 {
     setInterceptsMouseClicks(false, false);
     setVisible(false);
@@ -1095,8 +1105,11 @@ void LabeledToggle::DisplayOverlay::paint(Graphics& g)
     if (singleButtonMode)
     {
         paintSingleToggleButton(g, getLocalBounds(), displayIndex > 0,
-                                displayIndex > 0 ? "On" : "Off",
-                                (float) getHeight());
+                                singleLabel.isNotEmpty()
+                                    ? singleLabel
+                                    : (displayIndex > 0 ? "On" : "Off"),
+                                (float) getHeight(),
+                                designtokens::typography::heading);
         return;
     }
 
@@ -5098,6 +5111,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
 
                     VoiceSection::ToneBlock block;
                     block.title = groupNames[gi];
+                    block.topAlignChoices = drumLayout && gi == gClick;
                     block.rowWeights = bundle.rows;
                     if (block.rowWeights.empty())
                     {
@@ -5575,7 +5589,8 @@ void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
                                    : designtokens::rowKnobs);
                     int controlY = rowY;
                     if (control.captionlessChoice && control.isChoice
-                        && rowHeight > designtokens::choiceBoxHeight)
+                        && rowHeight > designtokens::choiceBoxHeight
+                        && ! block.topAlignChoices)
                         controlY += (rowHeight - designtokens::knobLabelHeight
                                      - designtokens::choiceBoxHeight)
                                     / 2;

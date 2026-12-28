@@ -112,12 +112,14 @@ private:
     class DisplayOverlay : public juce::Component
     {
     public:
-        DisplayOverlay(juce::StringArray choiceNames, bool singleButton);
+        DisplayOverlay(juce::StringArray choiceNames, bool singleButton,
+                       juce::String singleButtonLabel = {});
         void setDisplayIndex(int index);
         void paint(juce::Graphics& g) override;
 
     private:
         juce::StringArray names;
+        juce::String singleLabel;
         bool singleButtonMode = false;
         int displayIndex = -1;
     };
@@ -373,6 +375,9 @@ private:
             int y = 0;
             int width = 0;
             int height = 0;
+            // Drum CLICK: keep the Click Wave dropdown at the top edge of its
+            // row so it lines up with the FM dropdown/stepper row.
+            bool topAlignChoices = false;
             std::vector<std::vector<float>> rowWeights;
         };
         std::vector<ToneBlock> toneBlocks;
