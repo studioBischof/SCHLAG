@@ -1294,3 +1294,10 @@ SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.
   die AEG-Karte oben und FILTER darunter (alle Voices/Engines); die
   Tab-Reihenfolge folgt der visuellen Ordnung. Keine Audioaenderung;
   Voice-Snapshots und Landing-Screenshots aktualisiert.
+
+- **AEG + FILTER eine Sektion (28.12.2026):** Spalte 3 der Voice-Seiten
+  kombiniert AEG und FILTER in einem `ToneSectionFrame` (zwei Innentitel,
+  beide Kurven und Knoepfe; freie Hoehe gleichmaessig auf beide Kurven
+  verteilt). Die getrennte FILTER-Sektion entfaellt; Fokus-/Tab-Reihenfolge
+  bleibt visuell sortiert. Keine Audio-/Parameteraenderung; 18 Voice-Snapshots
+  und Landing-Screenshots aktualisiert.
