@@ -257,16 +257,10 @@ private:
 
 namespace
 {
-// Voice-mixer faders: longer than the original 128 px now that the LED row
-// below them is gone. The card stays at its original height so the 16 px gap
-// to the MIX card above is kept.
-constexpr int kMixerFaderH = 140;
-
 // The KLANG vertical fader draws its groove inside the component from
 // 12.5 px (thumb radius 8 + cap inset 4.5) to height - 12.5 px. The level
 // meter line uses the same span so both end on the same line.
 constexpr int kMixerMeterTop = 12;
-constexpr int kMixerMeterH = kMixerFaderH - 25;
 
 // Voice-page graph geometry: curve panel above AEG/FILTER knobs, SCOPE card
 // below CLICK in the first column.
@@ -284,6 +278,12 @@ constexpr int kToneColumnGap = 16;
 constexpr int kToneContentInset = 12;
 constexpr int kToneContentTop = designtokens::titleInsetY;
 constexpr int kToneContentBottom = 29;
+
+// Merged MIX + VOICE MIXER card: the second sub-heading follows the MIX
+// controls with the same block gap as the combined TONE card. Body height
+// holds the mixer faders, captions and SOLO row plus the bottom padding.
+constexpr int kMixerBlockGap = kToneBlockGap;
+constexpr int kMixerBodyHeight = 158 + 4 + 12 + 4 + 20 + 8;
 
 // The VOICE MIXER faders are the kit's per-voice Volume parameters
 // (p88..p93: Drum 1-3, Snare, Cymbal, Hihat).
@@ -3562,8 +3562,6 @@ void SchlagEditorComponent::updatePageVisibility()
     const bool voice = currentPage == 0;
     for (auto& s : sections)
         s.frame->setVisible(voice && s.visible);
-    if (mixerFrame != nullptr)
-        mixerFrame->setVisible(voice);
     if (scopeSection != nullptr)
         scopeSection->setVisible(voice);
     if (fxOverlay != nullptr)
@@ -4007,8 +4005,6 @@ void SchlagEditorComponent::paintOverChildren(Graphics& g)
                 tint (s.frame->getBounds(), dim, alpha);
         if (scopeSection != nullptr)
             tint (scopeSection->getBounds(), dim, alpha);
-        if (mixerFrame != nullptr)
-            tint (mixerFrame->getBounds(), dim, alpha);
     }
     else if (currentTheme == polytheme::themeMidDark
              || currentTheme == polytheme::themeDark)
@@ -4649,33 +4645,21 @@ void SchlagEditorComponent::resized()
     for (auto& s : sections)
         s.frame->setBounds(s.x, s.y, s.width, s.height);
 
-    // Voice mixer: column 4, directly below LFO.
+    // Voice buttons sit in column 4 at the common bottom edge (the merged
+    // MIX + VOICE MIXER card above them owns the mixer frame).
     if (mixerFrame != nullptr)
     {
         const int mixerX = designtokens::edgeMargin
                            + 3 * (designtokens::columnWidth
                                   + designtokens::columnGap);
-        int columnBottom = kBodyTop;
-        for (const auto& s : sections)
-            if (s.visible && s.column == 3)
-                columnBottom = jmax(columnBottom, s.y + s.height);
-        const int mixerY = columnBottom + designtokens::sectionGap;
-        const int mixerW = designtokens::columnWidth;
-        // VOICE MIXER: slightly taller than the compact minimum.
-        const int mixerH = designtokens::contentTop + kMixerFaderH + 18 + 48;
         const int buttonY = kBodyTop + kBodyHeight - 6 - 28;
-        mixerFrame->setBounds(mixerX, mixerY, mixerW, mixerH);
-        layoutMixer();
-
-        // Load Voice / Copy Voice / Paste Voice sit at the common bottom edge
-        // (flush with LFO and SCOPE). Load Voice is first (left) so the
-        // preset browser opens cleanly to its right.
         const int buttonW = 70;
         const int buttonGap = 7;
         loadVoiceButton.setBounds(mixerX, buttonY, buttonW, 28);
         copyButton.setBounds(mixerX + buttonW + buttonGap, buttonY, buttonW, 28);
         pasteButton.setBounds(mixerX + 2 * (buttonW + buttonGap), buttonY,
                               buttonW, 28);
+        layoutMixer();
     }
 
     if (fxOverlay != nullptr)
@@ -5052,6 +5036,14 @@ void SchlagEditorComponent::buildSections()
             oscFrame = clickable.get();
             s.frame = std::move(clickable);
         }
+        else if (group == 7)
+        {
+            // MIX and VOICE MIXER share one card; both headings are painted
+            // inside it as sub-headings.
+            auto mixed = std::make_unique<ToneSectionFrame>();
+            mixerFrame = mixed.get();
+            s.frame = std::move(mixed);
+        }
         else
         {
             s.frame = std::make_unique<MacroSixSectionFrame>(s.title);
@@ -5112,9 +5104,8 @@ void SchlagEditorComponent::buildSections()
 
 void SchlagEditorComponent::buildMixer()
 {
-    mixerFrame = std::make_unique<MacroSixSectionFrame>("VOICE MIXER");
-    mixerFrame->setInterceptsMouseClicks(false, true);
-    addAndMakeVisible(*mixerFrame);
+    if (mixerFrame == nullptr)
+        return;
 
     static const char* const mixerNames[6] = { "DR1", "DR2", "DR3",
                                                "SNR", "CYM", "HAT" };
@@ -5255,20 +5246,21 @@ void SchlagEditorComponent::layoutMixer()
     const int soloBottomPad = 8;
     const int cardH = mixerFrame != nullptr && mixerFrame->getHeight() > 0
                           ? mixerFrame->getHeight()
-                          : designtokens::contentTop + kMixerFaderH + 18;
+                          : designtokens::contentTop + kMixerBodyHeight;
+    const int mixerTop = jmax (0, cardH - kMixerBodyHeight);
     const int soloY = cardH - soloBottomPad - soloH;
     const int labelY = soloY - 4 - labelH;
-    const int faderH = jmax (64, labelY - 4 - 32);
+    const int faderH = jmax (64, labelY - 4 - mixerTop);
     const int meterH = jmax (24, faderH - 25);
     for (int i = 0; i < 6; ++i)
     {
         const int faderX = 12 + i * channelPitch;
         auto* fader = mixerControls[(size_t) i].get();
-        fader->setBounds(faderX, 32, faderW, faderH);
+        fader->setBounds(faderX, mixerTop, faderW, faderH);
 
         if (auto* meter = mixerLevelMeters[(size_t) i].get())
-            meter->setBounds(faderX + faderW - 2, 32 + kMixerMeterTop, meterW,
-                             meterH);
+            meter->setBounds(faderX + faderW - 2, mixerTop + kMixerMeterTop,
+                             meterW, meterH);
 
         if (auto* label = mixerCaptionLabels[(size_t) i].get())
             label->setBounds(faderX - 5, labelY, channelPitch, labelH);
@@ -5278,7 +5270,7 @@ void SchlagEditorComponent::layoutMixer()
     }
 
     if (mixerCurveOverlay != nullptr)
-        mixerCurveOverlay->setBounds(12, 32, 198, faderH);
+        mixerCurveOverlay->setBounds(12, mixerTop, 198, faderH);
 }
 
 std::unique_ptr<Component> SchlagEditorComponent::makeKnob(const String& id,
@@ -5308,7 +5300,18 @@ void SchlagEditorComponent::rebuildVoiceControls()
     lfoSyncDivisionKnob.reset();
     for (auto& s : sections)
     {
-        s.frame->removeAllChildren();
+        if (s.group == 7)
+        {
+            // The mixer children stay inside the merged MIX card; only the
+            // per-voice MIX controls are rebuilt.
+            for (auto& c : s.controls)
+                if (c.comp != nullptr)
+                    s.frame->removeChildComponent (c.comp.get());
+        }
+        else
+        {
+            s.frame->removeAllChildren();
+        }
         s.controls.clear();
         s.splitCount = 0;
         s.toneBlocks.clear();
@@ -5316,11 +5319,10 @@ void SchlagEditorComponent::rebuildVoiceControls()
 
     const int currentEngine = schlag::voiceEngineForSlot(apvts, currentVoice);
 
-    // The MIX card is named after the current voice (e.g. DRUM 1 MIX).
+    // The merged MIX + VOICE MIXER card keeps the voice-specific first
+    // heading (e.g. DRUM 1 MIX) and the fixed VOICE MIXER sub-heading.
     const String voiceTitle = schlag::voiceEngineTabTitle(currentVoice, currentEngine);
-    for (auto& s : sections)
-        if (s.group == 7 && s.frame != nullptr)
-            s.frame->setTitle (voiceTitle + " MIX");
+    mixSectionTitle = voiceTitle + " MIX";
 
     const int pageIndex = currentVoice;
     const auto& page = mockVoicePages()[(size_t) pageIndex];
@@ -5984,11 +5986,20 @@ void SchlagEditorComponent::rebuildVoiceControls()
                     rowsHeight += rowHeight > 0 ? rowHeight : designtokens::rowKnobs;
                 }
             }
-            s.height = designtokens::contentTop + rowsHeight
-                       + (rows - 1) * rowGap
-                       + designtokens::contentBottom;
-            if (s.group == 1 || s.group == 5)
-                s.height += kCurveOffset;
+            const int controlsBottom = designtokens::contentTop + rowsHeight
+                                       + (rows - 1) * rowGap;
+            if (s.group == 7)
+            {
+                const int mixerHeadingY = controlsBottom + kMixerBlockGap;
+                s.height = mixerHeadingY + kToneHeadingHeight
+                           + kMixerBodyHeight;
+            }
+            else
+            {
+                s.height = controlsBottom + designtokens::contentBottom;
+                if (s.group == 1 || s.group == 5)
+                    s.height += kCurveOffset;
+            }
         }
 
         layoutSectionControls (s);
@@ -6085,6 +6096,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
         mix->x = col3X;
         mix->y = kBodyTop;
         mix->frame->setBounds (mix->x, mix->y, mix->width, mix->height);
+        layoutMixer();
     }
 
     if (scopeSection != nullptr)
@@ -6107,12 +6119,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
     if (mixerFrame != nullptr && mix != nullptr)
     {
         const int mixerX = col3X;
-        const int mixerY = mix->y + mix->height + designtokens::sectionGap;
-        const int mixerH = designtokens::contentTop + kMixerFaderH + 18 + 48;
         const int buttonY = voiceBottom - 28;
-        mixerFrame->setBounds (mixerX, mixerY, designtokens::columnWidth,
-                               mixerH);
-        layoutMixer();
         const int buttonW = 70;
         const int buttonGap = 7;
         loadVoiceButton.setBounds (mixerX, buttonY, buttonW, 28);
@@ -6231,6 +6238,28 @@ void SchlagEditorComponent::registerDropdownTooltipAnchors()
 void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)
 {
     const int contentX = designtokens::sectionInsetX;
+
+    // Merged MIX + VOICE MIXER card: one panel with two painted headings.
+    if (s.group == 7)
+    {
+        if (auto* combined = dynamic_cast<ToneSectionFrame*> (s.frame.get()))
+        {
+            const int headingWidth =
+                s.width - 2 * designtokens::titleInsetX;
+            const int mixerHeadingY =
+                s.height - kMixerBodyHeight - kToneHeadingHeight;
+            std::vector<ToneSectionFrame::SubHeading> headings;
+            headings.push_back ({ mixSectionTitle.isNotEmpty() ? mixSectionTitle
+                                                               : juce::String ("MIX"),
+                                   { designtokens::titleInsetX,
+                                     designtokens::titleInsetY,
+                                     headingWidth, kToneHeadingHeight } });
+            headings.push_back ({ "VOICE MIXER",
+                                  { designtokens::titleInsetX, mixerHeadingY,
+                                    headingWidth, kToneHeadingHeight } });
+            combined->setSubHeadings (std::move (headings));
+        }
+    }
 
     // Combined TONE card: sub-blocks laid out on an internal two-column grid.
     if (s.group == 8)

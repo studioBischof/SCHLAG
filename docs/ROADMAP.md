@@ -4,6 +4,13 @@ Dieses Dokument ist die aktuelle Backlog-Liste nach Abschluss von MVP + Presets/
 Es ergänzt `docs/HANDOFF.md` (Design/Interaktion) und `docs/ARCHITECTURE.md` (Architektur, Status,
 Nachzügler). Für die nächste Session: unten mit **"Empfohlene Reihenfolge"** starten.
 
+**Nachtrag 28.12.2026 (Layout, alle Voices):** `<VOICE> MIX` und
+`VOICE MIXER` sind zu einer gemeinsamen Sektion verschmolzen (zwei Titel
+innerhalb der Karte: `<VOICE> MIX` oben, `VOICE MIXER` als Untertitel);
+MIX-Regler oben, Voice-Mixer-Fader/Captions/SOLO direkt darunter. Keine
+Audio-/Parameteraenderung; 18 Voice-Snapshots + Landing-Screenshots
+aktualisiert, `run-checks` 25 Gates gruen.
+
 **Release 1.1.2 (28.12.2026):** gepackt als `SCHLAG-1.1.2-win64.zip` (Tag `v1.1.2`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
 `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes

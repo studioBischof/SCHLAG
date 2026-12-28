@@ -149,6 +149,14 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `SCHLAGMockup`-Snapshots weiter **30/30 pixelgleich**; keine Änderung an
   Audio oder Referenz-Hashes (Version war bei diesem Zwischenstand 1.1.1,
   jetzt Release 1.1.2).
+- **MIX + VOICE MIXER verschmolzen (28.12.2026, alle Voices):** Spalte 4
+  zeigt `<VOICE> MIX` und `VOICE MIXER` in einer gemeinsamen Sektion
+  (`ToneSectionFrame` mit zwei Innentiteln `DRUM 1 MIX`/`SNARE MIX`/... und
+  `VOICE MIXER`); die MIX-Regler (PAN, SMP RATE, DRIVE) stehen oben, darunter
+  folgen die sechs Voice-Mixer-Fader mit Captions und SOLO-Reihe, ohne
+  Zwischenkarte. Fader-/Solo-Geometrie bleibt erhalten; 30 Mockup-Snapshots
+  (18 Voice-Seiten) und `docs/screenshot-{dark,middark,cream}.png` neu
+  erzeugt.
 - **Aktueller Release (**1.1.2**, 28.12.2026):** ALLY-/Keyboard-Fokus- und
   Accessibility-Schicht (Tab/Shift+Tab, 2-px-Fokusring nur bei Tastatur,
   Pfeile/Enter/Space/Esc, Fokusfallen, Screenreader-Labels) auf Basis des

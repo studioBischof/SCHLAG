@@ -524,6 +524,7 @@ private:
 
     ClickableSectionFrame* oscFrame = nullptr;
     ToneSectionFrame* toneFrame = nullptr;
+    juce::String mixSectionTitle;
     std::unique_ptr<polyui::MacroSixKnob> masterTuneKnob;
     std::unique_ptr<polyui::MacroSixKnob> sampleRateKnob;
     std::unique_ptr<polyui::MacroSixKnob> morphKnob;
@@ -548,7 +549,7 @@ private:
     bool filterAnimationOn = false;
     GraphAnimationTicker graphAnimationTicker;
 
-    std::unique_ptr<polyui::MacroSixSectionFrame> mixerFrame;
+    polyui::MacroSixSectionFrame* mixerFrame = nullptr; // owned by sections (group 7)
     std::vector<std::unique_ptr<juce::Component>> mixerControls;
     std::array<std::unique_ptr<VoiceLevelMeter>, 6> mixerLevelMeters;
     std::vector<std::unique_ptr<juce::Label>> mixerCaptionLabels;

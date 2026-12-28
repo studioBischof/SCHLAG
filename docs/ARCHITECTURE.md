@@ -1282,3 +1282,10 @@ SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.
   Accessibility-Schicht sowie `schlag_ui`-Umstellung gepackt als
   `SCHLAG-1.1.2-win64.zip` (VST3, CLAP, Standalone); `run-checks.ps1`
   25 Gates, 30/30 Mockup-Snapshots, Audio/Hashes unveraendert.
+
+- **MIX + VOICE MIXER eine Sektion (28.12.2026):** Die vierte Spalte der
+  Voice-Seiten verschmilzt `<VOICE> MIX` und `VOICE MIXER` in einen
+  `ToneSectionFrame` mit zwei gemalten Innentiteln; die MIX-Regler bleiben
+  oben, die Fader-/Caption-/SOLO-Reihe des Voice Mixers folgt direkt darunter
+  (alle sechs Voices/Engines). Keine Audio-/Parameteraenderung; 18
+  Voice-Snapshots sowie die drei Landing-Screenshots aktualisiert.
