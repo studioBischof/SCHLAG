@@ -4,6 +4,10 @@ Dieses Dokument ist die aktuelle Backlog-Liste nach Abschluss von MVP + Presets/
 Es ergänzt `docs/HANDOFF.md` (Design/Interaktion) und `docs/ARCHITECTURE.md` (Architektur, Status,
 Nachzügler). Für die nächste Session: unten mit **"Empfohlene Reihenfolge"** starten.
 
+**Nachtrag 28.12.2026 (AEG/FILTER, alle Voices):** Spalte 3 zeigt AEG oben
+und FILTER darunter; Tab-Reihenfolge und Landing-Screenshots angepasst,
+`run-checks` 25 Gates gruen. Keine Audioaenderung.
+
 **Nachtrag 28.12.2026 (Layout, alle Voices):** `<VOICE> MIX` und
 `VOICE MIXER` sind zu einer gemeinsamen Sektion verschmolzen (zwei Titel
 innerhalb der Karte: `<VOICE> MIX` oben, `VOICE MIXER` als Untertitel);

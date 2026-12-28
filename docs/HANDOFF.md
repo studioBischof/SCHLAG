@@ -149,6 +149,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `SCHLAGMockup`-Snapshots weiter **30/30 pixelgleich**; keine Änderung an
   Audio oder Referenz-Hashes (Version war bei diesem Zwischenstand 1.1.1,
   jetzt Release 1.1.2).
+- **AEG ueber FILTER (28.12.2026, alle Voices):** Spalte 3 zeigt oben die
+  AEG-Karte (Haupt-Huellkurve) und darunter FILTER (Cutoff/Resonance/Drive
+  plus Verlauf); beide Karten teilen sich die Resthoehe weiterhin gleichmaessig
+  bis zur gemeinsamen Unterkante. Tab-Reihenfolge folgt der visuellen Ordnung
+  (AEG vor FILTER). 30 Mockup-Snapshots und Landing-Screenshots neu erzeugt.
 - **MIX + VOICE MIXER verschmolzen (28.12.2026, alle Voices):** Spalte 4
   zeigt `<VOICE> MIX` und `VOICE MIXER` in einer gemeinsamen Sektion
   (`ToneSectionFrame` mit zwei Innentiteln `DRUM 1 MIX`/`SNARE MIX`/... und

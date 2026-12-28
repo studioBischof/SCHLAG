@@ -5064,16 +5064,17 @@ void SchlagEditorComponent::buildSections()
                + designtokens::contentBottom;
     };
 
-    // The tone-shaping controls before filter and envelope live together in
+    // The tone-shaping controls before envelope and filter live together in
     // one untitled card (internal sub-blocks OSC / FM / MOD / CLICK).
-    // Right side: FILTER + AEG in column 3, MIX + VOICE MIXER in column 4.
-    // LFO and SCOPE sit in the bottom row below the tone card.
+    // Right side: AEG + FILTER in column 3 (AEG first on drum voices),
+    // MIX + VOICE MIXER merged in column 4. LFO and SCOPE sit in the bottom
+    // row below the tone card.
     const int toneWidth = 2 * designtokens::columnWidth
                           + designtokens::columnGap;
     const Def leftDefs[5] = {
         { "", 8, 24 },
-        { "FILTER", 5, 4 },
         { "AEG", 1, 4 },
+        { "FILTER", 5, 4 },
         { "LFO", 6, 8 },
         { "MIX", 7, 6 },
     };
@@ -6038,43 +6039,44 @@ void SchlagEditorComponent::rebuildVoiceControls()
         tone->frame->setBounds (tone->x, tone->y, tone->width, tone->height);
     }
 
-    // Column 3: FILTER + AEG, stretched evenly down to the common bottom edge.
+    // Column 3: AEG + FILTER (drum voices put the primary envelope first),
+    // stretched evenly down to the common bottom edge.
     const int col2X = designtokens::edgeMargin
                       + 2 * (designtokens::columnWidth
                              + designtokens::columnGap);
-    if (filter != nullptr)
-    {
-        filter->x = col2X;
-        filter->y = kBodyTop;
-        filter->frame->setBounds (filter->x, filter->y, filter->width,
-                                  filter->height);
-    }
     if (aeg != nullptr)
     {
         aeg->x = col2X;
-        aeg->y = filter != nullptr
-                     ? filter->y + filter->height + designtokens::sectionGap
-                     : kBodyTop;
+        aeg->y = kBodyTop;
         aeg->frame->setBounds (aeg->x, aeg->y, aeg->width, aeg->height);
+    }
+    if (filter != nullptr)
+    {
+        filter->x = col2X;
+        filter->y = aeg != nullptr
+                        ? aeg->y + aeg->height + designtokens::sectionGap
+                        : kBodyTop;
+        filter->frame->setBounds (filter->x, filter->y, filter->width,
+                                  filter->height);
     }
     if (filter != nullptr && aeg != nullptr)
     {
-        const int colBottom = jmax (filter->y + filter->height,
-                                    aeg->y + aeg->height);
+        const int colBottom = jmax (aeg->y + aeg->height,
+                                    filter->y + filter->height);
         const int extra = voiceBottom - colBottom;
         if (extra > 0)
         {
-            const int addFilter = extra / 2;
-            const int addAeg = extra - addFilter;
-            filter->height += addFilter;
-            filter->frame->setBounds (filter->x, filter->y,
-                                      filter->width, filter->height);
-            layoutSectionControls (*filter);
-            aeg->y += addFilter;
+            const int addAeg = extra / 2;
+            const int addFilter = extra - addAeg;
             aeg->height += addAeg;
             aeg->frame->setBounds (aeg->x, aeg->y,
                                    aeg->width, aeg->height);
             layoutSectionControls (*aeg);
+            filter->y += addAeg;
+            filter->height += addFilter;
+            filter->frame->setBounds (filter->x, filter->y,
+                                      filter->width, filter->height);
+            layoutSectionControls (*filter);
         }
     }
 

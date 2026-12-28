@@ -1289,3 +1289,8 @@ SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.
   oben, die Fader-/Caption-/SOLO-Reihe des Voice Mixers folgt direkt darunter
   (alle sechs Voices/Engines). Keine Audio-/Parameteraenderung; 18
   Voice-Snapshots sowie die drei Landing-Screenshots aktualisiert.
+
+- **AEG vor FILTER (28.12.2026):** In Spalte 3 der Voice-Seiten steht jetzt
+  die AEG-Karte oben und FILTER darunter (alle Voices/Engines); die
+  Tab-Reihenfolge folgt der visuellen Ordnung. Keine Audioaenderung;
+  Voice-Snapshots und Landing-Screenshots aktualisiert.
