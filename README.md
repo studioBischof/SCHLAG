@@ -6,7 +6,7 @@
 
 SCHLAG is a drum synthesizer plugin (VST3 + CLAP, plus Standalone) built with
 JUCE around the LXR-02 firmware DSP engine. The UI follows the KLANG design
-system (`../KLANG/shared`) and the design decisions in
+system (`external/KLANG/shared`) and the design decisions in
 [`docs/HANDOFF.md`](docs/HANDOFF.md); the port architecture is documented in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The full reference manual is
 [`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md).
@@ -81,6 +81,17 @@ v1.1.1 is the current stable release. Core features implemented and verified:
   engine's per-voice faders. **MIDI Solo** (red dot on the active button;
   channel-1 keyboard plays the selected voice with keyboard pitch + velocity;
   the active voice tab is highlighted red).
+- **Keyboard & accessibility:** **Tab / Shift+Tab** walks all visible controls
+  on the active page and header in visual order and paints a theme-appropriate
+  2 px focus ring over the controls; **arrow keys** adjust focused knobs,
+  sliders, toggles, choices, page/power switches, the FX send matrix, the
+  sequencer step grid, scope and graphs; **Enter / Space** activates the
+  focused control; **Esc** or any mouse click clears the ring. Dialogs
+  (`PresetNameDialog`), the missing-sample overlay and open `BrowserPopup`
+  lists trap Tab, while open lists keep their own arrow / Enter / Esc
+  handling. Custom SCHLAG controls expose accessibility titles, descriptions,
+  values and press actions; shared kit controls receive them from the KLANG
+  submodule (`SCHLAGRender --audit-interaction`).
 - **Host metadata & robustness:** reported tail length **8 s** and latency
   **1 sample**; Kit Follow is evaluated on the main preset dropdown only
   (ON also loads the preset's associated pattern, OFF keeps the current
@@ -97,9 +108,10 @@ v1.1.1 is the current stable release. Core features implemented and verified:
 - **Headless harness `SCHLAGRender`:** engine smoke, MIDI smoke + WAV,
   sequencer smoke, state round-trip, editor snapshots, plus feature test modes
   `--engine --engines --smoke --seq --seqedit --state --idle --meter --hihat
-  --presets --presetbrowser --fx --resize --morph --morphdisplay --voiceclip
-  --midiinput --graphs --skipbench --multiinstance --logo --snapshot`.
-  `tools/run-checks.ps1` runs **24 gates** (unit tests, 20 headless modes /
+  --presets --presetbrowser --audit-interaction --fx --resize --morph
+  --morphdisplay --voiceclip --midiinput --graphs --skipbench --multiinstance
+  --logo --snapshot`.
+  `tools/run-checks.ps1` runs **25 gates** (unit tests, 21 headless modes /
   idle scenarios, audio safety, smoke and seq).
 - **Unit tests `SCHLAGTests`:** PatternModel port (5280 checks incl.
   `testUndoRedo`).
@@ -166,7 +178,7 @@ Note-Off handling, CLAP bus wrapper.
 
 - Windows, Visual Studio 18 (MSVC x64) with CMake.
 - JUCE and `clap-juce-extensions` from `external/KLANG/vendor` (pinned KLANG
-  submodule at `5cb52f1` (UI API 2, `klang_ui_legacy`); override
+  submodule at `9065e5f` (KLANG v1.7.2, UI API 2, `schlag_ui`); override
   `-DKLANG_DIR=../KLANG` for local
   KLANG development).
 - KLANG shared UI from `external/KLANG/shared`.
@@ -217,6 +229,7 @@ $r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
 & $r --presets                # preset manager: kits, user preset save/load + description/folder round-trip, 10 pattern sets
 & $r --import-lxr01 <folder> [subfolder]  # import an LXR-01/Catalyst SD folder into Documents/SCHLAG/presets
 & $r --presetbrowser          # preset dropdown opens the KLANG BrowserPopup
+& $r --audit-interaction       # cursor/a11y audit + tab order/focus traps across pages/dialogs
 & $r --seqedit                # sequencer edits/locks/undo/kit-follow/preset patterns + PresetNameDialog save flow
 & $r --multiinstance          # two LxrEngine + two processors isolated in one process
 & $r --graphs                 # AEG/filter curve math + live PRE/POST/LFO scope capture
@@ -230,8 +243,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 
 
 & '.\build\SCHLAGTests_artefacts\Release\SCHLAGTests.exe'
 
-# Full verification pipeline: 24 gates (builds tests + SCHLAGRender, unit
-# tests, 20 headless modes/idle scenarios, audio safety, smoke/seq;
+# Full verification pipeline: 25 gates (builds tests + SCHLAGRender, unit
+# tests, 21 headless modes/idle scenarios, audio safety, smoke/seq;
 # -SkipBuild / -Quick / -SafetyOnly)
 pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
 ```

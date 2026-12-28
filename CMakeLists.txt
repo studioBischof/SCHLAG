@@ -11,11 +11,12 @@ if (MSVC)
     add_compile_definitions(_USE_MATH_DEFINES)
 endif()
 
-# KLANG is pinned as a git submodule (external/KLANG, currently v1.6.10) and
-# provides the shared UI kit (klang_ui), vendored JUCE, clap-juce-extensions
-# and the deploy helper. Bump deliberately:
+# KLANG is pinned as a git submodule (external/KLANG, currently 9065e5f,
+# KLANG v1.7.2 with the shared UI kit split and the schlag_ui legacy theme
+# target) and provides the shared UI kit (klang_ui / schlag_ui), vendored JUCE,
+# clap-juce-extensions and the deploy helper. Bump deliberately:
 #   git -C external/KLANG fetch --tags
-#   git -C external/KLANG checkout vX.Y.Z
+#   git -C external/KLANG checkout <commit-or-tag>
 #   git add external/KLANG
 # For local KLANG development override with -DKLANG_DIR=../KLANG.
 set(KLANG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/KLANG" CACHE PATH
@@ -30,16 +31,16 @@ endif()
 add_subdirectory("${KLANG_DIR}/vendor/JUCE" "${CMAKE_CURRENT_BINARY_DIR}/JUCE")
 
 # Shared V05 design system / UI kit from KLANG (canonical source).
-# SCHLAG explicitly selects the legacy theme family (V05 Dark / Mid-Dark /
+# SCHLAG explicitly selects the schlag_ui theme family (V05 Dark / Mid-Dark /
 # Cream, no Film slot) and never relies on the shared kit's neutral defaults.
+# KLANG_VIDEO_THEME and KLANG_CUSTOM_FONT were removed from the shared kit in
+# KLANG 1.7.x; only options still consumed by shared/CMakeLists.txt stay.
 set(KLANG_NEW_THEME ON)
-set(KLANG_VIDEO_THEME OFF)
 set(KLANG_FILM_THEME OFF)
 set(KLANG_THEME_CUSTOMIZATION OFF)
-set(KLANG_CUSTOM_FONT OFF)
 
 # All shared headers, compile settings and JUCE UI dependencies come via the
-# legacy family target (API version 2+).
+# schlag_ui family target (API version 2+).
 add_subdirectory("${KLANG_DIR}/shared" "${CMAKE_CURRENT_BINARY_DIR}/klang_ui")
 set(SCHLAG_REQUIRED_KLANG_UI_API 2)
 if (NOT "${KLANG_UI_API_VERSION}" STREQUAL "${SCHLAG_REQUIRED_KLANG_UI_API}")
@@ -48,10 +49,10 @@ if (NOT "${KLANG_UI_API_VERSION}" STREQUAL "${SCHLAG_REQUIRED_KLANG_UI_API}")
         "but ${KLANG_DIR} provides ${KLANG_UI_API_VERSION}. Update KLANG "
         "or point KLANG_DIR at a compatible checkout.")
 endif()
-if (NOT TARGET klang_ui_legacy)
+if (NOT TARGET schlag_ui)
     message(FATAL_ERROR
         "${KLANG_DIR}/shared (API ${KLANG_UI_API_VERSION}) does not provide "
-        "the klang_ui_legacy target required by SCHLAG.")
+        "the schlag_ui target required by SCHLAG (needs KLANG >= 9065e5f).")
 endif()
 
 # Pattern bytes of the imported ELABS RLX pattern sets plus the built-in
@@ -133,7 +134,7 @@ target_compile_definitions(SCHLAGMockup PRIVATE
 )
 
 target_link_libraries(SCHLAGMockup PRIVATE
-    klang_ui_legacy
+    schlag_ui
     SchlagPatterns
     SchlagSamples
     juce::juce_audio_processors
@@ -373,7 +374,7 @@ target_sources(SCHLAG PRIVATE ${SCHLAG_SHARED_SOURCES} ${SCHLAG_ENGINE_EMBED_CPP
 target_include_directories(SCHLAG PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS} ${SCHLAG_ENGINE_INCLUDE_DIRS})
 target_compile_definitions(SCHLAG PRIVATE ${SCHLAG_SHARED_DEFINES})
 target_link_libraries(SCHLAG PRIVATE
-    klang_ui_legacy
+    schlag_ui
     SchlagPatterns
     SchlagSamples
     juce::juce_audio_processors
@@ -470,7 +471,7 @@ target_include_directories(SCHLAGRender PRIVATE ${SCHLAG_SHARED_INCLUDE_DIRS} ${
 target_compile_definitions(SCHLAGRender PRIVATE ${SCHLAG_SHARED_DEFINES}
     SCHLAG_DISABLE_SAVED_UI_SETTINGS=1)
 target_link_libraries(SCHLAGRender PRIVATE
-    klang_ui_legacy
+    schlag_ui
     SchlagPatterns
     SchlagSamples
     juce::juce_audio_processors

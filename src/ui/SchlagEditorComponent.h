@@ -100,6 +100,13 @@ public:
     void paint(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
 
+    // Single-button mode (Off/On choice drawn as one switch) has no inner
+    // MacroSixToggle child, so the wrapper itself is the keyboard/a11y target.
+    bool isSingleButtonMode() const noexcept { return singleButtonMode; }
+    bool activateWithKey(const juce::KeyPress& key);
+    bool arrowStep(int delta);
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
     // Morph preview override: -1 shows the APVTS base value; 0/1 draws that
     // choice in the toggle look as a transparent overlay without touching the
     // parameter or the underlying MacroSixToggle state.
@@ -151,6 +158,11 @@ public:
     void paint(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
 
+    void toggle();
+    bool activateWithKey(const juce::KeyPress& key);
+    bool arrowStep(int delta);
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
     // Morph preview override: -1 shows the APVTS value; 0/1 draws Off/On.
     void setDisplayIndex(int index);
     int getDisplayIndex() const noexcept { return displayIndex; }
@@ -185,6 +197,11 @@ public:
     void clearDualTitle();
     void mouseDown(const juce::MouseEvent& e) override;
     void paint(juce::Graphics& g) override;
+
+    bool canFocusWithTab() const noexcept { return titleClickable && dualTitle; }
+    bool activateWithKey(const juce::KeyPress& key);
+    bool arrowStep(int delta);
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
     std::function<void(bool)> onStateClick;
     bool titleClickable = false;
@@ -286,9 +303,29 @@ public:
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
+    bool keyPressed(const juce::KeyPress& key) override;
     juce::MouseCursor getMouseCursor() override;
     void toggleTheme();
     void resized() override;
+
+    // Keyboard-focus / accessibility verification hooks (SCHLAGRender checks).
+    juce::Component* getTabFocusTargetForTest() const noexcept
+    {
+        return tabFocusTarget.getComponent();
+    }
+    juce::Component* getTabFocusRootForTest() const;
+    bool isTabFocusVisibleForTest() const noexcept { return tabFocusVisible; }
+    bool simulateTabKeyForTest(bool reverse) { return handleTabKey(reverse); }
+    bool simulateFocusedControlKeyForTest(const juce::KeyPress& key)
+    {
+        return dispatchTabFocusKey(key);
+    }
+    void clearTabFocusForTest() { clearTabFocusHighlight(); }
+    bool openPresetDialogForTest();
+    bool openPresetBrowserForTest();
+    bool openMissingSampleOverlayForTest();
+    void closeOverlaysForTest();
+    juce::var dumpInteraction() const;
 
 private:
     void timerCallback() override;
@@ -306,6 +343,7 @@ private:
     void showPresetContextMenu(int entryId, juce::Point<int> screenPosition);
     void showRenamePresetDialog(const juce::File& file,
                                 const juce::String& currentName);
+    void decoratePresetDialogAccessibility();
     void beginImportPreset();
     void beginImportFolder();
     void beginImportLxr01();
@@ -389,6 +427,30 @@ private:
 
     void refreshVoiceEngineUi();
     std::array<int, 6> displayedVoiceEngines { -1, -1, -1, -1, -1, -1 };
+    // Keyboard-only focus navigation (Tab / Shift+Tab): highlights the
+    // currently focused control with a 2 px outline and routes arrow/Enter
+    // keys to it without stealing the host's keyboard focus.
+    bool handleTabKey(bool reverse);
+    bool dispatchTabFocusKey(const juce::KeyPress& key);
+    void clearTabFocusHighlight();
+    void collectTabTargets(juce::Component& root,
+                           std::vector<juce::Component*>& out);
+    juce::Component* tabFocusRoot() const;
+    bool isModalPopupOpen() const;
+    juce::Rectangle<int> focusRingBounds(juce::Component& target) const;
+    struct FocusMouseListener final : public juce::MouseListener
+    {
+        SchlagEditorComponent& editor;
+        explicit FocusMouseListener(SchlagEditorComponent& e) noexcept
+            : editor(e) {}
+        void mouseDown(const juce::MouseEvent&) override
+        {
+            editor.clearTabFocusHighlight();
+        }
+    };
+    FocusMouseListener focusMouseListener { *this };
+    juce::Component::SafePointer<juce::Component> tabFocusTarget;
+    bool tabFocusVisible = false;
     void setupHeaderButton(polyui::MacroSixPushButton& button,
                            const juce::String& text, int maxFont = 12);
     void buildHeader();

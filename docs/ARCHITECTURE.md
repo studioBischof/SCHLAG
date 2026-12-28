@@ -482,7 +482,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
   werden aus der Engine-Zuordnung aufgebaut (`rebuildVoiceControls`), Copy/Paste/Load Voice unten
   in Spalte 4, Voice-Mixer-Solo-Reihe im Voice-Mixer.
 - KLANG-Widgets (`MacroSixKnob/Choice/Toggle/PushButton/SectionFrame`, `PresetComboBox`) aus
-  `external/KLANG/shared/core/ui/PolyWidgets.h` bleiben (KLANG-Pin `5cb52f1`, UI API 2 / `klang_ui_legacy`; vorher `f3ea250`, v1.6.13 + Popup-/
+  `external/KLANG/shared/core/ui/PolyWidgets.h` bleiben (KLANG-Pin `9065e5f`, KLANG v1.7.2, UI API 2 / `schlag_ui`; vorher `5cb52f1` (`klang_ui_legacy`), davor `f3ea250`, v1.6.13 + Popup-/
   Rec-Dot-Fixes); Theme über `klangtheme` + `PluginLookAndFeel.h`
   (`editorLookAndFeel()/applyEditorPalette()/editorUsesNewTheme()`, dort Z. 41/50/85) mit
   `KLANG_NEW_THEME=1` (wie im Mockup-CMake 36–43).
@@ -530,7 +530,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
   gleichzeitig isoliert, Temp-Kopien entfernt), `--logo`, `--snapshot`, `--import-lxr01 <folder>
   [subfolder]` (echter LXR-01/Catalyst-Import als CLI); `SCHLAGTests` (5280 Checks, 0 failed, inkl.
   `testUndoRedo`). `SCHLAGRender` wird mit `SCHLAG_DISABLE_SAVED_UI_SETTINGS=1` gebaut.
-  `tools/run-checks.ps1` bündelt **24 Gates** (Unit-Tests, 20 Headless-Modi/Idle-Szenarien,
+  `tools/run-checks.ps1` bündelt **25 Gates** (Unit-Tests, 21 Headless-Modi/Idle-Szenarien inkl. `--audit-interaction`,
   Audio-Safety, Smoke, Seq).
   Snapshot-Policy: kein Pixel-Gate/Refresh für bestehende KLANG-basierte Seiten; Snapshots nur
   zur Sichtkontrolle neuer/zukünftiger Bereiche.
@@ -569,23 +569,42 @@ endif()
 juce_add_console_app(SCHLAGRender ...)            # src/RenderTest.cpp + PluginProcessor/Editor (+ Engine)
 ```
 
-- **Abhängigkeiten:** JUCE + `clap-juce-extensions` aus `../KLANG/vendor`; das
-  gemeinsame KLANG-UI-Kit (`../KLANG/shared`) wird als CMake-Target `klang_ui`
-  eingebunden (`add_subdirectory("${KLANG_DIR}/shared")`, API-Check über
-  `KLANG_UI_API_VERSION`; `KLANG_DIR` ist als Cache-Pfad überschreibbar). Alle
-  Shared-Header (`DesignTokens.h`, `KlangLookAndFeel.h`, `KlangTheme.h`,
-  `PluginLookAndFeel.h`, `UiFont.h`, `UiTheme.h`, `ui/*` inkl.
-  `ui/BrowserPopup.h`) kommen über dieses Target – keine Kopien in SCHLAG.
+- **Abhängigkeiten:** JUCE + `clap-juce-extensions` aus `external/KLANG/vendor`; das
+  gemeinsame KLANG-UI-Kit (`external/KLANG/shared`) wird eingebunden
+  (`add_subdirectory("${KLANG_DIR}/shared")`, API-Check über
+  `KLANG_UI_API_VERSION` = 2; `KLANG_DIR` ist als Cache-Pfad überschreibbar) und
+  über das Familien-Target **`schlag_ui`** (V05 Dark/Mid-Dark/Cream, keine Film-Slot-
+  Defines) sowie den neutralen Kern `klang_ui` gelinkt. Alle Shared-Header
+  (`DesignTokens.h`, `KlangLookAndFeel.h`, `KlangTheme.h`, `PluginLookAndFeel.h`,
+  `UiFont.h`, `UiTheme.h`, `core/ui/*` inkl. `core/ui/BrowserPopup.h`,
+  `core/ui/PresetDialog.h`, `core/ui/UiAccessibility.h`) kommen über diese Targets -
+  keine Kopien in SCHLAG.
 - **`SCHLAGMockup`:** während der Portierung **beibehalten** (Pixel-Referenz für
   Snapshot-Vergleich), am Ende durch das Plugin ersetzen oder als reines UI-Preview-Target
   belassen. Offen, s. u.
-- **Compile-Defines:** `KLANG_NEW_THEME=1`, `KLANG_CUSTOM_FONT=0`, `KLANG_THEME_CUSTOMIZATION=0`,
-  `JUCE_WEB_BROWSER=0`, `JUCE_USE_CURL=0`, `JUCE_REPORT_APP_USAGE=0`,
-  `JUCE_VST3_CAN_REPLACE_VST2=0`, `_USE_MATH_DEFINES`. Die KLANG-UI-Defines
-  (`KLANG_NEW_THEME`, `KLANG_CUSTOM_FONT`, `KLANG_THEME_CUSTOMIZATION`,
-  `KLANG_VIDEO_THEME`) liefert `klang_ui`.
+- **Compile-Defines:** Projekt-seitig `KLANG_NEW_THEME=ON`, `KLANG_FILM_THEME=OFF`,
+  `KLANG_THEME_CUSTOMIZATION=OFF` vor `add_subdirectory(shared)`; `schlag_ui` liefert
+  danach `KLANG_UI_THEME_FAMILY_LEGACY=1`, `KLANG_UI_THEME_FAMILY_FILM=0`,
+  `KLANG_NEW_THEME=1`, `KLANG_FILM_THEME=0`, `KLANG_THEME_CUSTOMIZATION=<BOOL>`.
+  Die alten Optionen `KLANG_VIDEO_THEME` und `KLANG_CUSTOM_FONT` sind im Shared-Kit
+  (KLANG 1.7.x) entfernt; dazu kommen `JUCE_WEB_BROWSER=0`, `JUCE_USE_CURL=0`,
+  `JUCE_REPORT_APP_USAGE=0`, `JUCE_VST3_CAN_REPLACE_VST2=0`, `_USE_MATH_DEFINES`.
+- **Keyboard/Accessibility:** `SchlagEditorComponent` besitzt die Tab-Fokus-Schicht:
+  Tab/Shift+Tab sammelt sichtbare Ziele (`collectTabTargets`) in visueller Reihenfolge
+  (Header zeilenweise, Body spaltenweise), zeichnet in `paintOverChildren` einen 2-px-
+  Fokusring (`klangtheme::ui::state::focusVisible`, theme-abhängig) und routet
+  Pfeile/Enter/Space/Esc über `dispatchTabFocusKey`. Overlays (`PresetNameDialog`,
+  `MissingSamplesOverlay`) sind eigene Fokus-Roots, offene `BrowserPopup`-Listen halten
+  Tab gefangen und behalten ihre Pfeil-/Enter-/Esc-Behandlung. Custom-Controls
+  (`LabeledToggle`, `LfoSyncToggle`, `PowerToggle`, `SendMatrixComponent`, `CurvePlot`,
+  `ScopeModeSwitch`, `ScopeWaveform`, `PatternPage`-Step-Grid) implementieren
+  `createAccessibilityHandler()` mit `polyui::makeActionAccessibility` (Titel,
+  Beschreibung, Wert, Press-Aktion); Shared-Controls bringen sie aus dem Kit mit.
+  Headless: `SCHLAGRender --audit-interaction [dump.json]` prüft Cursor/Hover-Policy,
+  A11y-Labels, Tab-Reihenfolge auf allen 5 Seiten, Shift+Tab, Esc, Aktivierung per
+  Enter/Pfeil und Fokusfallen für Dialog/Overlay/Browser.
 - **Artefakt-/Install-Pfade:** `build/SCHLAG_artefacts/<CONFIG>/VST3/SCHLAG.vst3`,
-  `.../CLAP/SCHLAG.clap`; POST_BUILD-Deploy über `../KLANG/cmake/deploy-vst3.ps1`
+  `.../CLAP/SCHLAG.clap`; POST_BUILD-Deploy über `external/KLANG/cmake/deploy-vst3.ps1`
   (Umbenennen-bei-Lock) nach `../VST3/SCHLAG.vst3` und `../CLAP/SCHLAG.clap`.
 
 ### Windows-Fallstricke (belegt)
@@ -804,7 +823,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   `juce_add_binary_data(SchlagSamples)`.
   Test: `SCHLAGRender --presets` (135 Presets auf leerem User-Ordner, Kit-Mapping
   p50/p8, TR-Patches-Wellen 15..30, User-Ordner erscheint nur per XML, Save/Load-Roundtrip, Projekt 0 lädt 8
-  non-empty Patterns). **Preset-Menü = KLANG-Browser:** der geteilte Kit-Header `../KLANG/shared/ui/BrowserPopup.h` (keine Kopie mehr in SCHLAG
+  non-empty Patterns). **Preset-Menü = KLANG-Browser:** der geteilte Kit-Header `external/KLANG/shared/core/ui/BrowserPopup.h` (keine Kopie mehr in SCHLAG
   (`polyui::BrowserPopup`, zweispaltiger Flyout mit
   Ordnerbaum, Hover-/Auswahlzuständen, Tastatur, Dark/Cream-Palette); `showPresetMenu()` baut den
   `BrowserFolderNode`-Baum (Init Kit im Root, Factory-Ordner `ELABS`/`LXR01`/`LXR02`/`TR-Patches`,
@@ -823,7 +842,7 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   `themeDefaultBackdropColour/themeDefaultHighlightColour` (+ backdropBrightness/Saturation/TintHue)
   und `applyEditorPalette(slot)`; Titel-Klick wechselt per `nextThemeSlot` (Dark→Mid-Dark→Cream→Dark);
   Settings-Themesegmente jetzt **DARK | MID-DARK | CREAM** (3er-Segmentgruppe, Slots 0/2/1);
-  `BrowserPopup` kommt aus dem geteilten Kit (`../KLANG/shared/ui/BrowserPopup.h`, Mid-Dark-Overlay-Sheets);
+  `BrowserPopup` kommt aus dem geteilten Kit (`external/KLANG/shared/core/ui/BrowserPopup.h`, Mid-Dark-Overlay-Sheets);
   `Snapshot::writeSnapshots` rendert 30 Bilder (`_middark`-Suffix, `_paper` wie bisher),
   `tools/compare_snapshots.ps1` vergleicht 30; `preview/mockup_*.png` neu erzeugt (**30/30
   pixelgleich**); Theme-Persistenz (`gui-state.json`) speichert Slot 0..2 und lädt/klemmt auf
@@ -833,8 +852,8 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   `--presetbrowser`-Test prüft den Default-Slot.
 
 - **KLANG-Theme-Kontrastpass übernommen (25.12.2026, KLANG 1.6.13):**
-  `external/KLANG` auf `v1.6.13` gehoben (`shared/KlangTheme.h`,
-  `shared/ui/ScopeComponent.h`). Gemeinsame Theme-Tokens aktualisiert:
+  `external/KLANG` auf `v1.6.13` gehoben (`shared/core/KlangTheme.h`,
+  Scope-Komponenten im Shared-Kit). Gemeinsame Theme-Tokens aktualisiert:
   Dark-Hauptpanels `#282E37` / Rahmen `#39404A` (`darkAlpha 0.118`);
   Mid-Dark-Knob-Caps `#343A44` (effektiv `#454E5F`) und dezentes 3×3-Scope-
   Raster im Ruhezustand (`scopeGrid #3C4452`, nur Mid-Dark, 75 % Alpha);
@@ -1248,3 +1267,13 @@ SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.
   `saveUserPatternSet` (Roundtrip/Überschreiben/leer), LXR-01-Import/Idempotenz und
   User-Sample-Fallback; `SCHLAGTests` unverändert 5280 Checks; `run-checks.ps1 -SkipBuild` 23/23
   grün; VST3/CLAP/Standalone/Render/Tests/Mockup gebaut und deployt.
+- **KLANG-Submodul 9065e5f, schlag_ui & Fokus/A11y (28.12.2026):**
+  `external/KLANG` von `5cb52f1` auf `9065e5f` (KLANG v1.7.2) gehoben; Target
+  `klang_ui_legacy` -> `schlag_ui` (API 2), `KLANG_VIDEO_THEME`/`KLANG_CUSTOM_FONT`
+  aus CMake entfernt, `KLANG_THEME_CUSTOMIZATION=OFF` bleibt (wird von
+  `shared/CMakeLists.txt` gelesen). `SchlagEditorComponent` erhielt die
+  Tab-Fokus-/A11y-Schicht (2-px-Ring, Pfeil/Enter/Space/Esc, Fokusfallen,
+  Custom-Control-Handler, Dialog-Labels); neuer Gate `--audit-interaction`
+  (Cursor/Hover, A11y-Labels, Tab-Reihenfolge auf 5 Seiten, Shift+Tab,
+  Aktivierung, Fokusfallen) -> `run-checks.ps1` **25 Gates**; `SCHLAGMockup`
+  weiter **30/30 pixelgleich**; Version/Audio/Hashes unverändert.

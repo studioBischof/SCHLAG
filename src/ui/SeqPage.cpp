@@ -201,6 +201,8 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         repaint();
     };
     patternBox.setTooltip("Select pattern");
+    patternBox.setTitle("Pattern");
+    patternBox.setDescription("Sequencer pattern selection");
     addAndMakeVisible(patternBox);
 
     auto setupButton = [this](MacroSixPushButton& b, const String& text)
@@ -227,6 +229,14 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     setupButton(syncButton, "SYNC");
     syncButton.setTooltip("Sync sequencer to the DAW timeline (OFF: run only from PLAY).");
     setupButton(resetButton, "RESET");
+    prevButton.setTitle("Previous pattern");
+    nextButton.setTitle("Next pattern");
+    loadPatternButton.setTitle("Load pattern");
+    savePatternButton.setTitle("Save pattern");
+    playButton.setTitle("Play");
+    recButton.setTitle("Record");
+    syncButton.setTitle("Sync to host");
+    resetButton.setTitle("Reset pattern");
 
     const int patternRowY = 4 + rowShift;
     // The pattern row starts at the left page edge; every button shifts with it.
@@ -855,6 +865,15 @@ void PatternPage::paint(Graphics& g)
                 }
             }
 
+            // Keyboard cursor highlight only while the grid owns the focus
+            // ring (never visible in mouse or snapshot states).
+            if (gridKeyboardFocus && t == selectedTrack
+                && s == jlimit(0, jmax(0, stepsShown - 1), keyboardStep))
+            {
+                g.setColour(color::text::primaryWhite);
+                g.drawRoundedRectangle(cell.expanded(1.0f), radius, 1.5f);
+            }
+
             // Each lane has its own playhead: a shorter track wraps without
             // moving the playhead markers of the longer tracks.
             if (playing && playheads[(size_t) t] == s)
@@ -1204,6 +1223,81 @@ void PatternPage::mouseMove(const MouseEvent& e)
 void PatternPage::mouseExit(const MouseEvent&)
 {
     setMouseCursor(MouseCursor::NormalCursor);
+}
+
+void PatternPage::setGridKeyboardFocus(bool focused)
+{
+    if (gridKeyboardFocus == focused)
+        return;
+    gridKeyboardFocus = focused;
+    repaint();
+}
+
+juce::Rectangle<int> PatternPage::gridFocusBounds() const
+{
+    return { gridX, lanesY, gridW, 7 * laneHeightPx() };
+}
+
+bool PatternPage::arrowStep(const juce::KeyPress& key)
+{
+    const int code = key.getKeyCode();
+    if (code != juce::KeyPress::leftKey && code != juce::KeyPress::rightKey
+        && code != juce::KeyPress::upKey && code != juce::KeyPress::downKey)
+        return false;
+
+    gridKeyboardFocus = true;
+    if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+    {
+        const int length = jmax(1, lengthAt(selectedTrack));
+        const int delta = code == juce::KeyPress::rightKey ? 1 : -1;
+        keyboardStep = ((keyboardStep + delta) % length + length) % length;
+    }
+    else
+    {
+        const int delta = code == juce::KeyPress::downKey ? 1 : -1;
+        selectedTrack = ((selectedTrack + delta) % 7 + 7) % 7;
+        keyboardStep = jlimit(0, jmax(0, lengthAt(selectedTrack) - 1),
+                              keyboardStep);
+    }
+    repaint();
+    return true;
+}
+
+bool PatternPage::activateWithKey(const juce::KeyPress& key)
+{
+    if (key.getKeyCode() != juce::KeyPress::returnKey
+        && key.getKeyCode() != juce::KeyPress::spaceKey)
+        return false;
+
+    gridKeyboardFocus = true;
+    const int track = jlimit(0, 6, selectedTrack);
+    const int step = jlimit(0, jmax(0, lengthAt(track) - 1), keyboardStep);
+    keyboardStep = step;
+    selectedTrack = track;
+    gestureUndoPushed = false;
+    paintValue = isOn(track, step) ? 0 : 1;
+    applyStep(track, step);
+    paintValue = -1;
+    gestureUndoPushed = false;
+    repaint();
+    return true;
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+PatternPage::createAccessibilityHandler()
+{
+    return polyui::makeActionAccessibility(
+        *this, juce::AccessibilityRole::slider,
+        [this] { activateWithKey(juce::KeyPress(juce::KeyPress::returnKey)); },
+        [] { return juce::String("Sequencer step grid"); },
+        [] { return juce::String("Arrow keys move between tracks and steps; Enter or Space toggles the step"); },
+        [this] {
+            const int track = jlimit(0, 6, selectedTrack);
+            const int step = jlimit(0, jmax(0, lengthAt(track) - 1), keyboardStep);
+            return trackLabelFor(track) + " step " + juce::String(step + 1)
+                   + (isOn(track, step) ? ": On" : ": Off");
+        },
+        false);
 }
 
 void PatternPage::updateCursorAt(Point<float> position)

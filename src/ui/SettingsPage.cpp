@@ -25,6 +25,8 @@ public:
         setCalmText (false);
         setV05MaxFontHeight (10.0f);
         setTooltip ("Send sequencer notes as host MIDI output");
+        setTitle ("MIDI output");
+        setDescription ("Send sequencer notes as host MIDI output");
 
         if (auto* param = apvts.getParameter (id))
         {

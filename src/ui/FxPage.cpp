@@ -7,6 +7,15 @@ using namespace klangtheme;
 using namespace polyui;
 using namespace schlagui;
 
+namespace
+{
+bool isActivateKey(const juce::KeyPress& key)
+{
+    return key.getKeyCode() == juce::KeyPress::returnKey
+           || key.getKeyCode() == juce::KeyPress::spaceKey;
+}
+} // namespace
+
 String SendMatrixComponent::paramId(int bus, int voice)
 {
     static const char* busIds[3] = { "sendDelay", "sendRing", "sendVerb" };
@@ -40,6 +49,84 @@ SendMatrixComponent::SendMatrixComponent(AudioProcessorValueTreeState& apvtsIn)
     // Clickable matrix surface: pointing hand, no drag-direction cursor.
     interaction::declare(*this, interaction::Cursor::Hand,
                          interaction::Hover::None);
+    setTitle("FX send matrix");
+    setDescription("Per-voice send levels for delay, ring and reverb buses");
+}
+
+void SendMatrixComponent::resetKeyboardSelection()
+{
+    if (activeBus < 0 || activeBus >= 3 || activeVoice < 0 || activeVoice >= 6)
+    {
+        activeBus = 0;
+        activeVoice = 0;
+        repaint();
+    }
+}
+
+void SendMatrixComponent::clearKeyboardSelection()
+{
+    if (activeBus >= 0 || activeVoice >= 0)
+    {
+        activeBus = -1;
+        activeVoice = -1;
+        repaint();
+    }
+}
+
+bool SendMatrixComponent::activateWithKey(const juce::KeyPress& key)
+{
+    if (! isActivateKey(key))
+        return false;
+    resetKeyboardSelection();
+    auto* param = parameters[(size_t) (activeBus * 6 + activeVoice)];
+    if (param == nullptr)
+        return false;
+    const int current = valueAt(activeBus, activeVoice);
+    const int next = current >= 127 ? 0 : jmin(127, current + 32);
+    param->beginChangeGesture();
+    param->setValueNotifyingHost(param->convertTo0to1((float) next));
+    param->endChangeGesture();
+    repaint();
+    return true;
+}
+
+bool SendMatrixComponent::arrowStep(const juce::KeyPress& key)
+{
+    resetKeyboardSelection();
+    const int code = key.getKeyCode();
+    if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey)
+    {
+        const int delta = code == juce::KeyPress::rightKey ? 1 : -1;
+        activeVoice = ((activeVoice + delta) % 6 + 6) % 6;
+        repaint();
+        return true;
+    }
+    if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey)
+    {
+        const int delta = code == juce::KeyPress::downKey ? 1 : -1;
+        activeBus = ((activeBus + delta) % 3 + 3) % 3;
+        repaint();
+        return true;
+    }
+    return false;
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+SendMatrixComponent::createAccessibilityHandler()
+{
+    static const char* busNames[3] = { "Delay", "Ring", "Reverb" };
+    return polyui::makeActionAccessibility(
+        *this, juce::AccessibilityRole::slider,
+        [this] { activateWithKey(juce::KeyPress(juce::KeyPress::returnKey)); },
+        [] { return juce::String("FX send matrix"); },
+        [] { return juce::String("Per-voice send levels for delay, ring and reverb buses"); },
+        [this] {
+            const int bus = jlimit(0, 2, activeBus);
+            const int voice = jlimit(0, 5, activeVoice);
+            return juce::String(busNames[bus]) + " voice " + juce::String(voice + 1)
+                   + ": " + juce::String(valueAt(bus, voice));
+        },
+        false);
 }
 
 int SendMatrixComponent::valueAt(int bus, int voice) const
@@ -486,8 +573,13 @@ void FxOverlay::addKnobRow(MacroSixSectionFrame* frame,
 }
 
 PowerToggle::PowerToggle(AudioProcessorValueTreeState& state,
-                         const String& paramId)
+                         const String& paramIdIn)
+    : apvts(state), paramId(paramIdIn)
 {
+    const bool fx = paramId == "fxOn";
+    setTitle(fx ? "FX page power" : "SEQ page power");
+    setDescription(fx ? "Enable or bypass the FX section"
+                      : "Enable or bypass the sequencer");
     if (auto* p = state.getParameter(paramId))
     {
         attachment = std::make_unique<ParameterAttachment>(
@@ -518,6 +610,42 @@ void PowerToggle::paint(Graphics& g)
 
 void PowerToggle::mouseDown(const MouseEvent&)
 {
+    toggle();
+}
+
+void PowerToggle::toggle()
+{
     if (attachment != nullptr)
         attachment->setValueAsCompleteGesture(on ? 0.0f : 1.0f);
+}
+
+bool PowerToggle::activateWithKey(const juce::KeyPress& key)
+{
+    if (! isActivateKey(key) || attachment == nullptr)
+        return false;
+    toggle();
+    return true;
+}
+
+bool PowerToggle::arrowStep(int delta)
+{
+    if (delta == 0 || attachment == nullptr)
+        return false;
+    toggle();
+    return true;
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+PowerToggle::createAccessibilityHandler()
+{
+    const bool fx = paramId == "fxOn";
+    return polyui::makeActionAccessibility(
+        *this, juce::AccessibilityRole::toggleButton,
+        [this] { toggle(); },
+        [fx] { return fx ? juce::String("FX page power")
+                         : juce::String("SEQ page power"); },
+        [fx] { return fx ? juce::String("Enable or bypass the FX section")
+                         : juce::String("Enable or bypass the sequencer"); },
+        [this] { return on ? juce::String("On") : juce::String("Off"); },
+        true, [this] { return on; });
 }

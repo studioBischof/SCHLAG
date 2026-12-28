@@ -5,6 +5,7 @@
 #include <map>
 #include <numeric>
 #include <set>
+#include <typeinfo>
 
 #include "BrowserPopup.h"
 #include "SchlagController.h"
@@ -28,6 +29,26 @@ using namespace juce;
 using namespace klangtheme;
 using namespace polyui;
 using namespace schlagui;
+
+namespace
+{
+// Visibility through the whole parent chain (unlike isShowing(), which also
+// requires a native peer; headless checks have no peer).
+bool isEffectivelyVisible(const juce::Component* component)
+{
+    for (const auto* c = component; c != nullptr; c = c->getParentComponent())
+        if (! c->isVisible())
+            return false;
+
+    return component != nullptr;
+}
+
+bool isSingleToggleKey(const juce::KeyPress& key)
+{
+    return key.getKeyCode() == juce::KeyPress::returnKey
+           || key.getKeyCode() == juce::KeyPress::spaceKey;
+}
+} // namespace
 
 // Overlay shown after loading a preset/state when referenced sample files are
 // missing from Documents/SCHLAG/samples. One missing oscillator wave is shown
@@ -76,11 +97,24 @@ public:
         cancelButton.setCalmText(false);
         cancelButton.setV05MaxFontHeight(10.0f);
         cancelButton.onClick = [this] { skipCurrent(); };
+        setTitleAndDescription();
     }
 
     ~MissingSamplesOverlay() override
     {
         sampleBox.setLookAndFeel(nullptr);
+    }
+
+    void setTitleAndDescription()
+    {
+        setTitle("Missing sample");
+        setDescription("Assign a replacement sample or leave it unassigned");
+        sampleBox.setTitle("Replacement sample");
+        sampleBox.setDescription("Choose a replacement sample from Documents/SCHLAG/samples");
+        assignButton.setTitle("Assign sample");
+        assignButton.setDescription("Assign the selected sample to the missing oscillator wave");
+        cancelButton.setTitle("Cancel");
+        cancelButton.setDescription("Skip this missing sample");
     }
 
     void enqueue (std::vector<schlag::samplerefs::MissingSample> items)
@@ -972,6 +1006,8 @@ LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
                              const String& paramIdIn, const String& labelText)
     : paramId(paramIdIn)
 {
+    setTitle(labelText.toUpperCase());
+    setDescription("Toggle");
     label.setText(labelText.toUpperCase(), dontSendNotification);
     styleCaptionLabel(label);
     label.setJustificationType(Justification::centredLeft);
@@ -997,7 +1033,7 @@ LabeledToggle::LabeledToggle(AudioProcessorValueTreeState& state,
     }
     else
     {
-        toggle = std::make_unique<MacroSixToggle>(state, paramId, "");
+        toggle = std::make_unique<MacroSixToggle>(state, paramId, labelText);
         toggle->setLabelVisible(false);
         addAndMakeVisible(*toggle);
     }
@@ -1054,6 +1090,43 @@ void LabeledToggle::mouseDown(const MouseEvent& e)
         userEditStart();
     choiceParam->setValueNotifyingHost(
         choiceParam->convertTo0to1(baseIndex > 0 ? 0.0f : 1.0f));
+}
+
+bool LabeledToggle::activateWithKey(const juce::KeyPress& key)
+{
+    if (! singleButtonMode || choiceParam == nullptr
+        || ! isSingleToggleKey(key))
+        return false;
+    if (userEditStart != nullptr)
+        userEditStart();
+    choiceParam->setValueNotifyingHost(
+        choiceParam->convertTo0to1(baseIndex > 0 ? 0.0f : 1.0f));
+    return true;
+}
+
+bool LabeledToggle::arrowStep(int delta)
+{
+    if (! singleButtonMode || delta == 0)
+        return false;
+    return activateWithKey(juce::KeyPress(juce::KeyPress::returnKey));
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+LabeledToggle::createAccessibilityHandler()
+{
+    if (! singleButtonMode)
+        return juce::Component::createAccessibilityHandler();
+
+    return polyui::makeActionAccessibility(
+        *this, juce::AccessibilityRole::toggleButton,
+        [this] { activateWithKey(juce::KeyPress(juce::KeyPress::returnKey)); },
+        [this] {
+            const auto text = label.getText();
+            return text.isNotEmpty() ? text : paramId;
+        },
+        [] { return juce::String("Toggle"); },
+        [this] { return baseIndex > 0 ? juce::String("On") : juce::String("Off"); },
+        true, [this] { return baseIndex > 0; });
 }
 
 void LabeledToggle::setDisplayIndex(int index)
@@ -1173,6 +1246,8 @@ LfoSyncToggle::LfoSyncToggle(AudioProcessorValueTreeState& state,
                              const String& labelText)
     : paramId(paramIdIn)
 {
+    setTitle(labelText.toUpperCase());
+    setDescription("LFO sync switch");
     label.setText(labelText.toUpperCase(), dontSendNotification);
     styleCaptionLabel(label);
     label.setJustificationType(Justification::centredLeft);
@@ -1236,6 +1311,14 @@ void LfoSyncToggle::mouseDown(const MouseEvent& e)
         || ! switchBounds.contains(e.getPosition()))
         return;
 
+    toggle();
+}
+
+void LfoSyncToggle::toggle()
+{
+    if (attachment == nullptr || choice == nullptr)
+        return;
+
     if (onUserEditStart != nullptr)
         onUserEditStart();
     const bool currentlyOn = isSyncOn();
@@ -1246,8 +1329,43 @@ void LfoSyncToggle::mouseDown(const MouseEvent& e)
     attachment->setValueAsCompleteGesture((float) next);
 }
 
+bool LfoSyncToggle::activateWithKey(const juce::KeyPress& key)
+{
+    if (! isSingleToggleKey(key) || attachment == nullptr
+        || choice == nullptr)
+        return false;
+    toggle();
+    return true;
+}
+
+bool LfoSyncToggle::arrowStep(int delta)
+{
+    if (delta == 0 || attachment == nullptr || choice == nullptr)
+        return false;
+    toggle();
+    return true;
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+LfoSyncToggle::createAccessibilityHandler()
+{
+    return polyui::makeActionAccessibility(
+        *this, juce::AccessibilityRole::toggleButton,
+        [this] { toggle(); },
+        [this] {
+            const auto text = label.getText();
+            return text.isNotEmpty() ? text : paramId;
+        },
+        [] { return juce::String("LFO sync switch"); },
+        [this] { return isSyncOn() ? juce::String("On") : juce::String("Off"); },
+        true, [this] { return isSyncOn(); });
+}
+
 ClickableSectionFrame::ClickableSectionFrame(const String& titleText)
-    : MacroSixSectionFrame(titleText) {}
+    : MacroSixSectionFrame(titleText)
+{
+    setDescription("Section state toggle");
+}
 
 ToneSectionFrame::ToneSectionFrame()
     : MacroSixSectionFrame({}) {}
@@ -1321,6 +1439,42 @@ void ClickableSectionFrame::clearDualTitle()
     dualTitle = false;
     showSubTitles = false;
     repaint();
+}
+
+bool ClickableSectionFrame::activateWithKey(const juce::KeyPress& key)
+{
+    if (! canFocusWithTab() || ! isSingleToggleKey(key) || ! onStateClick)
+        return false;
+    onStateClick(! rightActive);
+    return true;
+}
+
+bool ClickableSectionFrame::arrowStep(int delta)
+{
+    if (! canFocusWithTab() || delta == 0 || ! onStateClick)
+        return false;
+    onStateClick(delta > 0);
+    return true;
+}
+
+std::unique_ptr<juce::AccessibilityHandler>
+ClickableSectionFrame::createAccessibilityHandler()
+{
+    return polyui::makeActionAccessibility(
+        *this, juce::AccessibilityRole::toggleButton,
+        [this] { if (onStateClick) onStateClick(! rightActive); },
+        [this] {
+            if (dualTitle)
+                return leftTitle + " / " + rightTitle;
+            return juce::String("Section state");
+        },
+        [] { return juce::String("Section state toggle"); },
+        [this] {
+            if (dualTitle)
+                return rightActive ? rightTitle : leftTitle;
+            return juce::String();
+        },
+        true, [this] { return rightActive; });
 }
 
 void ClickableSectionFrame::mouseDown(const MouseEvent& e)
@@ -1421,7 +1575,10 @@ void ClickableSectionFrame::paint(Graphics& g)
 // ---------------------------------------------------------------------------
 // Voice page tab with signal highlight
 // ---------------------------------------------------------------------------
-VoiceTabButton::VoiceTabButton(const String& text) : MacroSixPushButton(text) {}
+VoiceTabButton::VoiceTabButton(const String& text) : MacroSixPushButton(text)
+{
+    setDescription("Voice page tab");
+}
 
 void VoiceTabButton::setSignalLevel(float newLevel)
 {
@@ -1527,6 +1684,12 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     copyButton.setTooltip("Works for same Voice Type.");
     pasteButton.setTooltip("Works for same Voice Type.");
     loadVoiceButton.setTooltip("Load one voice from a preset.");
+    copyButton.setTitle("Copy voice");
+    copyButton.setDescription("Copy the current voice to the voice clipboard");
+    pasteButton.setTitle("Paste voice");
+    pasteButton.setDescription("Paste the copied voice into the current voice");
+    loadVoiceButton.setTitle("Load voice");
+    loadVoiceButton.setDescription("Load one voice from a preset");
     copyButton.onClick = [this]
     {
         if (controller != nullptr)
@@ -1659,6 +1822,11 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
         sampleOverflowWarned = true;
         showSampleOverflowWarning();
     }
+
+    // Keyboard focus layer: the editor keeps the host's keyboard focus while
+    // Tab / Shift+Tab walks the visible controls and paints a 2 px outline.
+    setWantsKeyboardFocus(true);
+    addMouseListener(&focusMouseListener, true);
 
     if (controller != nullptr)
     {
@@ -2413,6 +2581,7 @@ void SchlagEditorComponent::showRenamePresetDialog(const juce::File& file,
         return validatePresetNameInput (leaf);
     };
     presetDialog->configure ("Rename Preset", {}, currentName, "Rename");
+    decoratePresetDialogAccessibility();
 
     presetDialog->onCancel = [this]
     {
@@ -2755,6 +2924,7 @@ void SchlagEditorComponent::showImportDestinationDialog(const juce::File& source
     }
     presetDialog->configure (dialogTitle, dialogMessage,
                              {}, "Import", &folders, {}, false, {}, {});
+    decoratePresetDialogAccessibility();
     presetDialog->onCancel = [this]
     {
         if (presetDialog != nullptr)
@@ -2933,6 +3103,7 @@ void SchlagEditorComponent::showSavePresetDialog(bool saveAs)
         presetDialog->configure ("Save Preset:", {}, {}, "Save",
                                  nullptr, {}, true, initialDescription, display);
     }
+    decoratePresetDialogAccessibility();
 
     presetDialog->onCancel = [this]
     {
@@ -3018,6 +3189,7 @@ void SchlagEditorComponent::beginSavePattern()
     presetDialog->configure ("Save User Patterns",
                              "Save the current 64 pattern slots as a user pattern set:",
                              initialName, "Save", nullptr, {}, false, {}, {});
+    decoratePresetDialogAccessibility();
     presetDialog->onCancel = [this]
     {
         if (presetDialog != nullptr)
@@ -3048,6 +3220,7 @@ void SchlagEditorComponent::beginSavePattern()
 
 SchlagEditorComponent::~SchlagEditorComponent()
 {
+    removeMouseListener(&focusMouseListener);
     graphAnimationTicker.stopTimer();
     stopTimer();
     setLookAndFeel(nullptr);
@@ -3788,6 +3961,24 @@ void SchlagEditorComponent::paint(Graphics& g)
 
 void SchlagEditorComponent::paintOverChildren(Graphics& g)
 {
+    // Keyboard-only focus ring: drawn over children (including dialogs) and
+    // never in mouse or snapshot states.
+    if (tabFocusVisible && ! isModalPopupOpen())
+    {
+        auto* target = tabFocusTarget.getComponent();
+        if (target != nullptr && isEffectivelyVisible(target)
+            && target->isEnabled())
+        {
+            const auto r = getLocalArea(target, focusRingBounds(*target));
+            if (! r.isEmpty())
+            {
+                g.setColour(klangtheme::color::text::primaryWhite.withAlpha(
+                    klangtheme::ui::state::focusVisible));
+                g.drawRect(r.expanded(2), 2);
+            }
+        }
+    }
+
     if (! editorUsesNewTheme() || currentPage != 0)
         return;
     if ((missingSamplesOverlay != nullptr && missingSamplesOverlay->isVisible())
@@ -3836,6 +4027,489 @@ void SchlagEditorComponent::paintOverChildren(Graphics& g)
                 && isPrimaryVoiceSectionGroup (s.group))
                 tint (s.frame->getBounds(), colour, alpha);
     }
+}
+
+juce::Component* SchlagEditorComponent::getTabFocusRootForTest() const
+{
+    return tabFocusRoot();
+}
+
+juce::Component* SchlagEditorComponent::tabFocusRoot() const
+{
+    if (missingSamplesOverlay != nullptr && missingSamplesOverlay->isVisible())
+        return missingSamplesOverlay.get();
+
+    if (presetDialog != nullptr && presetDialog->isVisible())
+        return presetDialog.get();
+
+    return const_cast<SchlagEditorComponent*>(this);
+}
+
+bool SchlagEditorComponent::isModalPopupOpen() const
+{
+    return presetBrowser != nullptr && presetBrowser->isVisible();
+}
+
+juce::Rectangle<int>
+SchlagEditorComponent::focusRingBounds(juce::Component& target) const
+{
+    if (auto* clickable = dynamic_cast<ClickableSectionFrame*>(&target))
+        return { 0, 0, clickable->getWidth(), designtokens::contentTop };
+
+    if (auto* page = dynamic_cast<PatternPage*>(&target))
+        return page->gridFocusBounds();
+
+    return target.getLocalBounds();
+}
+
+void SchlagEditorComponent::decoratePresetDialogAccessibility()
+{
+    if (presetDialog == nullptr)
+        return;
+
+    presetDialog->setTitle("Preset dialog");
+    presetDialog->setDescription("Preset action dialog");
+
+    std::function<void(juce::Component&)> annotate =
+        [&annotate](juce::Component& component)
+    {
+        if (auto* editor = dynamic_cast<juce::TextEditor*>(&component))
+        {
+            const auto hint = editor->getTextToShowWhenEmpty();
+            juce::String title = "Preset name";
+            if (hint.containsIgnoreCase("description"))
+                title = "Preset description";
+            else if (hint.containsIgnoreCase("folder"))
+                title = "New folder name";
+            editor->setTitle(title);
+            editor->setDescription("Dialog text field");
+        }
+        else if (auto* folder = dynamic_cast<polyui::PresetFolderBox*>(&component))
+        {
+            folder->setTitle("Destination folder");
+            folder->setDescription("Choose the destination folder");
+        }
+        else if (dynamic_cast<juce::Button*>(&component) != nullptr)
+        {
+            if (component.getDescription().isEmpty())
+                component.setDescription("Dialog button");
+        }
+
+        for (auto* child : component.getChildren())
+            if (child != nullptr)
+                annotate(*child);
+    };
+
+    annotate(*presetDialog);
+}
+
+bool SchlagEditorComponent::openPresetDialogForTest()
+{
+    if (presetDialog == nullptr)
+    {
+        presetDialog = std::make_unique<polyui::PresetNameDialog>();
+        addChildComponent(*presetDialog);
+        presetDialog->setBounds(getLocalBounds());
+    }
+
+    presetDialog->validateName = [](const juce::String&, const juce::String&)
+    {
+        return juce::String();
+    };
+    presetDialog->validateFolderName = [](const juce::String&)
+    {
+        return juce::String();
+    };
+    presetDialog->configure("Test Preset", {}, "New Preset", "Save");
+    decoratePresetDialogAccessibility();
+    presetDialog->onCancel = [this]
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible(false);
+    };
+    presetDialog->onAccept = [this](const juce::String&, const juce::String&,
+                                    const juce::String&)
+    {
+        if (presetDialog != nullptr)
+            presetDialog->setVisible(false);
+    };
+    presetDialog->setVisible(true);
+    presetDialog->toFront(true);
+    presetDialog->focusFirstControl();
+    return presetDialog->isVisible();
+}
+
+bool SchlagEditorComponent::openPresetBrowserForTest()
+{
+    if (presetBox.onShowPopup != nullptr)
+        presetBox.onShowPopup();
+
+    return presetBrowser != nullptr && presetBrowser->isVisible();
+}
+
+bool SchlagEditorComponent::openMissingSampleOverlayForTest()
+{
+    if (missingSamplesOverlay == nullptr)
+        return false;
+
+    schlag::samplerefs::MissingSample sample;
+    sample.paramId = "p1";
+    sample.fileName = "missing-test.wav";
+    missingSamplesOverlay->enqueue ({ sample });
+    return missingSamplesOverlay->isVisible();
+}
+
+void SchlagEditorComponent::closeOverlaysForTest()
+{
+    if (missingSamplesOverlay != nullptr)
+        missingSamplesOverlay->setVisible(false);
+    if (presetDialog != nullptr)
+        presetDialog->setVisible(false);
+    if (presetBrowser != nullptr && presetBrowser->isVisible())
+        presetBrowser->close();
+    clearTabFocusHighlight();
+}
+
+void SchlagEditorComponent::collectTabTargets(juce::Component& root,
+                                               std::vector<juce::Component*>& out)
+{
+    const auto isLeafFocusable = [](juce::Component& c)
+    {
+        if (dynamic_cast<polyui::MacroSixKnob*>(&c) != nullptr
+            || dynamic_cast<polyui::MacroSixChoice*>(&c) != nullptr
+            || dynamic_cast<polyui::MacroSixToggle*>(&c) != nullptr
+            || dynamic_cast<polyui::EnvelopeShapeButton*>(&c) != nullptr
+            || dynamic_cast<polyui::MacroSixLinkLabel*>(&c) != nullptr
+            || dynamic_cast<polyui::PresetFolderBox*>(&c) != nullptr
+            || dynamic_cast<LfoSyncToggle*>(&c) != nullptr
+            || dynamic_cast<PowerToggle*>(&c) != nullptr
+            || dynamic_cast<SendMatrixComponent*>(&c) != nullptr
+            || dynamic_cast<CurvePlot*>(&c) != nullptr
+            || dynamic_cast<ScopeModeSwitch*>(&c) != nullptr
+            || dynamic_cast<ScopeWaveform*>(&c) != nullptr)
+            return true;
+
+        if (dynamic_cast<juce::Button*>(&c) != nullptr
+            || dynamic_cast<juce::ComboBox*>(&c) != nullptr
+            || dynamic_cast<juce::Slider*>(&c) != nullptr
+            || dynamic_cast<juce::TextEditor*>(&c) != nullptr)
+            return true;
+
+        return false;
+    };
+
+    for (auto* child : root.getChildren())
+    {
+        if (child == nullptr || ! isEffectivelyVisible(child)
+            || ! child->isEnabled())
+            continue;
+
+        if (auto* labeled = dynamic_cast<LabeledToggle*>(child))
+        {
+            if (labeled->isSingleButtonMode())
+            {
+                out.push_back(labeled);
+                continue;
+            }
+            collectTabTargets(*child, out);
+            continue;
+        }
+
+        if (auto* clickable = dynamic_cast<ClickableSectionFrame*>(child))
+        {
+            if (clickable->canFocusWithTab())
+                out.push_back(clickable);
+            collectTabTargets(*child, out);
+            continue;
+        }
+
+        if (auto* page = dynamic_cast<PatternPage*>(child))
+        {
+            out.push_back(page);
+            collectTabTargets(*child, out);
+            continue;
+        }
+
+        if (isLeafFocusable(*child))
+        {
+            out.push_back(child);
+            continue;
+        }
+
+        collectTabTargets(*child, out);
+    }
+}
+
+bool SchlagEditorComponent::handleTabKey(bool reverse)
+{
+    // Open dropdown lists own the keyboard (arrow navigation + Esc). Keep Tab
+    // trapped there instead of moving the focus ring behind the modal layer.
+    if (isModalPopupOpen())
+    {
+        clearTabFocusHighlight();
+        return true;
+    }
+
+    auto* root = tabFocusRoot();
+    if (root == nullptr)
+        return false;
+
+    std::vector<juce::Component*> targets;
+    collectTabTargets(*root, targets);
+
+    if (targets.empty())
+    {
+        clearTabFocusHighlight();
+        return true;
+    }
+
+    const bool rootIsContent = (root == this);
+    std::sort(targets.begin(), targets.end(),
+              [root, rootIsContent](juce::Component* a, juce::Component* b)
+              {
+                  const auto ra = root->getLocalArea(a, a->getLocalBounds());
+                  const auto rb = root->getLocalArea(b, b->getLocalBounds());
+                  const auto keyFor = [rootIsContent](
+                                          juce::Component* component,
+                                          const juce::Rectangle<int>& r)
+                  {
+                      if (! rootIsContent)
+                      {
+                          const int order = (int) component->getProperties()
+                                                .getWithDefault("tabOrder", -1);
+                          if (order >= 0)
+                              return std::array<int, 4>{ 0, order, r.getY(),
+                                                         r.getX() };
+                          return std::array<int, 4>{ 1, 0, r.getY(), r.getX() };
+                      }
+
+                      if (r.getY() < schlagui::kBodyTop)
+                      {
+                          const int rowGroup =
+                              r.getY() < designtokens::headerHeight ? 0 : 1;
+                          return std::array<int, 4>{ 0, rowGroup, 0, r.getX() };
+                      }
+
+                      const int columnWidth =
+                          designtokens::columnWidth + designtokens::columnGap;
+                      const int col = juce::jlimit(
+                          0, schlagui::kNumColumns - 1,
+                          (r.getX() - designtokens::edgeMargin) / columnWidth);
+                      return std::array<int, 4>{ 1, col, r.getY(), r.getX() };
+                  };
+                  return keyFor(a, ra) < keyFor(b, rb);
+              });
+
+    auto clearSpecialFocus = [](juce::Component* component)
+    {
+        if (auto* page = dynamic_cast<PatternPage*>(component))
+            page->setGridKeyboardFocus(false);
+        if (auto* matrix = dynamic_cast<SendMatrixComponent*>(component))
+            matrix->clearKeyboardSelection();
+    };
+
+    auto* previous = tabFocusTarget.getComponent();
+    auto it = std::find(targets.begin(), targets.end(), previous);
+    int index = 0;
+
+    if (it == targets.end())
+        index = reverse ? (int) targets.size() - 1 : 0;
+    else
+    {
+        index = (int) (it - targets.begin()) + (reverse ? -1 : 1);
+        if (index < 0)
+            index = (int) targets.size() - 1;
+        else if (index >= (int) targets.size())
+            index = 0;
+    }
+
+    clearSpecialFocus(previous);
+    tabFocusTarget = targets[(size_t) index];
+    tabFocusVisible = true;
+
+    auto* target = tabFocusTarget.getComponent();
+    if (auto* page = dynamic_cast<PatternPage*>(target))
+        page->setGridKeyboardFocus(true);
+    if (auto* matrix = dynamic_cast<SendMatrixComponent*>(target))
+        matrix->resetKeyboardSelection();
+
+    // Real text editors need real keyboard focus for typing; all other
+    // controls keep the editor-level key router alive.
+    if (auto* editor = dynamic_cast<juce::TextEditor*>(target))
+        editor->grabKeyboardFocus();
+    else if (auto* peer = getPeer(); peer != nullptr && peer->isFocused())
+        grabKeyboardFocus();
+
+    repaint();
+    return true;
+}
+
+bool SchlagEditorComponent::dispatchTabFocusKey(const juce::KeyPress& key)
+{
+    if (! tabFocusVisible)
+        return false;
+
+    auto* target = tabFocusTarget.getComponent();
+    if (target == nullptr || ! isEffectivelyVisible(target)
+        || ! target->isEnabled())
+        return false;
+
+    int delta = 0;
+    if (polyui::arrowKeyDelta(key, delta))
+    {
+        if (auto* labeled = dynamic_cast<LabeledToggle*>(target))
+            return labeled->arrowStep(delta);
+        if (auto* sync = dynamic_cast<LfoSyncToggle*>(target))
+            return sync->arrowStep(delta);
+        if (auto* power = dynamic_cast<PowerToggle*>(target))
+            return power->arrowStep(delta);
+        if (auto* clickable = dynamic_cast<ClickableSectionFrame*>(target))
+            return clickable->arrowStep(delta);
+        if (auto* scopeMode = dynamic_cast<ScopeModeSwitch*>(target))
+            return scopeMode->arrowStep(delta);
+        if (auto* scopeWave = dynamic_cast<ScopeWaveform*>(target))
+            return scopeWave->arrowStep(delta);
+        if (auto* matrix = dynamic_cast<SendMatrixComponent*>(target))
+            return matrix->arrowStep(key);
+        if (auto* page = dynamic_cast<PatternPage*>(target))
+            return page->arrowStep(key);
+        return polyui::dispatchArrowKeyToControl(target, key, delta);
+    }
+
+    const bool activate = key.getKeyCode() == juce::KeyPress::returnKey
+                          || key.getKeyCode() == juce::KeyPress::spaceKey;
+    if (activate)
+    {
+        if (dynamic_cast<juce::TextEditor*>(target) != nullptr)
+            return false;
+        if (auto* labeled = dynamic_cast<LabeledToggle*>(target))
+            return labeled->activateWithKey(key);
+        if (auto* sync = dynamic_cast<LfoSyncToggle*>(target))
+            return sync->activateWithKey(key);
+        if (auto* power = dynamic_cast<PowerToggle*>(target))
+            return power->activateWithKey(key);
+        if (auto* clickable = dynamic_cast<ClickableSectionFrame*>(target))
+            return clickable->activateWithKey(key);
+        if (auto* curve = dynamic_cast<CurvePlot*>(target))
+            return curve->activateWithKey(key);
+        if (auto* scopeMode = dynamic_cast<ScopeModeSwitch*>(target))
+            return scopeMode->activateWithKey(key);
+        if (auto* scopeWave = dynamic_cast<ScopeWaveform*>(target))
+            return scopeWave->activateWithKey(key);
+        if (auto* matrix = dynamic_cast<SendMatrixComponent*>(target))
+            return matrix->activateWithKey(key);
+        if (auto* page = dynamic_cast<PatternPage*>(target))
+            return page->activateWithKey(key);
+        if (polyui::activateControlWithKey(target, key))
+            return true;
+    }
+
+    if (key.getKeyCode() == juce::KeyPress::escapeKey)
+    {
+        clearTabFocusHighlight();
+        // Preserve the existing dialog behaviour: Escape still cancels an
+        // open preset dialog even while the focus ring was active.
+        if (presetDialog != nullptr && presetDialog->isVisible())
+        {
+            if (auto* peer = getPeer(); peer != nullptr && peer->isFocused())
+                presetDialog->grabKeyboardFocus();
+            presetDialog->keyPressed(key);
+        }
+        return true;
+    }
+
+    return false;
+}
+
+void SchlagEditorComponent::clearTabFocusHighlight()
+{
+    if (! tabFocusVisible && tabFocusTarget == nullptr)
+        return;
+
+    if (auto* page = dynamic_cast<PatternPage*>(tabFocusTarget.getComponent()))
+        page->setGridKeyboardFocus(false);
+    if (auto* matrix =
+            dynamic_cast<SendMatrixComponent*>(tabFocusTarget.getComponent()))
+        matrix->clearKeyboardSelection();
+
+    tabFocusVisible = false;
+    tabFocusTarget = nullptr;
+    repaint();
+}
+
+bool SchlagEditorComponent::keyPressed(const juce::KeyPress& key)
+{
+    if (key.getKeyCode() == juce::KeyPress::tabKey)
+        return handleTabKey(key.getModifiers().isShiftDown());
+
+    if (dispatchTabFocusKey(key))
+        return true;
+
+    return juce::Component::keyPressed(key);
+}
+
+juce::var SchlagEditorComponent::dumpInteraction() const
+{
+    juce::Array<juce::var> components;
+
+    std::function<void(const juce::Component&)> walk =
+        [&](const juce::Component& component)
+    {
+        auto* obj = new juce::DynamicObject();
+        obj->setProperty("type", juce::String(typeid(component).name()));
+        obj->setProperty("name", component.getName());
+        obj->setProperty("visible", isEffectivelyVisible(&component));
+        obj->setProperty("enabled", component.isEnabled());
+        obj->setProperty("standard",
+                         polyui::interaction::isStandardInteractive(component));
+        obj->setProperty("kind",
+                         polyui::interaction::standardKindName(component));
+        obj->setProperty("declared",
+                         polyui::interaction::isDeclared(component));
+        obj->setProperty("cursor",
+                         polyui::interaction::actualCursorName(component));
+        obj->setProperty("hover",
+                         polyui::interaction::hoverName(component));
+
+        if (obj->getProperty("visible"))
+        {
+            if (auto handler =
+                    const_cast<juce::Component&>(component)
+                        .createAccessibilityHandler())
+            {
+                obj->setProperty("a11yTitle", handler->getTitle());
+                obj->setProperty("a11yDescription",
+                                 handler->getDescription());
+                obj->setProperty("a11yRole", (int) handler->getRole());
+                obj->setProperty("a11yHasValue",
+                                 handler->getValueInterface() != nullptr);
+                obj->setProperty(
+                    "a11yPress",
+                    handler->getActions().contains(
+                        juce::AccessibilityActionType::press));
+            }
+        }
+
+        const auto bounds = component.getBounds();
+        juce::Array<juce::var> rect;
+        rect.add(bounds.getX());
+        rect.add(bounds.getY());
+        rect.add(bounds.getWidth());
+        rect.add(bounds.getHeight());
+        obj->setProperty("bounds", rect);
+
+        components.add(juce::var(obj));
+
+        for (int i = 0; i < component.getNumChildComponents(); ++i)
+            if (auto* child = component.getChildComponent(i))
+                walk(*child);
+    };
+
+    walk(*this);
+
+    auto* root = new juce::DynamicObject();
+    root->setProperty("components", components);
+    return juce::var(root);
 }
 
 void SchlagEditorComponent::mouseDown(const MouseEvent& e)
@@ -4112,6 +4786,20 @@ void SchlagEditorComponent::buildHeader()
         tab->setBoldText(true); // same weight active/inactive: constant gaps
         tab->setV05MaxFontHeight(12.5f);
         tab->setClickingTogglesState(false);
+        if (i >= 6)
+        {
+            const String pageDescription =
+                i == 6 ? "Open FX page"
+                       : (i == 7 ? "Open sequencer page"
+                                 : (i == 8 ? "Open morph page"
+                                           : "Open settings page"));
+            tab->setDescription(pageDescription);
+            tab->setTooltip(pageDescription);
+        }
+        else
+        {
+            tab->setTooltip("Show the " + String(tabTexts[i]) + " voice page");
+        }
         addAndMakeVisible(*tab);
         allTabs.push_back(std::move(tab));
     }
@@ -4184,6 +4872,25 @@ void SchlagEditorComponent::buildHeader()
     setupHeaderButton(nextPresetButton, ">", 12);
     setupHeaderButton(saveButton, "Save", 11);
     setupHeaderButton(saveAsButton, "Save As", 11);
+    undoButton.setTitle("Undo");
+    undoButton.setDescription("Undo the last edit");
+    undoButton.setTooltip("Undo the last edit");
+    redoButton.setTitle("Redo");
+    redoButton.setDescription("Redo the last undone edit");
+    redoButton.setTooltip("Redo the last undone edit");
+    prevPresetButton.setTitle("Previous preset");
+    prevPresetButton.setDescription("Load the previous preset");
+    prevPresetButton.setTooltip("Load the previous preset");
+    nextPresetButton.setTitle("Next preset");
+    nextPresetButton.setDescription("Load the next preset");
+    nextPresetButton.setTooltip("Load the next preset");
+    saveButton.setTitle("Save preset");
+    saveButton.setDescription("Save the current preset");
+    saveButton.setTooltip("Save the current preset");
+    saveAsButton.setTitle("Save preset as");
+    saveAsButton.setDescription("Save the current preset under a new name");
+    saveAsButton.setTooltip("Save the current preset under a new name");
+    midiSoloButton.setDescription("Channel-1 keyboard notes play the selected voice");
     if (presetManager() != nullptr)
     {
         prevPresetButton.onClick = [this]
@@ -4213,6 +4920,8 @@ void SchlagEditorComponent::buildHeader()
     presetBox.setColour(ComboBox::textColourId, color::text::primaryWhite);
     presetBox.setColour(ComboBox::outlineColourId, color::border::hairline);
     presetBox.setColour(ComboBox::arrowColourId, polytheme::accent);
+    presetBox.setTitle("Preset");
+    presetBox.setDescription("Preset selection");
     if (presetManager() != nullptr)
     {
         presetBox.onStepByKey = [this](int delta) { stepPreset(delta); };

@@ -42,8 +42,17 @@ SchlagAudioProcessorEditor::SchlagAudioProcessorEditor (SchlagAudioProcessor& pr
 
     addAndMakeVisible (content);
     content.setBounds (0, 0, schlagui::kEditorW, schlagui::kEditorH);
+    setWantsKeyboardFocus (true);
 
     content.onThemeChanged = [] (int theme) { saveTheme (theme); };
+}
+
+bool SchlagAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
+{
+    if (content.keyPressed (key))
+        return true;
+
+    return juce::AudioProcessorEditor::keyPressed (key);
 }
 
 SchlagAudioProcessorEditor::~SchlagAudioProcessorEditor() = default;

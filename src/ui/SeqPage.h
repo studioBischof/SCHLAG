@@ -62,6 +62,14 @@ public:
     std::function<void()> onSavePattern;
     juce::Component& getLoadPatternButton() { return loadPatternButton; }
 
+    // Keyboard/a11y focus target for the 7x64 step grid: arrows move the
+    // keyboard cursor (selected track + step), Enter/Space toggles the step.
+    bool activateWithKey(const juce::KeyPress& key);
+    bool arrowStep(const juce::KeyPress& key);
+    void setGridKeyboardFocus(bool focused);
+    juce::Rectangle<int> gridFocusBounds() const;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
 private:
     enum class DragMode { None, Step, StepInvert, Detail, Length };
 
@@ -141,6 +149,8 @@ private:
     int selectedTrack = 0;
     int detailTab = 0;
     int activeLock = 0;
+    int keyboardStep = 0;
+    bool gridKeyboardFocus = false;
     std::array<int, 7> playheads {};
     int paintValue = -1;
     bool playing = false;

@@ -114,6 +114,8 @@ public:
     {
         setTooltip ("I feel lucky - random voices");
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTitle ("I feel lucky");
+        setDescription ("Randomize the selected voices");
     }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
@@ -422,6 +424,7 @@ void MorphPage::addRandomCard()
         button->voiceIndex = i;
         randomVoiceButtons[(size_t) i] = button.get();
         button->setButtonText(voiceLabels[i]);
+        button->setDescription("Include voice in randomize selection");
         button->setDrawsBox(true);
         button->setCalmText(false);
         button->setV05MaxFontHeight(8.5f);

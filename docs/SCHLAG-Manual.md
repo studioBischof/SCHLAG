@@ -14,6 +14,7 @@ and closes with engine notes and the sources for the synthesis descriptions.
 ## Manual Contents
 
 - [Interface and Themes](#Interface%20and%20Themes)
+- [Keyboard and Accessibility](#Keyboard%20and%20Accessibility)
 - [Header and Navigation](#Header%20and%20Navigation)
 - [Presets and Kits](#Presets%20and%20Kits)
 - [Voice Pages](#Voice%20Pages)
@@ -86,6 +87,75 @@ Theme state and the Settings-page choices (`midiStartNote`,
 `midiPadKeyLayout`, `midiOut`, `voiceOut1..6`) persist in `gui-state.json`;
 unknown JSON properties are preserved, and a host project state loaded later
 wins over the saved UI state.
+
+<a id="Keyboard and Accessibility"></a>
+
+## Keyboard and Accessibility
+
+SCHLAG is fully operable with the keyboard. The keyboard focus layer is
+purely additive: moving the mouse or clicking a control behaves exactly as
+before, and the focus ring is only painted while Tab navigation is active
+(never in mouse or snapshot states).
+
+### What
+
+- **Tab / Shift+Tab** walks all visible, enabled controls on the active page
+  in visual order: first the header (top row Undo/Redo, preset selector,
+  Previous/Next, Save/Save As and the five master knobs; second row voice
+  tabs, SOLO KEYS, FX/SEQ power toggles and the page tabs), then the active
+  page from left to right through its columns and top to bottom inside each
+  column. Hidden pages and empty sections are skipped.
+- The focused control is highlighted with a 2 px outline in the theme's
+  primary ink colour (light on Dark/Mid-Dark, dark on Cream).
+- **Arrow keys** operate the focused control: knobs and sliders step their
+  value, choices and toggles/segment groups step through their options,
+  LFO Sync and power toggles switch, the scope and its PRE/POST/LFO switch
+  cycle modes, the FX send matrix moves its cell cursor, and the sequencer
+  step grid moves its track/step cursor.
+- **Enter / Space** activates the focused control: buttons click, choices
+  open or step, toggles switch, the FX send matrix steps the selected send
+  value, the sequencer grid toggles the current step, and the envelope or
+  filter graph toggles its live animation when Settings -> ANIMATIONS is set
+  to `Icon`.
+- **Esc** or any mouse click clears the focus ring.
+- **Focus traps:** the preset dialog (Rename, Save, Save As, Import, Save
+  User Patterns), the missing-sample overlay and the two-column preset
+  browser trap Tab so focus cannot wander to the page behind them. Open
+  dropdown/preset browser lists keep their existing arrow/Home/End/Enter/Esc
+  handling; the browser returns focus to its dropdown when closed. Text
+  fields in dialogs receive real keyboard focus for typing, while all other
+  controls keep the editor-level key router active. Existing keyboard
+  behaviour of dropdowns, the preset browser and the preset dialog is
+  preserved.
+
+### Accessibility
+
+Every interactive control exposes a role, title, description and - where
+applicable - a current value text and a press action to assistive
+technology (Windows Narrator / UI Automation). The shared KLANG UI kit
+supplies this for knobs, dropdowns, toggles, push buttons and links; the
+SCHLAG-specific controls add their own handlers:
+
+- knobs and sliders report their caption and formatted value;
+- choices and toggles report their option/On-Off state and a press action;
+- the FX send matrix reports the selected bus/voice send value;
+- the sequencer grid reports the selected transition and current step state;
+- envelope/filter graphs, scope waveform, scope mode switch, power/LFO sync
+  toggles and the single-button Off/On toggles report titles, descriptions,
+  values and actions;
+- preset dialog text fields are labelled `Preset name`, `Preset
+  description` or `New folder name`, and the destination folder selector is
+  labelled `Destination folder`.
+
+### Verification
+
+`SCHLAGRender --audit-interaction` checks the cursor/hover policy and
+accessibility labels in the component tree, cycles Tab through all five
+pages (checking visual order, Shift+Tab wrap and Esc), activates controls
+with Enter/arrows and verifies the focus traps of the preset dialog, the
+missing-sample overlay and the open preset browser. It is one of the gates
+in `tools/run-checks.ps1`; `SCHLAGMockup` snapshots remain 30/30
+pixel-identical because the focus ring only appears during keyboard use.
 
 <a id="Header and Navigation"></a>
 

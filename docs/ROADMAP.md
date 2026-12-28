@@ -12,9 +12,10 @@ Nachzügler). Für die nächste Session: unten mit **"Empfohlene Reihenfolge"** 
 TONE-Titel/Trennlinie); engineabhängige Platzierung (Drum links OSC+FM / rechts MOD+CLICK,
 Snare links OSC+CLICK / rechts MOD, Cymbal/Hi-Hat links OSC+MOD / rechts FM+CLICK) mit
 ausgerichteten zweiten Zeilen (Drum FM=CLICK, Cymbal/Hi-Hat MOD=CLICK); SCOPE/LFO in der unteren
-Reihe; Hi-Hat-OSC-Untertitel `OSC`; KLANG UI API 2 (`klang_ui_legacy`, Pin `5cb52f1`);
+Reihe; Hi-Hat-OSC-Untertitel `OSC`; KLANG UI API 2 (`klang_ui_legacy`, Pin `5cb52f1`, historisch; aktuell `schlag_ui`, Pin `9065e5f`);
 konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken, Landing Page/Screenshots v1.1.1.
-Verifikation: `SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün,
+Verifikation: `SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün
+(historischer Stand 1.1.1; aktuell **25 Gates** inkl. `--audit-interaction`),
 VST3/CLAP/Standalone Release-Builds.
 
 **Release 1.1 (25.12.2026):** gepackt als `SCHLAG-1.1-win64.zip` (Tag `v1.1`; `SCHLAG.vst3`,
@@ -28,7 +29,13 @@ quadratische 1-Bar-/vollhohe 4-Bar-SEQ-Steps mit flacher Fläche und Bevel-Kante
 Detailzone; SEQ-Highlight unter der Optionszeile; 229 Lock-Ziele inkl. Engine-Rollen; Scope-Modi
 nur fett; KLANG-Pin `f3ea250`; Landing Page v1.1 mit aktualisierten Screenshots und
 eingearbeiteten v1.1-Features in den Feature-Boxen. Verifikation:
-`SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün.
+`SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün (Stand 1.1).
+
+**Nachtrag 28.12.2026 (kein Release):** KLANG-Submodul auf `9065e5f` (v1.7.2) und
+Shared-UI-Target `schlag_ui` umgestellt; Keyboard-Fokus-/Accessibility-Schicht (Tab/Shift+Tab
+mit 2-px-Ring, Pfeile/Enter/Space/Esc, Fokusfallen, Custom-Control-Handler, Dialog-Labels)
+portiert; neuer Gate `SCHLAGRender --audit-interaction` -> `tools/run-checks.ps1` **25 Gates**;
+`SCHLAGMockup` **30/30 pixelgleich**; Version bleibt 1.1.1.
 
 **Vorheriger Release 1.0 (23.12.2026):** gepackt als `SCHLAG-1.0-win64.zip` (Tag `v1.0`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`,
@@ -245,10 +252,10 @@ weiter unten beschreiben frühere Stände (z. B. globales Kit Follow im Processo
   Test: `--midiinput`.
 - **Tests/Gates:** `SCHLAGTests` (5280 Checks, PatternModel inkl. `testUndoRedo`, 0 failed);
   `SCHLAGRender` Modi `--engine`, `--engines`, `--smoke`, `--seq`, `--seqedit`, `--state`, `--idle`, `--meter`,
-  `--hihat`, `--presets`, `--presetbrowser`, `--fx`, `--resize`, `--morph`, `--morphdisplay`,
-  `--voiceclip`, `--midiinput`, `--graphs`, `--skipbench`, `--multiinstance`, `--logo`,
-  `--snapshot`, `--import-lxr01 <folder> [subfolder]`; `tools/run-checks.ps1` bündelt **24 Gates**
-  (20 Headless-Modi/Idle-Szenarien inkl. `--engines`);
+  `--hihat`, `--presets`, `--presetbrowser`, `--audit-interaction`, `--fx`, `--resize`, `--morph`,
+  `--morphdisplay`, `--voiceclip`, `--midiinput`, `--graphs`, `--skipbench`, `--multiinstance`,
+  `--logo`, `--snapshot`, `--import-lxr01 <folder> [subfolder]`; `tools/run-checks.ps1` bündelt
+  **25 Gates** (21 Headless-Modi/Idle-Szenarien inkl. `--engines` und `--audit-interaction`);
   Idle zusätzlich `--idle processor-fx-sends`. `--seqedit` prüft: Lock-Liste/Mapping, kitFollow
   (Default ON) / noteLock (Default OFF, NOTE-Lane-Edit setzt noteLock=0), Kit Follow nur aus dem
   Haupt-Dropdown (ON lädt Pattern, OFF lässt es stehen), Pattern-Laden im SEQ

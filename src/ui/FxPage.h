@@ -27,6 +27,14 @@ public:
 
     void refreshVoiceEngines() { repaint(); }
 
+    // Keyboard/a11y: one focus target over the 3x6 send matrix. Arrow keys
+    // select a cell, Enter/Space steps its value.
+    bool activateWithKey(const juce::KeyPress& key);
+    bool arrowStep(const juce::KeyPress& key);
+    void resetKeyboardSelection();
+    void clearKeyboardSelection();
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
 private:
     static juce::String paramId(int bus, int voice);
     bool cellAt(const juce::MouseEvent& e, int& bus, int& voice) const;
@@ -96,7 +104,14 @@ public:
     void paint(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent&) override;
 
+    void toggle();
+    bool activateWithKey(const juce::KeyPress& key);
+    bool arrowStep(int delta);
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
 private:
+    juce::AudioProcessorValueTreeState& apvts;
+    juce::String paramId;
     std::unique_ptr<juce::ParameterAttachment> attachment;
     bool on = true;
 };

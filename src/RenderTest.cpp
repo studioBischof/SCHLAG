@@ -79,8 +79,10 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include <vector>
 
 namespace
@@ -7793,6 +7795,606 @@ int runVoiceEngineTest()
     return failures == 0 ? 0 : 2;
 }
 
+// ---------------------------------------------------------------------------
+// Keyboard focus / accessibility audit (mirrors KLANGRender --audit-interaction)
+int auditInteractionDump (const juce::var& dump, std::set<juce::String>& seenTypes)
+{
+    int errors = 0;
+    auto fail = [&errors] (const juce::String& text)
+    {
+        std::cout << "  - Interaktion: " << text << "\n";
+        ++errors;
+    };
+
+    auto* root = dump.getDynamicObject();
+    auto* items = root != nullptr ? root->getProperty("components").getArray()
+                                  : nullptr;
+    if (items == nullptr)
+    {
+        fail ("Dump ohne components");
+        return 1;
+    }
+
+    int declaredCount = 0;
+    int standardCount = 0;
+    int handCount = 0;
+
+    for (const auto& value : *items)
+    {
+        auto* obj = value.getDynamicObject();
+        if (obj == nullptr)
+            continue;
+
+        const bool visible = (bool) obj->getProperty("visible");
+        const bool standard = (bool) obj->getProperty("standard");
+        const bool declared = (bool) obj->getProperty("declared");
+        const auto type = obj->getProperty("type").toString();
+        const auto kind = obj->getProperty("kind").toString();
+        const auto cursor = obj->getProperty("cursor").toString();
+        const auto hover = obj->getProperty("hover").toString();
+
+        if (declared)
+            ++declaredCount;
+        if (standard)
+            ++standardCount;
+        if (cursor == "hand")
+            ++handCount;
+
+        if (! visible)
+            continue;
+
+        seenTypes.insert (type);
+
+        if (declared)
+        {
+            if (cursor != "arrow" && cursor != "hand")
+                fail (type + ": ungueltiger Cursor '" + cursor + "'");
+            if (hover != "none" && hover != "drag" && hover != "underline"
+                && hover != "list")
+                fail (type + ": ungueltiger Hover '" + hover + "'");
+            if (hover == "drag" && cursor != "arrow")
+                fail (type + ": Drag-Control ohne Standard-Pfeil ('" + cursor + "')");
+        }
+
+        if (kind == "button" || kind == "combo")
+        {
+            if (cursor != "hand")
+                fail (type + ": Button/Dropdown ohne Hand-Cursor ('" + cursor + "')");
+        }
+        else if (kind == "slider")
+        {
+            if (cursor != "arrow")
+                fail (type + ": Slider ohne Standard-Pfeil ('" + cursor + "')");
+        }
+
+        if (cursor == "hand" && hover == "drag")
+            fail (type + ": Hand + Drag widersprechen sich");
+
+        const auto title = obj->getProperty("a11yTitle").toString();
+        const auto description = obj->getProperty("a11yDescription").toString();
+        const bool press = (bool) obj->getProperty("a11yPress");
+        const bool hasValue = (bool) obj->getProperty("a11yHasValue");
+
+        const auto requireLabels = [&] (bool needPress, bool needValue,
+                                        bool needDescription)
+        {
+            if (title.isEmpty())
+                fail (type + ": fehlender Accessibility-Titel");
+            if (needDescription && description.isEmpty())
+                fail (type + ": fehlende Accessibility-Beschreibung");
+            if (needPress && ! press)
+                fail (type + ": keine Accessibility-Press-Aktion");
+            if (needValue && ! hasValue)
+                fail (type + ": kein Accessibility-Wert");
+        };
+
+        if (type.contains ("MacroSixKnob"))
+            requireLabels (false, true, true);
+        else if (type.contains ("MacroSixChoice")
+                 || type.contains ("MacroSixToggle")
+                 || type.contains ("EnvelopeShapeButton"))
+            requireLabels (true, true, true);
+        else if (type.contains ("MacroSixLinkLabel"))
+            requireLabels (true, false, true);
+        else if (type.contains ("LfoSyncToggle")
+                 || type.contains ("PowerToggle")
+                 || type.contains ("ClickableSectionFrame")
+                 || type.contains ("SendMatrixComponent")
+                 || type.contains ("CurvePlot")
+                 || type.contains ("ScopeModeSwitch")
+                 || type.contains ("ScopeWaveform")
+                 || type.contains ("PatternPage"))
+            requireLabels (true, true, true);
+        else if (type.contains ("LabeledToggle"))
+        {
+            if (title.isEmpty())
+                fail (type + ": fehlender Accessibility-Titel");
+            if (description.isEmpty())
+                fail (type + ": fehlende Accessibility-Beschreibung");
+            if (press)
+            {
+                if (! hasValue)
+                    fail (type + ": Single-Toggle ohne Accessibility-Wert");
+            }
+        }
+        else if (type.contains ("LuckyDiceButton")
+                 || type.contains ("SettingOnButton")
+                 || type.contains ("VoiceTabButton")
+                 || type.contains ("RandomVoiceButton"))
+            requireLabels (true, false, true);
+        else if (type.contains ("MacroSixPushButton"))
+            requireLabels (true, false, false);
+    }
+
+    std::cout << "Interaktion: " << declaredCount << " deklariert, "
+              << standardCount << " Standard, " << handCount << " Hand.\n";
+    return errors;
+}
+
+int runInteractionAudit (const juce::String& dumpPath = {})
+{
+    int errors = 0;
+    auto fail = [&errors] (const juce::String& text)
+    {
+        std::cout << "  - Fokus: " << text << "\n";
+        ++errors;
+    };
+
+    auto processor = std::make_unique<SchlagAudioProcessor>();
+    auto editor = std::make_unique<SchlagEditorComponent> (
+        processor->getAPVTS(), polytheme::themeMidDark, processor.get());
+    editor->setSize (editor->getWidth(), editor->getHeight());
+    editor->setVisible (true);
+
+    auto pressKey = [&editor] (int keyCode)
+    {
+        return editor->keyPressed (juce::KeyPress (keyCode));
+    };
+    auto pressShiftTab = [&editor]
+    {
+        return editor->keyPressed (juce::KeyPress (
+            juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0));
+    };
+    auto isDescendant = [] (const juce::Component* child,
+                            const juce::Component* root)
+    {
+        for (const auto* c = child; c != nullptr; c = c->getParentComponent())
+            if (c == root)
+                return true;
+        return false;
+    };
+    auto isEffectivelyVisible = [] (const juce::Component* component)
+    {
+        for (const auto* c = component; c != nullptr; c = c->getParentComponent())
+            if (! c->isVisible())
+                return false;
+        return component != nullptr;
+    };
+    auto a11yTitle = [] (juce::Component* target)
+    {
+        if (target == nullptr)
+            return juce::String();
+        auto handler = target->createAccessibilityHandler();
+        return handler != nullptr ? handler->getTitle() : juce::String();
+    };
+    auto checkA11yLabel = [&fail] (juce::Component* target,
+                                   const juce::String& scope)
+    {
+        if (target == nullptr)
+            return;
+        auto handler = target->createAccessibilityHandler();
+        if (handler == nullptr)
+        {
+            fail (scope + ": Control ohne Accessibility-Handler");
+            return;
+        }
+        if (handler->getTitle().isEmpty()
+            && handler->getDescription().isEmpty())
+            fail (scope + ": Control ohne Accessibility-Label ("
+                  + juce::String (typeid (*target).name()) + ")");
+    };
+    auto rawValue = [&processor] (const char* id)
+    {
+        const auto* raw = processor->getAPVTS().getRawParameterValue (id);
+        return raw != nullptr ? raw->load() : -1.0f;
+    };
+    auto setChoice = [&processor] (const char* id, int index)
+    {
+        if (auto* p = dynamic_cast<juce::AudioParameterChoice*> (
+                processor->getAPVTS().getParameter (id)))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) index));
+    };
+
+    // 1) Interaction / accessibility dump per page.
+    std::set<juce::String> seenTypes;
+    for (int page = 0; page < 5; ++page)
+    {
+        editor->setPage (page);
+        const auto dump = editor->dumpInteraction();
+        if (dumpPath.isNotEmpty() && page == 0)
+        {
+            const auto file =
+                juce::File::isAbsolutePath (dumpPath)
+                    ? juce::File (dumpPath)
+                    : juce::File::getCurrentWorkingDirectory().getChildFile (dumpPath);
+            file.deleteFile();
+            file.replaceWithText (juce::JSON::toString (dump, true));
+            std::cout << "interaction -> " << file.getFullPathName() << "\n";
+        }
+        errors += auditInteractionDump (dump, seenTypes);
+    }
+    for (const auto* requiredType : {
+             "MacroSixKnob", "MacroSixChoice", "MacroSixToggle",
+             "MacroSixPushButton", "VoiceTabButton", "CurvePlot",
+             "ScopeModeSwitch", "ScopeWaveform", "LabeledToggle",
+             "PowerToggle", "SendMatrixComponent", "LfoSyncToggle",
+             "PatternPage", "LuckyDiceButton", "RandomVoiceButton",
+             "MacroSixLinkLabel" })
+    {
+        bool found = false;
+        for (const auto& type : seenTypes)
+            if (type.contains (requiredType))
+                found = true;
+        if (! found)
+            fail (juce::String ("nicht deklariert/gefunden: ") + requiredType);
+    }
+    if (errors == 0)
+        std::cout << "Interaktions-Audit OK.\n";
+
+    // 2) Tab order per page, visual order, a11y labels.
+    std::vector<juce::Component*> page0Targets;
+    for (int page = 0; page < 5; ++page)
+    {
+        editor->setPage (page);
+        editor->clearTabFocusForTest();
+
+        std::vector<juce::Component*> targets;
+        bool sawMatrix = false, sawSync = false, sawPattern = false;
+        bool sawDice = false, sawRandomVoice = false, sawLink = false;
+        bool sawLabeledToggle = false, sawCurve = false, sawScopeMode = false;
+        bool sawScopeWave = false, sawVoiceTab = false;
+
+        for (int i = 0; i < 2000; ++i)
+        {
+            if (! pressKey (juce::KeyPress::tabKey))
+            {
+                fail ("Tab auf Seite " + juce::String (page) + " nicht behandelt");
+                break;
+            }
+            auto* target = editor->getTabFocusTargetForTest();
+            if (target == nullptr)
+            {
+                fail ("Tab auf Seite " + juce::String (page) + " ohne Fokusziel");
+                break;
+            }
+            if (! isDescendant (target, editor.get()))
+                fail ("Fokusziel ausserhalb des Editors");
+            if (! isEffectivelyVisible (target))
+                fail ("Fokusziel nicht sichtbar");
+            if (! editor->isTabFocusVisibleForTest())
+                fail ("Fokusring nicht sichtbar");
+            checkA11yLabel (target, "Seite " + juce::String (page));
+
+            if (! targets.empty() && target == targets.front())
+                break;
+            if (std::find (targets.begin(), targets.end(), target) != targets.end())
+            {
+                fail ("Tab-Reihenfolge wiederholt ein Ziel vor dem Durchlauf");
+                break;
+            }
+            targets.push_back (target);
+
+            sawMatrix = sawMatrix || dynamic_cast<SendMatrixComponent*> (target) != nullptr;
+            sawSync = sawSync || dynamic_cast<LfoSyncToggle*> (target) != nullptr;
+            sawPattern = sawPattern || dynamic_cast<PatternPage*> (target) != nullptr;
+            if (auto handler = target->createAccessibilityHandler())
+            {
+                sawDice = sawDice || handler->getTitle() == "I feel lucky";
+                sawRandomVoice =
+                    sawRandomVoice
+                    || handler->getDescription() == "Include voice in randomize selection";
+            }
+            sawLink = sawLink || dynamic_cast<polyui::MacroSixLinkLabel*> (target) != nullptr;
+            sawLabeledToggle =
+                sawLabeledToggle || dynamic_cast<LabeledToggle*> (target) != nullptr;
+            sawCurve = sawCurve || dynamic_cast<schlagui::CurvePlot*> (target) != nullptr;
+            sawScopeMode =
+                sawScopeMode || dynamic_cast<schlagui::ScopeModeSwitch*> (target) != nullptr;
+            sawScopeWave =
+                sawScopeWave || dynamic_cast<schlagui::ScopeWaveform*> (target) != nullptr;
+            sawVoiceTab = sawVoiceTab || dynamic_cast<VoiceTabButton*> (target) != nullptr;
+        }
+
+        if (targets.size() < 5)
+            fail ("zu wenige Tab-Ziele auf Seite " + juce::String (page)
+                  + " (" + juce::String ((int) targets.size()) + ")");
+        if (! targets.empty() && a11yTitle (targets.front()) != "Undo")
+            fail ("Tab-Reihenfolge beginnt nicht mit Undo auf Seite "
+                  + juce::String (page) + " (gefunden: "
+                  + a11yTitle (targets.front()) + ")");
+
+        if (page == 0)
+        {
+            page0Targets = targets;
+            if (! sawLabeledToggle) fail ("LabeledToggle fehlt in der Tab-Reihenfolge");
+            if (! sawCurve) fail ("CurvePlot fehlt in der Tab-Reihenfolge");
+            if (! sawScopeMode) fail ("ScopeModeSwitch fehlt in der Tab-Reihenfolge");
+            if (! sawScopeWave) fail ("ScopeWaveform fehlt in der Tab-Reihenfolge");
+            if (! sawVoiceTab) fail ("VoiceTabButton fehlt in der Tab-Reihenfolge");
+
+            // Shift+Tab wraps backwards to the last target.
+            editor->clearTabFocusForTest();
+            pressKey (juce::KeyPress::tabKey);
+            const bool reverseHandled = pressShiftTab();
+            auto* reverseTarget = editor->getTabFocusTargetForTest();
+            if (! reverseHandled || reverseTarget == nullptr
+                || (! page0Targets.empty() && reverseTarget != page0Targets.back()))
+                fail ("Shift+Tab springt nicht zum letzten Ziel");
+        }
+        else if (page == 1)
+        {
+            if (! sawMatrix) fail ("SendMatrixComponent fehlt in der Tab-Reihenfolge");
+            if (! sawSync) fail ("LfoSyncToggle fehlt in der Tab-Reihenfolge");
+        }
+        else if (page == 2)
+        {
+            if (! sawPattern) fail ("PatternPage fehlt in der Tab-Reihenfolge");
+        }
+        else if (page == 3)
+        {
+            if (! sawDice) fail ("LuckyDiceButton fehlt in der Tab-Reihenfolge");
+            if (! sawRandomVoice)
+                fail ("RandomVoiceButton fehlt in der Tab-Reihenfolge");
+        }
+        else if (page == 4)
+        {
+            if (! sawLink) fail ("MacroSixLinkLabel fehlt in der Tab-Reihenfolge");
+        }
+    }
+
+    // 3) Activation: Enter/Space and arrow keys on custom controls.
+    editor->setPage (0);
+    editor->clearTabFocusForTest();
+    bool pageTabActivated = false;
+    for (int i = 0; i < 2000; ++i)
+    {
+        pressKey (juce::KeyPress::tabKey);
+        auto* target = editor->getTabFocusTargetForTest();
+        if (auto* button = dynamic_cast<juce::Button*> (target))
+        {
+            if (button->getButtonText() == "FX")
+            {
+                const bool handled = pressKey (juce::KeyPress::returnKey);
+                // juce::Button::triggerClick posts an async command message;
+                // pump the dispatch loop briefly (stopped by a 40 ms timer).
+                juce::Timer::callAfterDelay (40, []
+                {
+                    if (auto* mm = juce::MessageManager::getInstanceWithoutCreating())
+                        mm->stopDispatchLoop();
+                });
+                if (auto* mm = juce::MessageManager::getInstanceWithoutCreating())
+                    mm->runDispatchLoop();
+                pageTabActivated = handled && editor->getCurrentPage() == 1;
+                break;
+            }
+        }
+    }
+    if (! pageTabActivated)
+        fail ("Enter auf FX-Tab wechselt die Seite nicht");
+    editor->setPage (0);
+
+    // LfoSyncToggle on the FX page toggles its parameter.
+    editor->setPage (1);
+    editor->clearTabFocusForTest();
+    bool syncFocused = false;
+    for (int i = 0; i < 500; ++i)
+    {
+        pressKey (juce::KeyPress::tabKey);
+        auto* target = editor->getTabFocusTargetForTest();
+        if (dynamic_cast<LfoSyncToggle*> (target) != nullptr)
+        {
+            syncFocused = true;
+            const float before = rawValue ("fxDelaySync");
+            if (! pressKey (juce::KeyPress::returnKey))
+                fail ("Enter auf LfoSyncToggle nicht behandelt");
+            if (std::abs (rawValue ("fxDelaySync") - before) < 0.001f)
+                fail ("LfoSyncToggle toggle aendert den Parameter nicht");
+            setChoice ("fxDelaySync", before > 0.5f ? 1 : 0);
+            break;
+        }
+    }
+    if (! syncFocused)
+        fail ("LfoSyncToggle nicht per Tab erreichbar");
+
+    // CurvePlot: Enter is accepted (animation toggle in Icon mode).
+    editor->setPage (0);
+    editor->clearTabFocusForTest();
+    bool curveFocused = false;
+    for (int i = 0; i < 1000; ++i)
+    {
+        pressKey (juce::KeyPress::tabKey);
+        if (dynamic_cast<schlagui::CurvePlot*> (editor->getTabFocusTargetForTest()) != nullptr)
+        {
+            curveFocused = true;
+            if (! pressKey (juce::KeyPress::returnKey))
+                fail ("Enter auf CurvePlot nicht behandelt");
+            break;
+        }
+    }
+    if (! curveFocused)
+        fail ("CurvePlot nicht per Tab erreichbar");
+
+    // ScopeWaveform cycles PRE/POST/LFO.
+    editor->clearTabFocusForTest();
+    bool scopeFocused = false;
+    auto* scopeSection = findComponentIf<schlagui::ScopeSection> (
+        *editor, [] (schlagui::ScopeSection*) { return true; });
+    for (int i = 0; i < 1000; ++i)
+    {
+        pressKey (juce::KeyPress::tabKey);
+        if (dynamic_cast<schlagui::ScopeWaveform*> (editor->getTabFocusTargetForTest())
+            != nullptr)
+        {
+            scopeFocused = true;
+            const int before = scopeSection != nullptr ? scopeSection->getMode() : -1;
+            if (! pressKey (juce::KeyPress::returnKey))
+                fail ("Enter auf ScopeWaveform nicht behandelt");
+            if (scopeSection != nullptr && scopeSection->getMode() == before)
+                fail ("ScopeWaveform Enter zykliert den Modus nicht");
+            if (scopeSection != nullptr)
+                scopeSection->setMode (before);
+            break;
+        }
+    }
+    if (! scopeFocused)
+        fail ("ScopeWaveform nicht per Tab erreichbar");
+
+    // PatternPage grid: arrows move, Enter toggles a step (twice = restored).
+    editor->setPage (2);
+    editor->clearTabFocusForTest();
+    bool patternFocused = false;
+    for (int i = 0; i < 500; ++i)
+    {
+        pressKey (juce::KeyPress::tabKey);
+        if (dynamic_cast<PatternPage*> (editor->getTabFocusTargetForTest()) != nullptr)
+        {
+            patternFocused = true;
+            if (! pressKey (juce::KeyPress::rightKey))
+                fail ("Rechts-Pfeil auf PatternPage nicht behandelt");
+            if (! pressKey (juce::KeyPress::downKey))
+                fail ("Runter-Pfeil auf PatternPage nicht behandelt");
+            if (! pressKey (juce::KeyPress::returnKey))
+                fail ("Enter auf PatternPage nicht behandelt");
+            pressKey (juce::KeyPress::returnKey);
+            break;
+        }
+    }
+    if (! patternFocused)
+        fail ("PatternPage nicht per Tab erreichbar");
+
+    // Escape clears the focus ring.
+    pressKey (juce::KeyPress::tabKey);
+    if (! pressKey (juce::KeyPress::escapeKey))
+        fail ("Esc im Fokusring nicht behandelt");
+    if (editor->isTabFocusVisibleForTest()
+        || editor->getTabFocusTargetForTest() != nullptr)
+        fail ("Esc loescht den Fokusring nicht");
+
+    // 4) Dialogs and overlays trap Tab.
+    editor->closeOverlaysForTest();
+    if (! editor->openPresetDialogForTest())
+        fail ("Preset-Dialog oeffnet nicht");
+    else
+    {
+        auto* dialogRoot = editor->getTabFocusRootForTest();
+        if (dialogRoot == nullptr || dialogRoot == editor.get())
+            fail ("Preset-Dialog: falscher Fokus-Root");
+        else
+        {
+            std::vector<juce::Component*> dialogTargets;
+            bool sawEditor = false;
+            bool sawButton = false;
+            for (int i = 0; i < 40; ++i)
+            {
+                pressKey (juce::KeyPress::tabKey);
+                auto* target = editor->getTabFocusTargetForTest();
+                if (target == nullptr)
+                {
+                    fail ("Preset-Dialog: kein Fokusziel");
+                    break;
+                }
+                if (! isDescendant (target, dialogRoot))
+                    fail ("Preset-Dialog: Fokus verlaesst den Dialog");
+                checkA11yLabel (target, "Preset-Dialog");
+                sawEditor = sawEditor
+                            || dynamic_cast<juce::TextEditor*> (target) != nullptr;
+                sawButton = sawButton
+                            || dynamic_cast<juce::Button*> (target) != nullptr;
+                if (! dialogTargets.empty() && target == dialogTargets.front())
+                    break;
+                dialogTargets.push_back (target);
+            }
+            if (! sawEditor) fail ("Preset-Dialog: Name-Feld nicht in Tab-Reihenfolge");
+            if (! sawButton) fail ("Preset-Dialog: Buttons nicht in Tab-Reihenfolge");
+            if (dialogTargets.size() < 2)
+                fail ("Preset-Dialog: zu wenige Tab-Ziele");
+            // Existing dialog Escape still cancels when sent to the dialog.
+            dialogRoot->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            if (dialogRoot->isVisible())
+                fail ("Preset-Dialog: Esc schliesst den Dialog nicht");
+        }
+    }
+    editor->closeOverlaysForTest();
+
+    if (! editor->openMissingSampleOverlayForTest())
+        fail ("Missing-Samples-Overlay oeffnet nicht");
+    else
+    {
+        auto* overlayRoot = editor->getTabFocusRootForTest();
+        if (overlayRoot == nullptr || overlayRoot == editor.get())
+            fail ("Missing-Samples-Overlay: falscher Fokus-Root");
+        else
+        {
+            std::vector<juce::Component*> overlayTargets;
+            for (int i = 0; i < 20; ++i)
+            {
+                pressKey (juce::KeyPress::tabKey);
+                auto* target = editor->getTabFocusTargetForTest();
+                if (target == nullptr)
+                {
+                    fail ("Missing-Samples-Overlay: kein Fokusziel");
+                    break;
+                }
+                if (! isDescendant (target, overlayRoot))
+                    fail ("Missing-Samples-Overlay: Fokus verlaesst das Overlay");
+                checkA11yLabel (target, "Missing-Samples-Overlay");
+                if (! overlayTargets.empty() && target == overlayTargets.front())
+                    break;
+                overlayTargets.push_back (target);
+            }
+            if (overlayTargets.empty())
+                fail ("Missing-Samples-Overlay: keine Tab-Ziele");
+        }
+    }
+    editor->closeOverlaysForTest();
+
+    // Open preset browser owns the keyboard (arrow/Enter/Esc) and traps Tab.
+    if (! editor->openPresetBrowserForTest())
+        fail ("Preset-Browser oeffnet nicht");
+    else
+    {
+        editor->clearTabFocusForTest();
+        if (! pressKey (juce::KeyPress::tabKey))
+            fail ("Tab im offenen Preset-Browser nicht abgefangen");
+        if (editor->getTabFocusTargetForTest() != nullptr)
+            fail ("Fokusring wandert hinter offenen Preset-Browser");
+
+        auto* browser = findComponentIf<polyui::BrowserPopup> (
+            *editor, [] (polyui::BrowserPopup*) { return true; });
+        if (browser == nullptr)
+            fail ("Preset-Browser-Komponente nicht gefunden");
+        else
+        {
+            const bool down = browser->keyPressed (
+                juce::KeyPress (juce::KeyPress::downKey));
+            const bool up = browser->keyPressed (
+                juce::KeyPress (juce::KeyPress::upKey));
+            if (! down || ! up)
+                fail ("Preset-Browser: Pfeiltasten nicht mehr behandelt");
+            const bool esc = browser->keyPressed (
+                juce::KeyPress (juce::KeyPress::escapeKey));
+            if (! esc)
+                fail ("Preset-Browser: Esc nicht mehr behandelt");
+        }
+    }
+    editor->closeOverlaysForTest();
+
+    std::cout << "Fokus/A11y: " << page0Targets.size()
+              << " Hauptziele, 5 Seiten, Dialoge/Overlays getestet, "
+              << (errors == 0 ? "OK." : "FEHLER.") << "\n";
+    return errors;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
@@ -7950,6 +8552,11 @@ int main (int argc, char** argv)
 
     if (mode == "--presetbrowser")
         return runPresetBrowserTest (argc > 2 ? juce::String (argv[2]) : juce::String());
+
+    if (mode == "--audit-interaction")
+        return runInteractionAudit (argc > 2 ? juce::String (argv[2]) : juce::String()) == 0
+                   ? 0
+                   : 1;
 
     if (mode == "--import-lxr01")
     {

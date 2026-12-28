@@ -1,6 +1,6 @@
 # SCHLAG – Design-, Bedien- und Funktions-Handoff
 
-Stand: 25.12.2026
+Stand: 28.12.2026
 Projekt: `C:\Users\bjoern\Documents\OpenCode\SCHLAG` (eigenständiges JUCE-Plugin, getrennt vom `LXR-02`-Repo)  
 Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentscheidungen für die nächste Session.
 
@@ -51,8 +51,8 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   der aktive Listenplatz in Popups hat links einen roten Balken und fetten Text
   in normaler Schriftfarbe (keine rote Schrift; `KlangLookAndFeel` in
   `external/KLANG` / `KLANG`). Pfeiltasten: `PresetComboBox`/`ModelComboBox` und
-  `BrowserPopup` im Shared-UI-Kit (KLANG `shared/ui/PolyWidgets.h`,
-  `shared/ui/BrowserPopup.h`) schrittweise bedienbar (hoch/runter/links/rechts,
+  `BrowserPopup` im Shared-UI-Kit (KLANG `external/KLANG/shared/core/ui/PolyWidgets.h`,
+  `external/KLANG/shared/core/ui/BrowserPopup.h`) schrittweise bedienbar (hoch/runter/links/rechts,
   Home/End, Return/Leertaste öffnet; Browser gibt Fokus an das Dropdown zurück);
   SCHLAG nutzt `PresetComboBox::onStepByKey` für die Browser-Reihenfolge.
   Sample-Speed: `SampleInfo.sampleRate` + `osc_calcUserSampleFreq` (Mitte 0/0 =
@@ -123,9 +123,34 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   bündig (Drum FM+CLICK, Cymbal/Hi-Hat MOD+CLICK). SCOPE links und LFO rechts
   in der unteren Reihe; FILTER/AEG (Spalte 3) und MIX/VOICE MIXER (Spalte 4)
   unverändert. Hi-Hat-OSC-Untertitel heißt `OSC` (alte HI-HAT-Karte entfernt).
+- **KLANG-Submodul 9065e5f, Fokus/A11y & UI-Polish (28.12.2026):**
+  `external/KLANG` von `5cb52f1` auf KLANG `9065e5f` (v1.7.2) gehoben; das
+  Shared-UI-Target heißt jetzt **`schlag_ui`** (V05 Dark/Mid-Dark/Cream, API 2
+  unverändert), `klang_ui_legacy` ist entfernt. Veraltete CMake-Optionen
+  `KLANG_VIDEO_THEME`/`KLANG_CUSTOM_FONT` wurden entfernt (im Shared-Kit nicht
+  mehr referenziert); `KLANG_THEME_CUSTOMIZATION` bleibt, weil
+  `shared/CMakeLists.txt` es weiter in `KLANG_UI_FEATURE_DEFINITIONS` liest.
+  Keyboard-/Accessibility-Schicht in `SchlagEditorComponent` (portiert aus
+  KLANG): Tab/Shift+Tab läuft alle sichtbaren Controls in visueller Reihenfolge
+  ab (Header zeilenweise, Body spaltenweise) und zeichnet in `paintOverChildren`
+  einen theme-abhängigen 2-px-Fokusring nur während Tastaturbedienung; Pfeile/
+  Enter/Space bedienen das fokussierte Control, Esc/Mausklick löschen den Ring.
+  Fokusfallen für `PresetNameDialog`, `MissingSamplesOverlay` und offene
+  `BrowserPopup`-Listen (Listen behalten Pfeil/Home/End/Enter/Esc). Custom-
+  Handler für `LabeledToggle` (Single-Toggle), `LfoSyncToggle`, `PowerToggle`,
+  `SendMatrixComponent` (Zell-Cursor per Pfeil, Enter/Space inkrementiert),
+  `CurvePlot`, `ScopeModeSwitch`, `ScopeWaveform`, `PatternPage`-Step-Grid
+  (Pfeile bewegen Track/Step, Enter/Space toggelt) sowie Dialogfeld-Labels;
+  Shared-Controls erhalten ihre Handler aus dem neuen Submodul. Tooltips/Titel
+  für Header-/Tab-Buttons und Dialogfelder ergänzt (nicht-visuell). Neuer
+  Headless-Gate `SCHLAGRender --audit-interaction [dump.json]` (Cursor/Hover-
+  und A11y-Audit pro Seite, Tab-Reihenfolge/Shift+Tab/Esc/Aktivierung,
+  Fokusfallen); `tools/run-checks.ps1` hat jetzt **25 Gates**;
+  `SCHLAGMockup`-Snapshots weiter **30/30 pixelgleich**; keine Änderung an
+  Audio, Referenz-Hashes oder Version (bleibt 1.1.1).
 - **Aktueller Release (**1.1.1**, 28.12.2026):** Kombinierte Ton-Karte (OSC /
   FM / MOD / CLICK) auf allen Voice-Seiten, ausgerichtete zweite Zeilen,
-  KLANG-UI-API-2-Legacy-Theme-Familie (`external/KLANG` Pin `5cb52f1`),
+  KLANG-UI-API-2-Legacy-Theme-Familie (`external/KLANG` Pin `5cb52f1`, damals `klang_ui_legacy`),
   konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken und Landing-Page-Politur;
   siehe `docs/RELEASE-NOTES-1.1.1.md`. Vorheriger Release (**1.1**, 25.12.2026):
   Per-Slot-Voice-Engines, Voice-Mixer-Solo, 4-Spalten-Layout/Editor 980×624,
@@ -717,7 +742,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   + `PatternLibraryData.h` neu erzeugt, `kProjectCount=10`). `Init Kit` ist über
   `getPatternLocationsForPreset` mit `INIT` Slot 0 verknüpft; `SchlagAudioProcessor` lädt es beim
   Konstruktor in den Sequencer (`clearHistory()`), Host-State-Restore überschreibt es. `--seqedit`
-  prüft Start-Pattern, Init-Kit-Zuordnung und 10 Factory-Sets; 24 Gates grün.
+  prüft Start-Pattern, Init-Kit-Zuordnung und 10 Factory-Sets; 25 Gates grün.
 - **User-Sample-Oszillatorwellen:** inzwischen als Catalyst-Edition umgesetzt (9 eingebettete
   Catalyst-WAVs + 16 eingebettete TR-Patches-WAVs, Sample-Wiedergabe im Engine-Oszillator,
   `Documents/SCHLAG/samples` für eigene WAVs; Details `docs/CATALYST-FEATURES.md` §4a und
@@ -793,7 +818,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `SchlagGraphWidgets.*` (AEG-/Filter-`CurvePlot`, `ScopeSection`, `ScopeWaveform`,
   `ScopeVBlankPacer`), `src/model/VisualCurves.h` (reine Kurvenmathematik);
   Save-Dialoge via
-  `polyui::PresetNameDialog` (`../KLANG/shared/ui/PresetDialog.h`), Preset-Tooltip via
+  `polyui::PresetNameDialog` (`external/KLANG/shared/core/ui/PresetDialog.h`), Preset-Tooltip via
   `polyui::HoverExplanationTipController` (`ui/ExplanationTooltip.h`)
 - `tools/gen_mockup_data.py`, `tools/gen_preset_data.py` (erzeugt `PresetData.h` inkl.
   User-Sample-Wave-Fallback auf Sine, `PatternLibraryData.h`, `presets/library/patterns.bin`,
@@ -803,7 +828,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
   `SCHLAGMockup`; Projektversion 1.1.1; nutzt den gepinnten KLANG-Submodul
-  `external/KLANG` (`5cb52f1`, UI API 2 / `klang_ui_legacy`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
+  `external/KLANG` (`9065e5f`, KLANG v1.7.2, UI API 2 / `schlag_ui`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
   `docs/.nojekyll` - Landing Page
   (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.1-Features in den Feature-Boxen)
@@ -840,7 +865,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert
 - Referenzprojekt: `../LXR-02` (Rust-Port, u. a. `src/editor.rs`, `src/editor/*.rs`, `src/entropia.rs`, `engine/lxr_entropia.c`)
 - Designbibliothek: `external/KLANG/shared` (Widgets, DesignTokens, Themes); der
-  Submodul-Pin ist `5cb52f1` (KLANG UI API 2 / `klang_ui_legacy`)
+  Submodul-Pin ist `9065e5f` (KLANG v1.7.2, UI API 2 / `schlag_ui`)
 
 ---
 
@@ -872,7 +897,7 @@ Hinweise:
 - Testmodi: `SCHLAGRender --seqedit`, `--engines`, `--presets`, `--multiinstance`, `--graphs`,
   `--skipbench`, `--import-lxr01 <folder> [subfolder]` sowie die übrigen `SCHLAGRender`-Modi inkl.
   `--idle` (Liste in `docs/ROADMAP.md` §0) und `SCHLAGTests` (5280 Checks);
-  `tools/run-checks.ps1` bündelt **24 Gates** (20 Headless-Modi/Idle-Szenarien); Editor
+  `tools/run-checks.ps1` bündelt **25 Gates** (21 Headless-Modi/Idle-Szenarien inkl. `--audit-interaction`); Editor
   **980×624** (`--resize`: 735×468..1960×1248, Aspect 980/624); VST3/CLAP/Standalone nach den
   v1.1.1-Änderungen neu gebaut/deployt; Snapshots: kombinierte Ton-Karte, 1-Bar-SEQ quadratisch, 4-Bar volle Zeilenhöhe,
   keine Undo/Redo-Buttons, NOTE LOCK OFF; Snapshots nur zur Sichtkontrolle neuer UI-Bereiche

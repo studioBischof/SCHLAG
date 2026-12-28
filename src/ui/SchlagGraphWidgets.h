@@ -51,6 +51,10 @@ public:
     {
         setInterceptsMouseClicks (true, true);
         setMouseCursor (juce::MouseCursor::NormalCursor);
+        setTitle(spectrumDisplay ? "Filter response graph" : "Envelope graph");
+        setDescription(spectrumDisplay
+                           ? "Filter frequency response and live voice spectrum"
+                           : "Amplitude envelope curve");
 
         if (spectrumDisplay)
         {
@@ -531,6 +535,39 @@ public:
         repaint();
     }
 
+    bool activateWithKey (const juce::KeyPress& key)
+    {
+        if (key.getKeyCode() != juce::KeyPress::returnKey
+            && key.getKeyCode() != juce::KeyPress::spaceKey)
+            return false;
+        if (! iconModeEnabled)
+            return true;
+        toggleAnimation();
+        return true;
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        const bool spectrum = spectrumDisplay;
+        return polyui::makeActionAccessibility(
+            *this, juce::AccessibilityRole::toggleButton,
+            [this] { if (iconModeEnabled) toggleAnimation(); },
+            [spectrum] {
+                return spectrum ? juce::String("Filter response graph")
+                                : juce::String("Envelope graph");
+            },
+            [spectrum] {
+                return spectrum
+                           ? juce::String("Filter frequency response and live voice spectrum")
+                           : juce::String("Amplitude envelope curve");
+            },
+            [this] {
+                return animationEnabled ? juce::String("Animation on")
+                                        : juce::String("Animation off");
+            },
+            true, [this] { return animationEnabled; });
+    }
+
 private:
     // Cream's generic hairline is close to the recessed well; graphs need a
     // clearly readable frame and reference line there as well.
@@ -651,6 +688,8 @@ public:
     explicit ScopeModeSwitch (int initialMode = 0) : mode (juce::jlimit (0, 2, initialMode))
     {
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTitle("Scope mode");
+        setDescription("Scope signal source: PRE, POST or LFO");
     }
 
     void setMode (int newMode)
@@ -704,13 +743,52 @@ public:
         }
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent&) override { cycleMode(); }
+
+    void cycleMode()
     {
         // Clicking the PRE / POST / LFO line cycles through all three states.
         mode = (mode + 1) % 3;
         repaint();
         if (onModeChanged != nullptr)
             onModeChanged (mode);
+    }
+
+    static juce::String modeName (int index)
+    {
+        static const char* labels[3] = { "PRE", "POST", "LFO" };
+        return labels[juce::jlimit (0, 2, index)];
+    }
+
+    bool activateWithKey (const juce::KeyPress& key)
+    {
+        if (key.getKeyCode() != juce::KeyPress::returnKey
+            && key.getKeyCode() != juce::KeyPress::spaceKey)
+            return false;
+        cycleMode();
+        return true;
+    }
+
+    bool arrowStep (int delta)
+    {
+        if (delta == 0)
+            return false;
+        mode = (mode + (delta > 0 ? 1 : 2)) % 3;
+        repaint();
+        if (onModeChanged != nullptr)
+            onModeChanged (mode);
+        return true;
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return polyui::makeActionAccessibility(
+            *this, juce::AccessibilityRole::comboBox,
+            [this] { cycleMode(); },
+            [] { return juce::String("Scope mode"); },
+            [] { return juce::String("Scope signal source: PRE, POST or LFO"); },
+            [this] { return modeName (mode); },
+            false);
     }
 
 private:
@@ -757,6 +835,8 @@ public:
           vblankAttachment (this, [this] { handleVBlank(); })
     {
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTitle("Scope waveform");
+        setDescription("Live scope trace; press to cycle PRE, POST and LFO");
         if (controller != nullptr)
             startTimerHz (60);
     }
@@ -778,10 +858,43 @@ public:
         repaint();
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent&) override { cycleMode(); }
+
+    void cycleMode()
     {
         if (onCycleMode != nullptr)
             onCycleMode();
+    }
+
+    bool activateWithKey (const juce::KeyPress& key)
+    {
+        if (key.getKeyCode() != juce::KeyPress::returnKey
+            && key.getKeyCode() != juce::KeyPress::spaceKey)
+            return false;
+        cycleMode();
+        return true;
+    }
+
+    bool arrowStep (int delta)
+    {
+        if (delta == 0)
+            return false;
+        cycleMode();
+        return true;
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return polyui::makeActionAccessibility(
+            *this, juce::AccessibilityRole::button,
+            [this] { cycleMode(); },
+            [] { return juce::String("Scope waveform"); },
+            [] { return juce::String("Live scope trace; press to cycle PRE, POST and LFO"); },
+            [this] {
+                static const char* labels[3] = { "PRE", "POST", "LFO" };
+                return juce::String(labels[juce::jlimit (0, 2, mode)]);
+            },
+            false);
     }
 
     void paint (juce::Graphics& g) override
