@@ -20,6 +20,10 @@ presets and pattern behaviour are unchanged.
   parameter read/write (including batch), kits/presets, pattern projects,
   pattern read/edit (steps, tracks, transpose, shuffle, kit mapping), active
   pattern, mutes, voice triggers, transport/recording and MIDI notes.
+- **Update notice fix:** the GitHub update check now reads the public Atom feed
+  (`releases.atom`) first; the unauthenticated REST API (`releases/latest`) is
+  limited to 60 requests/hour per IP and answered 403 on shared NAT addresses,
+  which silently suppressed the notice. REST stays as fallback.
 - **GitHub update notice:** the CREDITS card shows
   `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4` next to the
   version line when a newer release exists; clicking opens

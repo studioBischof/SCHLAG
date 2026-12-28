@@ -18,8 +18,9 @@ aktualisiert, `run-checks` 25 Gates gruen.
 **Release 1.1.3 (28.12.2026):** gepackt als `SCHLAG-1.1.3-win64.zip` (Tag `v1.1.3`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
 `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
-`docs/RELEASE-NOTES-1.1.3.md`; 14.556.390 Bytes, SHA-256
-`413B9173D768BEFA0D8B575DB71CEDDB7DD2E6C2173B4F9D21D9FE2F4275A5F6`; veroeffentlicht unter
+`docs/RELEASE-NOTES-1.1.3.md`; 14.559.443 Bytes, SHA-256
+`834A61DA60706582276C48DA10C20EE956C3140EC47C018D91FD9F439E687D15`; Silent-Refresh mit
+Atom-Update-Check-Fix, veroeffentlicht unter
 https://github.com/studioBischof/SCHLAG/releases/tag/v1.1.3). Neu: GitHub-Update-Hinweis in CREDITS
 (`SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4`), lokaler MCP-Server (Settings ->
 eigene Section `MCP SERVER` unter MIDI: Off/On, Copy URL `http://127.0.0.1:61171/mcp`,
