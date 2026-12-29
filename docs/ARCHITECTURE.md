@@ -482,7 +482,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
   werden aus der Engine-Zuordnung aufgebaut (`rebuildVoiceControls`), Copy/Paste/Load Voice unten
   in Spalte 4, Voice-Mixer-Solo-Reihe im Voice-Mixer.
 - KLANG-Widgets (`MacroSixKnob/Choice/Toggle/PushButton/SectionFrame`, `PresetComboBox`) aus
-  `external/KLANG/shared/core/ui/PolyWidgets.h` bleiben (KLANG-Pin `9065e5f`, KLANG v1.7.2, UI API 2 / `schlag_ui`; vorher `5cb52f1` (`klang_ui_legacy`), davor `f3ea250`, v1.6.13 + Popup-/
+  `external/KLANG/shared/core/ui/PolyWidgets.h` bleiben (KLANG-Pin `60cccb9`, KLANG v1.7.3, UI API 2 / `schlag_ui`; vorher `9065e5f` (v1.7.2) und `5cb52f1` (`klang_ui_legacy`), davor `f3ea250`, v1.6.13 + Popup-/
   Rec-Dot-Fixes); Theme über `klangtheme` + `PluginLookAndFeel.h`
   (`editorLookAndFeel()/applyEditorPalette()/editorUsesNewTheme()`, dort Z. 41/50/85) mit
   `KLANG_NEW_THEME=1` (wie im Mockup-CMake 36–43).

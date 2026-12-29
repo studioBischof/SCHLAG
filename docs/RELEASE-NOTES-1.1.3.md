@@ -28,6 +28,11 @@ presets and pattern behaviour are unchanged.
   `SCHLAG v1.1.3 - an update is available on GitHub: v1.1.4` next to the
   version line when a newer release exists, as plain status text (not a link;
   the clickable GitHub URL line sits underneath).
+- **Hover keyboard operation:** without clicking into a control, just hover a
+  dropdown, toggle/button, knob or slider and use the arrow keys to step or
+  select it directly (fine step on knobs and sliders); hovering takes the keys
+  from a previously clicked control, while open popups, dialogs and text
+  fields keep their keys.
 - **Settings polish:** the credits heading now reads
   `THANKS TO THE OPEN SOURCES FROM`; the hidden update label is no longer a
   duplicate tab target.

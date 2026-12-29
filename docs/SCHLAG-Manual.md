@@ -374,8 +374,8 @@ left, entries on the right, description side card, sorted folders and entries.
 
 > **What:** Four factory banks are embedded at the root:
 > **`ELABS`** (11 embedded ELABS kits), **`LXR01`** (29 kits), **`LXR02`**
-> (75 kits) and **`TR-Patches`** (9 TR-707/808/909 patches by Björn Fogelberg,
-> with their 16 embedded TR-Patches samples) — 124 kits plus Init Kit.
+> (85 kits) and **`TR-Patches`** (9 TR-707/808/909 patches by Björn Fogelberg,
+> with their 16 embedded TR-Patches samples) - 134 kits plus Init Kit.
 > `USER`, `HRTL DLC` and `UNTZKITS` are
 > **not embedded**; they exist only as normal user preset files in
 > `Documents/SCHLAG/presets/<folder>/` when present. Below the factory

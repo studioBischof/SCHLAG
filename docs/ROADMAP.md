@@ -18,9 +18,10 @@ aktualisiert, `run-checks` 25 Gates gruen.
 **Release 1.1.3 (28.12.2026):** gepackt als `SCHLAG-1.1.3-win64.zip` (Tag `v1.1.3`; `SCHLAG.vst3`,
 `SCHLAG.clap`, `SCHLAG.exe`, `README.md`, `LICENSE`, `NOTICE.md`, `engine/firmware/LICENSE` +
 `NOTICE.md`, `docs/SCHLAG-Manual.md`, `presets/TR-Patches/Instructions.txt`; Release-Notes
-`docs/RELEASE-NOTES-1.1.3.md`; 14.558.334 Bytes, SHA-256
-`7C2890826376B1E6D496E2BD486F82AA7BAC711852188D23BAC518EE8734BE00`; Silent-Refresh mit
-Atom-Update-Check-Fix und Update-Hinweis als reiner Text (nicht klickbar), veroeffentlicht unter
+`docs/RELEASE-NOTES-1.1.3.md`; 14.568.283 Bytes, SHA-256
+`33F7F42DA30D57600B46187B87E01412F52BD23903DEDD28F62C0B97353C7BAA`; Silent-Refresh mit
+Atom-Update-Check-Fix, Update-Hinweis als reiner Text und Hover-Tastaturbedienung (neues
+README/Manual im Zip), veroeffentlicht unter
 https://github.com/studioBischof/SCHLAG/releases/tag/v1.1.3). Neu: GitHub-Update-Hinweis in CREDITS
 (`SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4`), lokaler MCP-Server (Settings ->
 eigene Section `MCP SERVER` unter MIDI: Off/On, Copy URL `http://127.0.0.1:61171/mcp`,
@@ -48,7 +49,7 @@ VST3/CLAP/Standalone Release-Builds.
 TONE-Titel/Trennlinie); engineabhängige Platzierung (Drum links OSC+FM / rechts MOD+CLICK,
 Snare links OSC+CLICK / rechts MOD, Cymbal/Hi-Hat links OSC+MOD / rechts FM+CLICK) mit
 ausgerichteten zweiten Zeilen (Drum FM=CLICK, Cymbal/Hi-Hat MOD=CLICK); SCOPE/LFO in der unteren
-Reihe; Hi-Hat-OSC-Untertitel `OSC`; KLANG UI API 2 (`klang_ui_legacy`, Pin `5cb52f1`, historisch; aktuell `schlag_ui`, Pin `9065e5f`);
+Reihe; Hi-Hat-OSC-Untertitel `OSC`; KLANG UI API 2 (`klang_ui_legacy`, Pin `5cb52f1`, historisch; aktuell `schlag_ui`, Pin `60cccb9`);
 konsistente Pfeil-Cursor, gerahmte SEQ-Detailbalken, Landing Page/Screenshots v1.1.1.
 Verifikation: `SCHLAGTests` 5280 Checks, `tools/run-checks.ps1 -SkipBuild` **24 Gates** grün
 (historischer Stand 1.1.1; aktuell **25 Gates** inkl. `--audit-interaction`),

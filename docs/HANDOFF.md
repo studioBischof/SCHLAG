@@ -859,10 +859,10 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
   `SCHLAGMockup`; Projektversion 1.1.3; nutzt den gepinnten KLANG-Submodul
-  `external/KLANG` (`0f66aba`, KLANG v1.7.3, UI API 2 / `schlag_ui`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
+  `external/KLANG` (`60cccb9`, KLANG v1.7.3, UI API 2 / `schlag_ui`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
   `docs/.nojekyll` - Landing Page
-  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.2-Features in den Feature-Boxen inkl. ALLY)
+  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.3-Features in den Feature-Boxen inkl. ALLY/MCP)
 - `docs/SCHLAG-Manual.md` – vollständiges Referenzhandbuch (Oberfläche, Voices, Sequencer, FX,
   Morph, Settings, MIDI/Multi-Out, Import, Engine-Hinweise, Quellen)
 - `preview/` – Snapshots:
@@ -896,7 +896,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `docs/RELEASE-NOTES-0.2.0-alpha.md` archiviert
 - Referenzprojekt: `../LXR-02` (Rust-Port, u. a. `src/editor.rs`, `src/editor/*.rs`, `src/entropia.rs`, `engine/lxr_entropia.c`)
 - Designbibliothek: `external/KLANG/shared` (Widgets, DesignTokens, Themes); der
-  Submodul-Pin ist `9065e5f` (KLANG v1.7.2, UI API 2 / `schlag_ui`)
+  Submodul-Pin ist `60cccb9` (KLANG v1.7.3, UI API 2 / `schlag_ui`)
 
 ---
 
