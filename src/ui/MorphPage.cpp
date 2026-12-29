@@ -430,6 +430,9 @@ void MorphPage::addRandomCard()
         button->setV05MaxFontHeight(8.5f);
         button->setClickingTogglesState(false);
         button->setV05SegmentGroup(i, 6, false);
+        // Independent OFF/ON toggles: hover arrows flip the hovered voice
+        // itself instead of walking a radio-style segment group.
+        button->getProperties().set("arrowToggleSelf", true);
         auto* raw = button.get();
         card->addAndMakeVisible(*raw);
         raw->setBounds(14 + i * 33, 126, 31, 20);

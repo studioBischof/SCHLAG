@@ -112,6 +112,11 @@ before, and the focus ring is only painted while Tab navigation is active
   LFO Sync and power toggles switch, the scope and its PRE/POST/LFO switch
   cycle modes, the FX send matrix moves its cell cursor, and the sequencer
   step grid moves its track/step cursor.
+- **Hover operation:** without clicking into a control, point the mouse at a
+  dropdown, toggle/button, knob or slider and use the arrow keys to step or
+  select it directly (knobs and sliders use their fine step). Hovering another
+  control takes the keys from a previously clicked one; open popups, dialogs
+  and text fields keep their own keys.
 - **Enter / Space** activates the focused control: buttons click, choices
   open or step, toggles switch, the FX send matrix steps the selected send
   value, the sequencer grid toggles the current step, and the envelope or

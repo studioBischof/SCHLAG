@@ -26,6 +26,8 @@ public:
         setDrawsBox (true);
         setCalmText (false);
         setV05MaxFontHeight (10.0f);
+        // On/off toggle: hover arrows flip the switch.
+        getProperties().set ("arrowToggleSelf", true);
         setTooltip ("Send sequencer notes as host MIDI output");
         setTitle ("MIDI output");
         setDescription ("Send sequencer notes as host MIDI output");
@@ -526,6 +528,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     setupSmall(voiceFollowButton, "Voice View follows MIDI+CTRL");
     voiceFollowButton.setV05MaxFontHeight(9.5f);
     voiceFollowButton.setClickingTogglesState(false);
+    voiceFollowButton.getProperties().set("arrowToggleSelf", true);
     voiceFollowButton.setTooltip(
         "Switch to the matching voice page on incoming MIDI or controller input.");
     voiceFollowButton.setToggleState(initialVoiceViewFollow, dontSendNotification);

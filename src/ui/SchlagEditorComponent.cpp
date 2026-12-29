@@ -1106,9 +1106,18 @@ bool LabeledToggle::activateWithKey(const juce::KeyPress& key)
 
 bool LabeledToggle::arrowStep(int delta)
 {
-    if (! singleButtonMode || delta == 0)
+    if (delta == 0)
         return false;
-    return activateWithKey(juce::KeyPress(juce::KeyPress::returnKey));
+    if (singleButtonMode)
+        return activateWithKey(juce::KeyPress(juce::KeyPress::returnKey));
+    return toggle != nullptr && toggle->arrowStep(delta);
+}
+
+bool LabeledToggle::canStepWithArrowKeys() const
+{
+    if (! isEnabled())
+        return false;
+    return singleButtonMode ? choiceParam != nullptr : toggle != nullptr;
 }
 
 std::unique_ptr<juce::AccessibilityHandler>
@@ -1849,6 +1858,7 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     // Tab / Shift+Tab walks the visible controls and paints a 2 px outline.
     setWantsKeyboardFocus(true);
     addMouseListener(&focusMouseListener, true);
+    juce::Desktop::getInstance().addGlobalMouseListener(&hoverArrowMouseListener);
 
     if (controller != nullptr)
     {
@@ -3242,6 +3252,10 @@ void SchlagEditorComponent::beginSavePattern()
 
 SchlagEditorComponent::~SchlagEditorComponent()
 {
+    juce::Desktop::getInstance().removeGlobalMouseListener(
+        &hoverArrowMouseListener);
+    hoverArrowTarget = nullptr;
+    hoverArrowRememberedFocus = nullptr;
     removeMouseListener(&focusMouseListener);
     graphAnimationTicker.stopTimer();
     stopTimer();
@@ -4374,25 +4388,7 @@ bool SchlagEditorComponent::dispatchTabFocusKey(const juce::KeyPress& key)
 
     int delta = 0;
     if (polyui::arrowKeyDelta(key, delta))
-    {
-        if (auto* labeled = dynamic_cast<LabeledToggle*>(target))
-            return labeled->arrowStep(delta);
-        if (auto* sync = dynamic_cast<LfoSyncToggle*>(target))
-            return sync->arrowStep(delta);
-        if (auto* power = dynamic_cast<PowerToggle*>(target))
-            return power->arrowStep(delta);
-        if (auto* clickable = dynamic_cast<ClickableSectionFrame*>(target))
-            return clickable->arrowStep(delta);
-        if (auto* scopeMode = dynamic_cast<ScopeModeSwitch*>(target))
-            return scopeMode->arrowStep(delta);
-        if (auto* scopeWave = dynamic_cast<ScopeWaveform*>(target))
-            return scopeWave->arrowStep(delta);
-        if (auto* matrix = dynamic_cast<SendMatrixComponent*>(target))
-            return matrix->arrowStep(key);
-        if (auto* page = dynamic_cast<PatternPage*>(target))
-            return page->arrowStep(key);
-        return polyui::dispatchArrowKeyToControl(target, key, delta);
-    }
+        return dispatchSchlagArrowKeyToTarget(target, key, delta);
 
     const bool activate = key.getKeyCode() == juce::KeyPress::returnKey
                           || key.getKeyCode() == juce::KeyPress::spaceKey;
@@ -4463,7 +4459,314 @@ bool SchlagEditorComponent::keyPressed(const juce::KeyPress& key)
     if (dispatchTabFocusKey(key))
         return true;
 
+    if (dispatchHoverArrowKey(key))
+        return true;
+
     return juce::Component::keyPressed(key);
+}
+
+bool SchlagEditorComponent::dispatchSchlagArrowKeyToTarget(
+    juce::Component* target, const juce::KeyPress& key, int delta)
+{
+    if (target == nullptr || ! isEffectivelyVisible(target)
+        || ! target->isEnabled())
+        return false;
+
+    if (auto* labeled = dynamic_cast<LabeledToggle*>(target))
+        return labeled->arrowStep(delta);
+    if (auto* sync = dynamic_cast<LfoSyncToggle*>(target))
+        return sync->arrowStep(delta);
+    if (auto* power = dynamic_cast<PowerToggle*>(target))
+        return power->arrowStep(delta);
+    if (auto* clickable = dynamic_cast<ClickableSectionFrame*>(target))
+        return clickable->arrowStep(delta);
+    if (auto* scopeMode = dynamic_cast<ScopeModeSwitch*>(target))
+        return scopeMode->arrowStep(delta);
+    if (auto* scopeWave = dynamic_cast<ScopeWaveform*>(target))
+        return scopeWave->arrowStep(delta);
+    if (auto* matrix = dynamic_cast<SendMatrixComponent*>(target))
+        return matrix->arrowStep(key);
+    if (auto* page = dynamic_cast<PatternPage*>(target))
+        return page->arrowStep(key);
+    return polyui::dispatchArrowKeyToControl(target, key, delta);
+}
+
+bool SchlagEditorComponent::isHoverArrowBlocked() const
+{
+    if (! isShowing() || ! isVisible())
+        return true;
+
+    if (juce::Component::getCurrentlyModalComponent() != nullptr)
+        return true;
+
+    if (isModalPopupOpen())
+        return true;
+
+    if (presetDialog != nullptr && presetDialog->isVisible())
+        return true;
+
+    if (missingSamplesOverlay != nullptr && missingSamplesOverlay->isVisible())
+        return true;
+
+    // Text entry (preset dialog fields, rename dialogs, ...) keeps the arrow
+    // keys for caret movement.
+    if (auto* focused = juce::Component::getCurrentlyFocusedComponent())
+        for (auto* c = focused; c != nullptr; c = c->getParentComponent())
+            if (dynamic_cast<juce::TextEditor*>(c) != nullptr)
+                return true;
+
+    return false;
+}
+
+bool SchlagEditorComponent::isHoverArrowOperable(
+    juce::Component* component, juce::Point<int> screenPos) const
+{
+    if (component == nullptr || ! isEffectivelyVisible(component)
+        || ! component->isEnabled())
+        return false;
+
+    if (auto* labeled = dynamic_cast<LabeledToggle*>(component))
+        return labeled->canStepWithArrowKeys();
+
+    if (dynamic_cast<LfoSyncToggle*>(component) != nullptr)
+        return true;
+
+    if (dynamic_cast<PowerToggle*>(component) != nullptr)
+        return true;
+
+    if (auto* clickable = dynamic_cast<ClickableSectionFrame*>(component))
+        return clickable->canFocusWithTab();
+
+    if (dynamic_cast<ScopeModeSwitch*>(component) != nullptr
+        || dynamic_cast<ScopeWaveform*>(component) != nullptr
+        || dynamic_cast<SendMatrixComponent*>(component) != nullptr)
+        return true;
+
+    if (auto* page = dynamic_cast<PatternPage*>(component))
+    {
+        // Only the step grid itself takes arrow keys, not captions around it.
+        const auto local = component->getLocalPoint(nullptr, screenPos);
+        return page->gridFocusBounds().contains(local);
+    }
+
+    return polyui::isArrowOperableControl(component);
+}
+
+bool SchlagEditorComponent::isHoverArrowFocusRestorable(
+    juce::Component* component) const
+{
+    if (component == nullptr || component == this)
+        return false;
+
+    if (! isEffectivelyVisible(component) || ! component->isEnabled())
+        return false;
+
+    if (! isParentOf(component))
+        return false;
+
+    for (auto* c = component; c != nullptr; c = c->getParentComponent())
+        if (dynamic_cast<juce::TextEditor*>(c) != nullptr)
+            return false;
+
+    const bool dialogOpen =
+        (presetBrowser != nullptr && presetBrowser->isVisible())
+        || (presetDialog != nullptr && presetDialog->isVisible())
+        || (missingSamplesOverlay != nullptr
+            && missingSamplesOverlay->isVisible());
+
+    if (dialogOpen)
+    {
+        bool insideOpenDialog = false;
+
+        for (auto* c = component; c != nullptr;
+             c = c->getParentComponent())
+        {
+            if ((presetDialog != nullptr && c == presetDialog.get())
+                || (missingSamplesOverlay != nullptr
+                    && c == missingSamplesOverlay.get()))
+            {
+                insideOpenDialog = true;
+                break;
+            }
+        }
+
+        if (! insideOpenDialog)
+            return false;
+    }
+
+    return true;
+}
+
+juce::Component* SchlagEditorComponent::hoverArrowComponentUnderMouse() const
+{
+    auto& desktop = juce::Desktop::getInstance();
+    auto* sourceComponent =
+        desktop.getMainMouseSource().getComponentUnderMouse();
+
+    if (sourceComponent == nullptr)
+        return nullptr;
+
+    bool insideThisEditor = false;
+
+    for (auto* c = sourceComponent; c != nullptr; c = c->getParentComponent())
+    {
+        if (c == this)
+        {
+            insideThisEditor = true;
+            break;
+        }
+    }
+
+    if (! insideThisEditor)
+        return nullptr;
+
+    const auto pos = desktop.getMainMouseSource().getScreenPosition();
+    const juce::Point<int> screenPos(juce::roundToInt(pos.x),
+                                     juce::roundToInt(pos.y));
+    return desktop.findComponentAt(screenPos);
+}
+
+juce::Component* SchlagEditorComponent::resolveHoverArrowTarget(
+    juce::Component* componentUnderMouse, juce::Point<int> screenPos) const
+{
+    if (componentUnderMouse == nullptr)
+        return nullptr;
+
+    bool insideThisEditor = false;
+
+    for (auto* c = componentUnderMouse; c != nullptr;
+         c = c->getParentComponent())
+    {
+        if (c == this)
+        {
+            insideThisEditor = true;
+            break;
+        }
+    }
+
+    if (! insideThisEditor)
+        return nullptr;
+
+    for (auto* c = componentUnderMouse; c != nullptr && c != this;
+         c = c->getParentComponent())
+        if (isHoverArrowOperable(c, screenPos))
+            return c;
+
+    return nullptr;
+}
+
+void SchlagEditorComponent::ensureHoverArrowRootFocus()
+{
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+
+    if (focused == this)
+        return;
+
+    if (focused != nullptr && focused != this && isParentOf(focused))
+        hoverArrowRememberedFocus = focused;
+
+    if (auto* peer = getPeer(); peer != nullptr && peer->isFocused())
+        grabKeyboardFocus();
+}
+
+void SchlagEditorComponent::updateHoverArrowTarget(
+    juce::Component* componentUnderMouse)
+{
+    if (isHoverArrowBlocked())
+    {
+        hoverArrowTarget = nullptr;
+        hoverArrowRememberedFocus = nullptr;
+        return;
+    }
+
+    const auto pos =
+        juce::Desktop::getInstance().getMainMouseSource().getScreenPosition();
+    const juce::Point<int> screenPos(juce::roundToInt(pos.x),
+                                     juce::roundToInt(pos.y));
+    auto* newTarget =
+        resolveHoverArrowTarget(componentUnderMouse, screenPos);
+    auto* currentTarget = hoverArrowTarget.getComponent();
+
+    if (newTarget == currentTarget && newTarget != nullptr)
+    {
+        ensureHoverArrowRootFocus();
+        return;
+    }
+
+    if (newTarget == nullptr && currentTarget == nullptr
+        && hoverArrowRememberedFocus == nullptr)
+        return;
+
+    if (newTarget != nullptr)
+    {
+        if (currentTarget == nullptr)
+        {
+            if (auto* focused = juce::Component::getCurrentlyFocusedComponent();
+                focused != nullptr && focused != this && isParentOf(focused))
+                hoverArrowRememberedFocus = focused;
+        }
+
+        hoverArrowTarget = newTarget;
+        ensureHoverArrowRootFocus();
+        return;
+    }
+
+    // Leaving all arrow targets: give the borrowed focus back.
+    hoverArrowTarget = nullptr;
+
+    if (juce::Component::getCurrentlyFocusedComponent() == this)
+    {
+        if (auto* remembered = hoverArrowRememberedFocus.getComponent())
+            if (isHoverArrowFocusRestorable(remembered))
+                remembered->grabKeyboardFocus();
+    }
+
+    hoverArrowRememberedFocus = nullptr;
+}
+
+void SchlagEditorComponent::scheduleHoverArrowRefresh()
+{
+    if (hoverArrowRefreshPending)
+        return;
+
+    hoverArrowRefreshPending = true;
+
+    juce::Component::SafePointer<SchlagEditorComponent> safeThis(this);
+    juce::MessageManager::callAsync(
+        [safeThis]
+        {
+            if (safeThis != nullptr)
+                safeThis->applyHoverArrowRefresh();
+        });
+}
+
+void SchlagEditorComponent::applyHoverArrowRefresh()
+{
+    hoverArrowRefreshPending = false;
+    updateHoverArrowTarget(hoverArrowComponentUnderMouse());
+}
+
+bool SchlagEditorComponent::dispatchHoverArrowKey(const juce::KeyPress& key)
+{
+    int delta = 0;
+
+    if (! polyui::arrowKeyDelta(key, delta))
+        return false;
+
+    if (isHoverArrowBlocked())
+        return false;
+
+    const auto pos =
+        juce::Desktop::getInstance().getMainMouseSource().getScreenPosition();
+    const juce::Point<int> screenPos(juce::roundToInt(pos.x),
+                                     juce::roundToInt(pos.y));
+    auto* target =
+        resolveHoverArrowTarget(hoverArrowComponentUnderMouse(), screenPos);
+
+    if (target == nullptr)
+        return false;
+
+    return dispatchSchlagArrowKeyToTarget(target, key, delta);
 }
 
 juce::var SchlagEditorComponent::dumpInteraction() const
@@ -4839,6 +5142,7 @@ void SchlagEditorComponent::buildHeader()
     // Solo Keys toggle in the voice-tab row: red dot while active.
     setupHeaderButton(midiSoloButton, "SOLO KEYS", 10);
     midiSoloButton.setClickingTogglesState(false);
+    midiSoloButton.getProperties().set("arrowToggleSelf", true);
     midiSoloButton.setRedDotWhenActive(true);
     midiSoloButton.setTooltip(
         "Solo Keys: channel-1 keyboard notes play the selected voice with keyboard pitch and velocity.");
@@ -5178,6 +5482,7 @@ void SchlagEditorComponent::buildMixer()
     {
         auto solo = std::make_unique<MacroSixPushButton>("S");
         solo->setClickingTogglesState(false);
+        solo->getProperties().set("arrowToggleSelf", true);
         solo->setDrawsBox(true);
         solo->setCalmText(false);
         solo->setInverseActive(true);

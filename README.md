@@ -1,206 +1,127 @@
-# SCHLAG - LXR-inspired Drum Synthesizer
+# SCHLAG
 
-<p align="center">
-  <img src="docs/screenshot-middark.png" width="740" alt="SCHLAG drum synthesizer interface in the Mid-Dark theme, showing the Drum 1 voice page with the combined OSC / FM / MOD / CLICK tone card, AEG above filter, scope, LFO, and the combined mix and voice mixer card.">
-</p>
+**LXR-inspired drum synthesizer** - the original LXR-02 firmware DSP engine in a
+clear four-column plugin, extended with four assignable voice engines, a
+64-step parameter-lock sequencer, per-slot Mod FX sends, morphing, sample
+import, per-voice multi-out and a local MCP server. Ships as **VST3**, **CLAP**
+and **Standalone** for Windows x64.
 
-SCHLAG is a drum synthesizer plugin (VST3 + CLAP, plus Standalone) built with
-JUCE around the LXR-02 firmware DSP engine. The UI follows the KLANG design
-system (`external/KLANG/shared`) and the design decisions in
-[`docs/HANDOFF.md`](docs/HANDOFF.md); the port architecture is documented in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The full reference manual is
-[`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md).
+SCHLAG keeps the LXR sound and parameter table but goes beyond the hardware:
+every slot can switch its synthesis engine, patterns are edited per step with
+two parameter locks, effects are fed from a per-slot send matrix, and scope,
+envelope and filter graphics make sound design visible.
 
-Current release: **v1.1.3** - Windows x64 download
-[`SCHLAG-1.1.3-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.3/SCHLAG-1.1.3-win64.zip)
-(VST3, CLAP, Standalone; release notes in
-[`docs/RELEASE-NOTES-1.1.3.md`](docs/RELEASE-NOTES-1.1.3.md)).
+![SCHLAG editor](docs/screenshot-middark.png)
 
-## Status
+## Download
 
-v1.1.3 is the current stable release. Core features implemented and verified:
+Latest release: **SCHLAG 1.1.3** - [`SCHLAG-1.1.3-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.3/SCHLAG-1.1.3-win64.zip)
+contains the VST3 bundle (`SCHLAG.vst3`), the CLAP bundle (`SCHLAG.clap`) and
+the Standalone (`SCHLAG.exe`); release notes in
+[`docs/RELEASE-NOTES-1.1.3.md`](docs/RELEASE-NOTES-1.1.3.md). Unzip the VST3
+into your VST3 folder (e.g. `C:\Program Files\Common Files\VST3`) and the CLAP
+into your CLAP folder (e.g. `%LOCALAPPDATA%\Programs\Common\CLAP`); run
+`SCHLAG.exe` directly for the Standalone. The engine DLL is embedded, no extra
+files are needed. User presets, samples and GUI state live in
+`Documents/SCHLAG`.
 
-- **Per-slot voice engines:** each of the six voice slots can run **Drum**,
-  **Snare**, **Cymbal** or **Hi-Hat**, with multiple slots sharing the same
-  engine. Click the selected voice tab again to open the voice-type menu.
-  Changing a slot's engine resets that slot to the new engine's defaults and
-  clears incompatible modulation destinations. Engine assignments and the
-  seven role parameters per slot are stored in kits, user presets and host
-  state; embedded hardware presets keep their original slot mapping. Every
-  voice control, LFO/Velocity destination, FX send column, sequencer lane,
-  LOCK menu, Morph label/RANDOM toggle, mixer caption and Load Voice menu
-  follows the current engine assignment.
-- **Engine:** LXR-02 firmware C sources copied from `../LXR-02/engine` into
-  `engine/` (49 C sources), built as the shared library `lxr_engine_dll`
-  (zig cc -> COFF objects, MSVC link; see `docs/ARCHITECTURE.md` section 8)
-  and embedded into `SCHLAG`/`SCHLAGRender` as a byte array
-  (`tools/embed_binary.py` -> `LxrEngineDllData.cpp`). The bridge adds the
-  per-slot engine API, role-parameter mapping, solo faders and lock-target
-  translations. `LxrEngine` loads a private copy per instance from
-  `%TEMP%/SCHLAG/engines/` and removes it in its destructor, so multiple
-  plugin/engine instances in one process are isolated (test
-  `SCHLAGRender --multiinstance`).
-- **Keyboard & accessibility:** **Tab / Shift+Tab** walks all visible controls
-  on the active page and header in visual order and paints a theme-appropriate
-  2 px focus ring over the controls; **arrow keys** adjust focused knobs,
-  sliders, toggles, choices, page/power switches, the FX send matrix, the
-  sequencer step grid, scope and graphs; **Enter / Space** activates the
-  focused control; **Esc** or any mouse click clears the ring. Dialogs
-  (`PresetNameDialog`), the missing-sample overlay and open `BrowserPopup`
-  lists trap Tab, while open lists keep their own arrow / Enter / Esc
-  handling. Custom SCHLAG controls expose accessibility titles, descriptions,
-  values and press actions; shared kit controls receive them from the KLANG
-  submodule (`SCHLAGRender --audit-interaction`).
-- **Formats:** VST3, Standalone (`build/`) and CLAP (`build-clap/` with
-  `-DSCHLAG_CLAP=ON`).
-- **Headless harness `SCHLAGRender`:** engine smoke, MIDI smoke + WAV,
-  sequencer smoke, state round-trip, editor snapshots, plus feature test modes
-  `--engine --engines --smoke --seq --seqedit --state --idle --meter --hihat
-  --presets --presetbrowser --audit-interaction --fx --resize --morph
-  --morphdisplay --voiceclip --midiinput --graphs --skipbench --multiinstance
-  --logo --snapshot`.
-  `tools/run-checks.ps1` runs **25 gates** (unit tests, 21 headless modes /
-  idle scenarios, audio safety, smoke and seq).
-- **Unit tests `SCHLAGTests`:** PatternModel port (5280 checks incl.
-  `testUndoRedo`).
+## Features
 
-## Requirements
-
-- Windows, Visual Studio 18 (MSVC x64) with CMake.
-- JUCE and `clap-juce-extensions` from `external/KLANG/vendor` (pinned KLANG
-  submodule at `0f66aba` (KLANG v1.7.3, UI API 2, `schlag_ui`); override
-  `-DKLANG_DIR=../KLANG` for local
-  KLANG development).
-- KLANG shared UI from `external/KLANG/shared`.
-- Zig 0.17.1 to compile the engine C sources: by default
-  `../LXR-02/.toolchain/zig-x86_64-windows-0.17.1/zig.exe`; override with
-  `-DSCHLAG_ZIG=<path>` or put `zig` on PATH.
+- **Four voice engines, assignable per slot:** each of the six slots runs
+  **Drum**, **Snare**, **Cymbal** or **Hi-Hat**; multiple slots can share an
+  engine. Assignments persist in kits, presets and host state, and voice
+  pages, modulation destinations, FX sends, sequencer lanes, LOCK menus,
+  Morph labels and mixer captions follow the selection.
+- **64-step parameter-lock sequencer:** 7 tracks with per-track length 1-64
+  steps, detail lanes for VELOCITY, PROB, NOTE, RATCHET, SHIFT and two
+  parameter locks (`LOCK 1`/`LOCK 2`), Duplicate x2 / Halve / Reset, pattern
+  copy/paste, 64 pattern slots, KIT FOLLOW, NOTE LOCK, pattern undo/redo, and
+  sequencer MIDI output with host transport sync.
+- **Per-slot Mod FX sends:** a 6 x 3 send matrix routes every voice into Delay
+  (normal or ping-pong, tempo-synced), Ring Mod and Reverb, followed by master
+  Filter, Drive and Compressor inserts. FX off selects the classic single-bus
+  LXR FX path.
+- **Graphical envelope and filter display:** every voice page shows the AEG
+  envelope curve with a live playhead dot, the filter response with live
+  post-filter spectrum, and a SCOPE with PRE, POST and LFO modes.
+- **Morph and Random per voice or for the whole kit:** Master and six per-slot
+  Morph amounts blend Kit A toward a second embedded Kit B (0-100 %). `I feel
+  lucky` generates random kits (CLATTER recipes) for all slots or selected
+  voices, and Save Morph to Kit A bakes the blend into the kit.
+- **Sample import:** drop WAV files into `Documents/SCHLAG/samples` and SCHLAG
+  scans them automatically; the wave menus group `Catalyst`, `TR-Patches` and
+  `Imported Samples`. Missing samples fall back to Sine with a reassignment
+  overlay.
+- **Factory library and hardware imports:** 134 embedded factory kits (ELABS,
+  LXR01, LXR02 and TR-Patches) plus Init Kit, and 10 built-in pattern sets.
+  `IMPORT PRESET` (`.xml`, `.SND`), `IMPORT FOLDER` (incl. `.PAT` projects) and
+  `IMPORT LXR-01` bring in kits and patterns from both LXR generations.
+- **Multi-out:** stereo main output plus six optional mono output buses
+  (`Drum 1`..`Hihat`, Ch3..Ch8), selectable per voice in Settings -> OUTPUT
+  ROUTING. A voice routed to its own bus leaves the stereo mix and still feeds
+  the FX sends.
+- **Voice workflow:** per-voice level meters and `S` solo buttons in the VOICE
+  MIXER (exclusive or Shift multi-solo), MIDI SOLO (selected voice played from
+  the keyboard with pitch and velocity), Load/Copy/Paste voice, and header
+  Undo/Redo for parameter and pattern edits.
+- **Keyboard and accessibility, including hover operation:** Tab / Shift+Tab
+  traverses all visible controls in visual order, with a focus ring shown only
+  for keyboard navigation; arrows edit the focused control, Enter/Space
+  activates it, Esc or a mouse click clears the ring. **Hover operation:** just
+  hover a dropdown, toggle/button, knob or slider and use the arrow keys to
+  step/select (fine adjustment on knobs and sliders) without clicking into it
+  first. Custom controls expose names, descriptions, values and actions to
+  screen readers.
+- **MCP server:** Settings -> MCP SERVER toggles a local Streamable-HTTP server
+  at `http://127.0.0.1:61171/mcp` for AI and remote clients (info, parameter
+  read/write, kits/presets, patterns, mutes, voice triggers, transport and
+  notes).
 
 ## Build
 
-```powershell
-$cmake = 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
-cd C:\Users\bjoern\Documents\OpenCode\SCHLAG
-
-# Plugin (VST3 + Standalone)
-& $cmake --build build --config Release --target SCHLAG_VST3 -- /m:4
-& $cmake --build build --config Release --target SCHLAG_Standalone -- /m:4
-
-# Headless render harness, unit tests, mockup preview app
-& $cmake --build build --config Release --target SCHLAGRender -- /m:4
-& $cmake --build build --config Release --target SCHLAGTests -- /m:4
-& $cmake --build build --config Release --target SCHLAGMockup -- /m:4
-
-# CLAP in a separate build directory (first time: configure once)
-& $cmake -S . -B build-clap -G "Visual Studio 18 2026" -A x64 -DSCHLAG_CLAP=ON
-& $cmake --build build-clap --config Release --target SCHLAG_CLAP -- /m:4
-```
-
-Artefacts:
-
-- `build/SCHLAG_artefacts/Release/VST3/SCHLAG.vst3`
-- `build/SCHLAG_artefacts/Release/Standalone/SCHLAG.exe`
-- `build-clap/SCHLAG_artefacts/Release/CLAP/SCHLAG.clap`
-- `build/SCHLAGMockup_artefacts/Release/SCHLAG Mockup.exe`
-
-## Headless checks
+Requires Visual Studio with the C++ workload and CMake, plus Zig 0.17.1 to
+compile the engine C sources (default path
+`../LXR-02/.toolchain/zig-x86_64-windows-0.17.1/zig.exe`, override with
+`-DSCHLAG_ZIG=<path>` or put `zig` on PATH). JUCE, `clap-juce-extensions` and
+the KLANG UI kit come from the `external/KLANG` submodule (pinned to KLANG
+v1.7.3; override `-DKLANG_DIR=../KLANG` for local KLANG development).
 
 ```powershell
-$r = '.\build\SCHLAGRender_artefacts\Release\SCHLAGRender.exe'
-& $r --check-audio-safety   # extreme-parameter audio-safety matrix (quick: add "quick")
-& $r --engine                 # 7 trigger voices, peaks
-& $r --engines                # per-slot engines, roles, presets/state, labels, solo
-& $r --smoke out.wav 36       # MIDI note 36..42 through the processor (48 kHz), writes WAV
-& $r --seq out.wav 120        # plays a 2-bar test pattern, checks sequencer triggers
-& $r --state                  # get/setStateInformation round-trip
-& $r --idle processor         # idle noise regression (engine-classic, engine-entropia, processor-fxoff too)
-& $r --meter                  # voice-mixer level meters: idle = 0, each MIDI note lights its voice
-& $r --hihat                  # Hi-Hat voice page: combined tone card and AEG layout
-& $r --presets                # preset manager: kits, user preset save/load + description/folder round-trip, 10 pattern sets
-& $r --import-lxr01 <folder> [subfolder]  # import an LXR-01/Catalyst SD folder into Documents/SCHLAG/presets
-& $r --presetbrowser          # preset dropdown opens the KLANG BrowserPopup
-& $r --audit-interaction       # cursor/a11y audit + tab order/focus traps across pages/dialogs
-& $r --seqedit                # sequencer edits/locks/undo/kit-follow/preset patterns + PresetNameDialog save flow
-& $r --multiinstance          # two LxrEngine + two processors isolated in one process
-& $r --graphs                 # AEG/filter curve math + live PRE/POST/LFO scope capture
-& $r --skipbench              # SeqClock large-locate fast-forward benchmark (diagnostic)
-& $r --snapshot out\mockup    # editor snapshots (Dark + Mid-Dark + Cream)
-& $r --logo out\logo.png 4    # vector logo on the 261x129 template canvas (4x preview)
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+cmake --build build --config Release --target SCHLAG_VST3
+cmake --build build --config Release --target SCHLAG_Standalone
+cmake --build build --config Release --target SCHLAGRender
+cmake --build build --config Release --target SCHLAGTests
 
-# Editor snapshots of the mockup, compared pixel-exact with preview\mockup_*.png
-.\build\SCHLAGMockup_artefacts\Release\SCHLAG Mockup.exe --snapshot out\mockup
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\compare_snapshots.ps1 -RefDir preview -RefPrefix mockup -TestPrefix out\mockup
-
-& '.\build\SCHLAGTests_artefacts\Release\SCHLAGTests.exe'
-
-# Full verification pipeline: 25 gates (builds tests + SCHLAGRender, unit
-# tests, 21 headless modes/idle scenarios, audio safety, smoke/seq;
-# -SkipBuild / -Quick / -SafetyOnly)
-pwsh -NoProfile -ExecutionPolicy Bypass -File tools\run-checks.ps1
+cmake -S . -B build-clap -G "Visual Studio 18 2026" -A x64 -DSCHLAG_CLAP=ON
+cmake --build build-clap --config Release --target SCHLAG_CLAP
 ```
 
-## Layout
+The VST3 build deploys to `../VST3/SCHLAG.vst3`, the CLAP build to
+`../CLAP/SCHLAG.clap`. `SCHLAGRender` is the headless verification harness and
+`SCHLAGTests` runs the PatternModel unit tests (5280 checks);
+`pwsh tools/run-checks.ps1` runs all 26 gates (unit tests, audio safety,
+interaction/accessibility audit, MCP, smoke and sequencer checks).
 
-- `src/PluginProcessor.*`, `src/PluginEditor.*` - plugin processor/editor; `src/SafetyStage.h` holds the zero-latency output safety stage (gated 20 Hz DC/subsonic guard + soft ceiling)
-- `tools/run-checks.ps1` - local/CI verification pipeline (units, headless gates, audio safety); limits live in `tools/audio-safety-limits.json`
-- `src/engine/*` - C++ facade (`LxrEngine`), resampler, sequencer clock
-- `src/model/PatternModel.*` - 64 patterns x 7 tracks x 64 steps (PatV03)
-- `src/model/VoiceEngines.h` - per-slot voice engine IDs, role table, labels, engine-aware defaults and reset helpers
-- `src/model/VoiceDestinations.h` - engine-aware modulation/LFO/lock destination lists, labels and sanitising
-- `src/model/LockTargets.h` - 229 lock targets incl. the two appended engine-role pseudo targets
-- `src/SchlagParameters.*` - APVTS layout (`schlag::createParameterLayout`)
-- `src/ui/*` - shared editor component and pages (`SchlagEditorComponent`,
-  `FxPage`, `SeqPage`, `MorphPage`, `SettingsPage`, `Snapshot`);
-  `SchlagGraphWidgets.*` holds the AEG/filter `CurvePlot` widgets and the
-  PRE/POST/LFO `ScopeSection` (`src/model/VisualCurves.h` holds the pure curve
-  math); `SchlagLogo.*` holds the vector logo paths (red burst outline +
-  Roboto Black wordmark)
-- `src/Main.cpp` - standalone mockup app (`MockProcessor` + `SCHLAGMockup`)
-- `src/RenderTest.cpp` - `SCHLAGRender` harness
-- `LICENSE`, `NOTICE.md` - overall licence (AGPL-3.0) and third-party notices
-- `engine/` - LXR-02 engine copy (GPL-3.0, see `engine/firmware/LICENSE`,
-  `NOTICE.md`), patches applied as in `../LXR-02`; includes the per-slot voice
-  engine support (`VoiceSlot.c`, `VoiceCommon.h`, `VoiceSlot.h`) and bridge
-  updates
-- `tests/PatternModelTest.cpp` - unit tests for the sequencer model
-- `presets/` - embedded factory kit/pattern/sample data: `lxr_kits.bin`
-  (11 ELABS kits), `library/` (factory library snapshot for LXR02 + LXR01:
-  104 kits + 7 pattern sets; USER, HRTL DLC and UNTZKITS are user-folder
-  presets only and excluded; 10 sets total with ELABS + ENTROPIA + INIT;
-  `patterns.bin` + `elabs_patterns.bin` embedded via `SchlagPatterns`),
-  `TR-Patches/` (9 TR-707/808/909 `.SND` patches by Bjoern Fogelberg; user
-  terms in `Instructions.txt`), `samples/catalyst/` (9 WAVs) and
-  `samples/TR-Patches/` (16 WAVs, embedded via `SchlagSamples`), generated
-  `src/PresetData.h` and `src/PatternLibraryData.h`
-- `tools/gen_mockup_data.py` (generates `src/SchlagData.h`),
-  `tools/import_lxr_library.py` + `tools/gen_preset_data.py`,
-  `tools/embed_binary.py` (embeds `lxr_engine.dll` as `LxrEngineDllData.cpp`),
-  `tools/compare_snapshots.ps1`
-- `preview/` - design reference snapshots; `preview/logo_vector/` holds the
-  logo template, vectorised SVGs (`SCHLAG_logo_vector.svg`,
-  `SCHLAG_burst_vector.svg`) and JUCE-rendered PNG previews
-- `docs/index.html` - landing page (GitHub Pages, Mid-Dark look, theme switch,
-  screenshots `docs/screenshot-{dark,middark,cream}.png`)
-- `docs/SCHLAG-Manual.md` - full reference manual (voices, voice engines,
-  sequencer, FX, morph, settings, MIDI, engine notes and sources)
-- `docs/HANDOFF.md` - design/interaction decisions and backlog;
-  `docs/LOGO.md` - logo design, geometry and JUCE vector implementation;
-  `docs/ARCHITECTURE.md` - architecture spec, decisions and status;
-  `docs/ROADMAP.md` - current open points / next-session plan;
-  `docs/RELEASE-NOTES-1.1.3.md` - release notes for 1.1.3;
-  `docs/RELEASE-NOTES-1.1.2.md` - release notes for 1.1.2;
-  `docs/RELEASE-NOTES-1.1.1.md` - release notes for 1.1.1;
-  `docs/RELEASE-NOTES-1.1.md` - release notes for 1.1;
-  `docs/RELEASE-NOTES-1.0.md` - release notes for 1.0;
-  `docs/RELEASE-NOTES-0.2.0-alpha.md` - archived 0.2.0-alpha release notes;
-  `docs/FIRMWARE-IDEAS.md` - notes on firmware-side ideas
+## Documentation
 
-## Licence
+- [`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md) - full reference manual
+- [`docs/index.html`](docs/index.html) - landing page
+- [`docs/RELEASE-NOTES-1.1.3.md`](docs/RELEASE-NOTES-1.1.3.md) - release notes
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - architecture and status
+- [`docs/HANDOFF.md`](docs/HANDOFF.md) - design and interaction decisions
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) - open points and next steps
 
-SCHLAG is free and open source software, released under the GNU Affero General
-Public License v3.0 (AGPL-3.0) - see `LICENSE` and `NOTICE.md`. The plugin
-links JUCE and the KLANG UI kit (`external/KLANG`, both AGPL-3.0); the LXR-02
-firmware engine in `engine/` is GPL-3.0-only with the additional terms in
-`engine/firmware/NOTICE.md`, which continue to apply to the engine part.
-Third-party components, preset credits and trademarks are listed in
-`NOTICE.md` and in the Settings tab's CREDITS card.
+## Credits
+
+Erica Synths LXR-02 firmware engine (GPL-3.0 with additional terms), Sonic
+Potions / Julian Schmidt (original LXR), ELABS RLX / EntropiaLabs (ENTROPIA
+MOD FX reference and kits), Catalyst Edition / brendanclarke (LXR-01 format
+reference), CLATTER (random kit recipes), Björn Fogelberg (TR-Patches), JUCE
+and the KLANG UI kit. See `NOTICE.md`, `engine/firmware/NOTICE.md` and the
+Settings CREDITS card.
+
+SCHLAG is free and open source software, released under the GNU Affero
+General Public License v3.0 (AGPL-3.0) - see `LICENSE` and `NOTICE.md`. The
+LXR-02 firmware engine in `engine/` is GPL-3.0-only with the additional terms
+in `engine/firmware/NOTICE.md`, which continue to apply to the engine part.

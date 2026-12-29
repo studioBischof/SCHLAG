@@ -105,6 +105,7 @@ public:
     bool isSingleButtonMode() const noexcept { return singleButtonMode; }
     bool activateWithKey(const juce::KeyPress& key);
     bool arrowStep(int delta);
+    bool canStepWithArrowKeys() const;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
     // Morph preview override: -1 shows the APVTS base value; 0/1 draws that
@@ -435,6 +436,56 @@ private:
     void clearTabFocusHighlight();
     void collectTabTargets(juce::Component& root,
                            std::vector<juce::Component*>& out);
+    // Hover-based arrow-key operation for dropdowns, switches, toggles, knobs
+    // and sliders: while the pointer rests on an operable control and the
+    // editor window has keyboard focus, the arrow keys are routed to that
+    // control (without clicking into it). Open popups/dialogs and text fields
+    // block the routing; the previously focused control is restored on leave.
+    bool isHoverArrowBlocked() const;
+    bool isHoverArrowOperable(juce::Component* component,
+                              juce::Point<int> screenPos) const;
+    bool isHoverArrowFocusRestorable(juce::Component* component) const;
+    juce::Component* hoverArrowComponentUnderMouse() const;
+    juce::Component* resolveHoverArrowTarget(
+        juce::Component* componentUnderMouse,
+        juce::Point<int> screenPos) const;
+    bool dispatchSchlagArrowKeyToTarget(juce::Component* target,
+                                        const juce::KeyPress& key, int delta);
+    void ensureHoverArrowRootFocus();
+    void updateHoverArrowTarget(juce::Component* componentUnderMouse);
+    void scheduleHoverArrowRefresh();
+    void applyHoverArrowRefresh();
+    bool dispatchHoverArrowKey(const juce::KeyPress& key);
+    struct HoverArrowMouseListener final : public juce::MouseListener
+    {
+        SchlagEditorComponent& editor;
+        explicit HoverArrowMouseListener(SchlagEditorComponent& e) noexcept
+            : editor(e) {}
+        void mouseMove(const juce::MouseEvent& e) override
+        {
+            editor.updateHoverArrowTarget(e.eventComponent);
+        }
+        void mouseEnter(const juce::MouseEvent& e) override
+        {
+            editor.updateHoverArrowTarget(e.eventComponent);
+        }
+        void mouseExit(const juce::MouseEvent&) override
+        {
+            editor.scheduleHoverArrowRefresh();
+        }
+        void mouseUp(const juce::MouseEvent& e) override
+        {
+            editor.updateHoverArrowTarget(e.eventComponent);
+        }
+        void mouseDrag(const juce::MouseEvent& e) override
+        {
+            editor.updateHoverArrowTarget(e.eventComponent);
+        }
+    };
+    HoverArrowMouseListener hoverArrowMouseListener { *this };
+    juce::Component::SafePointer<juce::Component> hoverArrowTarget;
+    juce::Component::SafePointer<juce::Component> hoverArrowRememberedFocus;
+    bool hoverArrowRefreshPending = false;
     juce::Component* tabFocusRoot() const;
     bool isModalPopupOpen() const;
     juce::Rectangle<int> focusRingBounds(juce::Component& target) const;
