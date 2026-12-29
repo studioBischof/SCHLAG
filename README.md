@@ -40,48 +40,6 @@ v1.1.3 is the current stable release. Core features implemented and verified:
   `%TEMP%/SCHLAG/engines/` and removes it in its destructor, so multiple
   plugin/engine instances in one process are isolated (test
   `SCHLAGRender --multiinstance`).
-- **Plugin `SCHLAG`:** `SchlagAudioProcessor` (APVTS with engine and
-  alternate role parameters, engine/parameter/FX sync, MIDI channel 1 notes
-  36-42 and channels 2-8, internal + host transport, state XML v1 with
-  embedded patterns), `SchlagAudioProcessorEditor` hosting the shared
-  `SchlagEditorComponent`.
-- **UI:** `src/ui/*` extracted from the mockup; four-column editor geometry
-  **980 x 624** (`kEditorW = 980`, `kEditorH = 624`; resizable
-  **735 x 468 .. 1960 x 1248** with fixed aspect ratio 980/624; see
-  [`docs/HANDOFF.md`](docs/HANDOFF.md)). Each voice page opens with one
-  untitled two-column tone card combining the **OSC**, **FM**, **MOD** and
-  **CLICK** sub-blocks; their placement follows the engine (Drum: OSC+FM left /
-  MOD+CLICK right; Snare: OSC+CLICK left / MOD right; Cymbal/Hi-Hat:
-  OSC+MOD left / FM+CLICK right, with second-row blocks aligned). Below it
-  sit SCOPE and LFO; column 3 stacks `AEG` above `FILTER`, and column 4
-  combines `<VOICE> MIX` with the `VOICE MIXER` in one card. Pages reflow
-  dynamically for the selected engine. Sequencer page,
-  transport (PLAY/REC), pattern editing (steps, velocity, mute/solo,
-  duplicate/halve/reset) and header undo/redo are wired to the real
-  processor; the mockup target keeps the mock behaviour when no controller is
-  passed. The header logo is the
-  vectorised SCHLAG logo (`SchlagLogo`, JUCE `Path` data traced from
-  `preview/logo_vector/Schlag_Logo_Vorlage.png`; design and geometry in
-  [`docs/LOGO.md`](docs/LOGO.md)).
-  Voice pages include the **AEG envelope graphic** (firmware `slopeEg2`
-  simulation on a 1 ms-30 s logarithmic time axis, explicit Repeat cycles,
-  Attack 0 handled correctly; Hi-Hat shows the white Decay Closed curve with
-  the red Decay Open curve below it), the **filter frequency-response
-  graphic**, and the **SCOPE section** in the bottom-left row with a PRE/POST/LFO switch
-  (PRE amp-EG-gated, POST voice block, LFO live; VBlank-paced at ~60 fps; only
-  live graph animations pause in LFO mode, static curves still follow edits;
-  the active mode is shown in bold without an underline). Both graphs support
-  live animations: a white AEG playhead dot following the real firmware
-  envelope and a subtle live post-filter spectrum behind the filter curve.
-  Settings -> `GENERAL` -> `ANIMATIONS` selects `Off | On | Icon`; in `Icon`
-  mode each graph shows a hover toggle in its top-right corner. **Voice Mixer
-  solo:** each of the six faders has an `S` button inside the VOICE MIXER
-  card; a normal click selects only that voice (or turns the sole solo off),
-  Shift-click toggles additional voices for multi-solo. Solo is UI-only,
-  preserves the stored Volume parameters and silences non-solo voices via the
-  engine's per-voice faders. **MIDI Solo** (red dot on the active button;
-  channel-1 keyboard plays the selected voice with keyboard pitch + velocity;
-  the active voice tab is highlighted red).
 - **Keyboard & accessibility:** **Tab / Shift+Tab** walks all visible controls
   on the active page and header in visual order and paints a theme-appropriate
   2 px focus ring over the controls; **arrow keys** adjust focused knobs,
@@ -93,17 +51,6 @@ v1.1.3 is the current stable release. Core features implemented and verified:
   handling. Custom SCHLAG controls expose accessibility titles, descriptions,
   values and press actions; shared kit controls receive them from the KLANG
   submodule (`SCHLAGRender --audit-interaction`).
-- **Host metadata & robustness:** reported tail length **8 s** and latency
-  **1 sample**; Kit Follow is evaluated on the main preset dropdown only
-  (ON also loads the preset's associated pattern, OFF keeps the current
-  pattern; pattern loads/switches in the SEQ never change the kit);
-  reported MIDI output for the sequencer; track mutes are stored in the state
-  with payload validation (unknown state versions and malformed payloads are
-  rejected before touching live state); CLAP block-split compensation for
-  repeated PPQ positions; threading/preset fixes and performance
-  optimisations (applyKit cache, rescan/user-preset and GuiState caches,
-  `PatternModel` deque, resampler ring buffer, `SeqClock` micro-optimisation,
-  UI caches).
 - **Formats:** VST3, Standalone (`build/`) and CLAP (`build-clap/` with
   `-DSCHLAG_CLAP=ON`).
 - **Headless harness `SCHLAGRender`:** engine smoke, MIDI smoke + WAV,
