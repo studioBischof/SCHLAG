@@ -25,9 +25,9 @@ presets and pattern behaviour are unchanged.
   limited to 60 requests/hour per IP and answered 403 on shared NAT addresses,
   which silently suppressed the notice. REST stays as fallback.
 - **GitHub update notice:** the CREDITS card shows
-  `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4` next to the
-  version line when a newer release exists; clicking opens
-  `https://studiobischof.github.io/SCHLAG/`.
+  `SCHLAG v1.1.3 - an update is available on GitHub: v1.1.4` next to the
+  version line when a newer release exists, as plain status text (not a link;
+  the clickable GitHub URL line sits underneath).
 - **Settings polish:** the credits heading now reads
   `THANKS TO THE OPEN SOURCES FROM`; the hidden update label is no longer a
   duplicate tab target.

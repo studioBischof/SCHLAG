@@ -24,7 +24,7 @@ private:
     juce::StringArray lines;
     juce::StringArray licenseLines;
     polyui::MacroSixLinkLabel githubLink;
-    polyui::MacroSixLinkLabel updateLabel;
+    juce::Label updateLabel;
     klangupdate::GithubUpdateChecker updateChecker;
 };
 

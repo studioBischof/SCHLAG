@@ -2431,9 +2431,9 @@ PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01`) and the `SAMPLE IMPORT` block
 >
 > **Effect:** Clicking the GitHub link opens the project page in the default
 > browser. If a newer release exists on GitHub (`studioBischof/SCHLAG`), a
-> clickable update hint appears next to the version line, e.g.
-> `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4`; clicking opens
-> `https://studiobischof.github.io/SCHLAG/`.
+> plain-text update hint appears next to the version line, e.g.
+> `SCHLAG v1.1.3 - an update is available on GitHub: v1.1.4` (status text
+> only, not clickable; the GitHub URL line below remains clickable).
 >
 > **Use:** Find the repository, licence texts and issue tracker; the full
 > licence terms ship as `LICENSE` and `NOTICE.md` in the repository/release.

@@ -21,8 +21,9 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   (127.0.0.1:61171, Endpunkt `/mcp`) mit Tools für Info, Parameter, Presets,
   Pattern-Projekte/Patterns/Mutes, Voice-Trigger, Transport/Recording und
   Noten. `CREDITS` zeigt bei neuerer GitHub-Version
-  (`studioBischof/SCHLAG`) neben der Versionszeile den klickbaren Hinweis
-  `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4` → `https://studiobischof.github.io/SCHLAG/`.
+  (`studioBischof/SCHLAG`) neben der Versionszeile den Hinweis
+  `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4` (reiner Text,
+  nicht klickbar; die GitHub-URL-Zeile darunter bleibt klickbar).
   `tools/run-checks.ps1` hat jetzt **26 Gates** inkl. `--check-mcp`
   (Unit-Tests unverändert).
 - **TR-Patches (23.12.2026):** Die Fabrik-Sample-Liste enthält zusätzlich die 16

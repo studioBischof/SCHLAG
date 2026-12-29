@@ -106,17 +106,14 @@ CreditsText::CreditsText()
     addAndMakeVisible(githubLink);
     githubLink.setBounds(0, 17, 332, 16);
 
-    // GitHub update notice shown next to the version line (clickable to the
-    // project landing page) when a newer release is available.
+    // GitHub update notice shown next to the version line when a newer
+    // release is available. Plain status text, not a link (the GitHub URL
+    // line underneath stays clickable).
     updateLabel.setFont(Font(klangfont::options(10.5f, Font::plain)));
     updateLabel.setColour(Label::textColourId, polytheme::accent);
     updateLabel.setBorderSize(BorderSize<int>(0));
     updateLabel.setJustificationType(Justification::centredLeft);
-    updateLabel.setTooltip("Open SCHLAG landing page");
-    updateLabel.onClick = []
-    {
-        URL("https://studiobischof.github.io/SCHLAG/").launchInDefaultBrowser();
-    };
+    updateLabel.setInterceptsMouseClicks(false, false);
     updateLabel.setVisible(false);
     addAndMakeVisible(updateLabel);
     updateLabel.setVisible(false);
