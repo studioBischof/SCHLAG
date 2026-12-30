@@ -39,8 +39,7 @@ files are needed. User presets, samples and GUI state live in
   sequencer MIDI output with host transport sync.
 - **Per-slot Mod FX sends:** a 6 x 3 send matrix routes every voice into Delay
   (normal or ping-pong, tempo-synced), Ring Mod and Reverb, followed by master
-  Filter, Drive and Compressor inserts. FX off selects the classic single-bus
-  LXR FX path.
+  Filter, Drive and Compressor inserts. Switching FX off bypasses the chain.
 - **Graphical envelope and filter display:** every voice page shows the AEG
   envelope curve with a live playhead dot, the filter response with live
   post-filter spectrum, and a SCOPE with PRE, POST and LFO modes.

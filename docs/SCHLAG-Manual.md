@@ -331,13 +331,13 @@ pixel-identical because the focus ring only appears during keyboard use.
 > `SETTINGS`, and a small bar-style power toggle in front of `FX` and `SEQ`.
 >
 > **Effect:** The power toggles are the APVTS parameters `fxOn` and `seqOn`
-> and are mirrored by an OFF/ON toggle on their pages. `fxOn` selects
-> the ENTROPIA MOD FX chain (ON) or the classic single LXR FX bus (OFF) and
+> and are mirrored by an OFF/ON toggle on their pages. `fxOn` enables
+> the ENTROPIA MOD FX chain (ON) or bypasses the FX section (OFF) and
 > also serves as the FX page enable; `seqOn` gates the internal sequencer's
 > transport output. Morph has no on/off switch: it simply follows the Morph
 > amounts (all amounts at 0 = un-morphed).
 >
-> **Use:** Compare a dry/classic FX sound, stop the sequencer without leaving
+> **Use:** Compare a dry (bypassed) FX sound, stop the sequencer without leaving
 > the page, or leave all Morph amounts at 0 to hear a kit without morph
 > interpolation.
 >
@@ -1459,18 +1459,21 @@ shown.
 
 ## FX Page
 
-SCHLAG has two FX engines, selected by **FX On** (`fxOn`, mirrored by the
+SCHLAG has two FX states, selected by **FX On** (`fxOn`, mirrored by the
 header power toggle):
 
 - **ON (default) - ENTROPIA MOD FX:** a master chain with per-voice sends to
   Delay, Ring Mod and Reverb, followed by the master Filter, Drive and
   Compressor. This is the FX page shown in the editor and the mode that all
   FX page controls drive.
-- **OFF - CLASSIC:** the original LXR single-FX bus (the firmware's own FX
-  path, one effect at a time on the LXR). In CLASSIC mode the ENTROPIA
-  parameters are not applied; use this mode to compare with the original LXR
-  behaviour or when using the legacy LXR FX routing. The SCHLAG FX page has no
-  classic FX parameter editors; switching the FX toggle OFF selects this mode.
+- **OFF - bypass:** the ENTROPIA chain (sends, Delay/Ring/Reverb returns,
+  master Filter, Drive and Compressor) is bypassed and the dry voices pass
+  through unchanged. The engine
+  falls back to the firmware's original single LXR FX bus, but SCHLAG retires
+  the per-voice `Output` routing (`p215..p220`, formerly including `FX`) and
+  normalizes it to Stereo 1, so no voice feeds that bus and it stays silent.
+  Its legacy parameters (`p234..p245`, e.g. FX Type, Dry/Wet) have no editor
+  in the SCHLAG FX page.
 
 The page layout is a 3-column card grid: top row `SENDS`, `DELAY`, `REVERB`;
 bottom row `RING MOD` and `MASTER INSERTS` (containing `FILTER` above `DRIVE`
@@ -1571,7 +1574,7 @@ defaults on double-click. Send cells reset to 0 on double-click.
 > **Details:** Like Delay, Reverb is a send return without its own Mix knob.
 > Defaults are Size 82, Decay 94, Tone 66, Variation 40, Return 72. The
 > reverb uses the firmware's Reverb (`Reverb.c`) as the ENTROPIA return;
-> the memory is shared with the classic FX RAM, so switching FX mode resets
+> the memory is shared with the classic FX RAM, so switching FX on/off resets
 > the effect buffers.
 
 <a id="Ring Mod"></a>
@@ -1713,8 +1716,7 @@ defaults on double-click. Send cells reset to 0 on double-click.
 >
 > **Details:** Engine IDs `LXR_FX_FILTER` and `LXR_FX_FILTER_RESO`
 > (`lxr_entropia.c`); parameters are stored in the preset/state. The filter
-> only runs in ENTROPIA MOD FX (`fxOn` ON); in CLASSIC mode the original LXR
-> FX bus is used instead.
+> only runs in ENTROPIA MOD FX (`fxOn` ON); with FX off the chain is bypassed.
 
 <a id="Sequencer"></a>
 
@@ -2535,9 +2537,13 @@ PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01`) and the `SAMPLE IMPORT` block
 ## Engine and Architecture Notes
 
 > **What:** SCHLAG embeds the **original Erica Synths LXR-02 firmware sound
-> engine** for the six voices and the classic LXR FX bus, plus **ENTROPIA
-> MOD FX** (a port/modification of the LXR FX for delay, ring, reverb, master
-> filter, drive and compressor). The engine is built as a DLL
+> engine** for the six voices and the firmware's classic LXR FX bus code, plus
+> **ENTROPIA MOD FX** (a port/modification of the LXR FX for delay, ring,
+> reverb, master filter, drive and compressor). The classic FX bus code is
+> still in the engine DLL, but SCHLAG routes every voice to the main mix (the
+> legacy `p215..p220` output routing including `FX` is retired and normalized
+> to Stereo 1), so only ENTROPIA MOD FX processes audio (see FX Page). The
+> engine is built as a DLL
 > (`lxr_engine_dll`) containing a compiled subset of the firmware C sources;
 > each `LxrEngine` instance loads its own private copy from
 > `%TEMP%/SCHLAG/engines/` so multiple plugin/engine instances in one process

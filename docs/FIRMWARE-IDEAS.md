@@ -177,7 +177,7 @@ SCHLAG inzwischen mehr kann als beim Schreiben der Liste. Kurzstatus gegen den C
 - **Reverb/FX-Basis:** Die FX-Seite steuert die ENTROPIA-Kette (`engine/lxr_entropia.c`),
   in der Delay, Ringmod, **Reverb**, Drive, Kompressor und Master-Filter gleichzeitig
   laufen; `fxOn` ist Default ON. `USE_REVERB 0` im Firmware-`FxBus.c` betrifft nur noch
-  den CLASSIC-Pfad. Reverb ist also praktisch schon aktiv.
+  den nicht mehr gespeisten CLASSIC-Pfad. Reverb ist also praktisch schon aktiv.
 - **Tack:** Multi-Out ist umgesetzt (Stereo-Hauptbus + 6 optionale Mono-Busse), Kit-/
   Preset-Browser vorhanden; offen aus Tack nur noch optionale Single-Voice-Plugins.
 - **Sequencer-Basis (C.1–C.6):** Detail-Lanes inkl. 221 Lock-Zielen, Track-Länge,

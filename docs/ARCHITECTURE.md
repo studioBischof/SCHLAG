@@ -1162,7 +1162,8 @@ Stand 20.12.2026, nach Prüfung der offenen Fragen:
   er verarbeitet jetzt 10 Kanäle (Out1/Out2 L/R + 6 dezimierte Mono-Voice-Blöcke aus
   `lxr_direct_block[6][64]`), Direct-Mask (`lxr_set_direct_mask`) blendet die Dry-Stereosumme der
   gerouteten Voices aus, ENTROPIA-Sends bleiben erhalten.
-- FX-Mapping: `fxOn` ON = ENTROPIA MOD, OFF = CLASSIC. Die 18 Sends (`sendDelay1..6`,
+- FX-Mapping: `fxOn` ON = ENTROPIA MOD, OFF = Bypass (der Firmware-FX-Bus wird nicht
+  gespeist, weil `p215..p220` auf Stereo 1 normalisiert sind). Die 18 Sends (`sendDelay1..6`,
   `sendRing1..6`, `sendVerb1..6`) sind an die Engine-IDs 0–17 angebunden; die Send-Matrix ist
   interaktiv. Die früheren toten Regler `fxVerbType`, `fxDriveBias`, `fxCompKnee` sind entfernt.
 - `morph` wird über `morphKitA/B` (135 eingebettete Presets) auf die Engine-Parameter angewandt
