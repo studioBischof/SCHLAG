@@ -339,6 +339,7 @@ set(SCHLAG_SHARED_DEFINES
     JUCE_USE_CURL=0
     JUCE_REPORT_APP_USAGE=0
     JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_ASIO=1
     SCHLAG_VERSION_STRING="${PROJECT_VERSION}"
 )
 
@@ -361,6 +362,7 @@ juce_add_plugin(SCHLAG
     COPY_PLUGIN_AFTER_BUILD FALSE
     PLUGIN_MANUFACTURER_CODE Bjrn
     PLUGIN_CODE Schg
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/icons/SCHLAG_icon.svg"
     FORMATS VST3 Standalone
     VST3_CATEGORIES "Instrument"
 )
@@ -395,6 +397,12 @@ if (SCHLAG_CLAP)
         CLAP_FEATURES instrument synthesizer
         CLAP_PROCESS_EVENTS_RESOLUTION_SAMPLES 64
     )
+endif()
+
+# The standalone app is built only on request, never as part of a default
+# build: cmake --build build --config Release --target SCHLAG_Standalone
+if (TARGET SCHLAG_Standalone)
+    set_target_properties(SCHLAG_Standalone PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 
 # ---------------------------------------------------------------------------

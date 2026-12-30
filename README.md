@@ -97,7 +97,9 @@ cmake --build build-clap --config Release --target SCHLAG_CLAP
 ```
 
 The VST3 build deploys to `../VST3/SCHLAG.vst3`, the CLAP build to
-`../CLAP/SCHLAG.clap`. `SCHLAGRender` is the headless verification harness and
+`../CLAP/SCHLAG.clap`. The standalone (`SCHLAG_Standalone`) is excluded from
+default builds and is only built when that target is requested explicitly.
+`SCHLAGRender` is the headless verification harness and
 `SCHLAGTests` runs the PatternModel unit tests (5280 checks);
 `pwsh tools/run-checks.ps1` runs all 26 gates (unit tests, audio safety,
 interaction/accessibility audit, MCP, smoke and sequencer checks).
