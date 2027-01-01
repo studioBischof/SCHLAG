@@ -1,5 +1,6 @@
 #include "SettingsPage.h"
 
+#include "SchlagTexts.h"
 #include "model/GuiState.h"
 
 #include <cmath>
@@ -28,7 +29,7 @@ public:
         setV05MaxFontHeight (10.0f);
         // On/off toggle: hover arrows flip the switch.
         getProperties().set ("arrowToggleSelf", true);
-        setTooltip ("Send sequencer notes as host MIDI output");
+        schlag::tooltips::apply (*this, "midiOut");
         setTitle ("MIDI output");
         setDescription ("Send sequencer notes as host MIDI output");
 
@@ -63,7 +64,7 @@ private:
 };
 } // namespace
 
-CreditsText::CreditsText()
+void CreditsText::reloadCredits()
 {
    #if defined (SCHLAG_VERSION_STRING)
     const juce::String versionLine =
@@ -72,35 +73,29 @@ CreditsText::CreditsText()
     const juce::String versionLine = "SCHLAG v1.1.3";
    #endif
 
-    lines = {
-        versionLine,
-        " ",
-        "",
-        "THANKS TO THE OPEN SOURCES FROM",
-        "Erica Synths - LXR-02 firmware (GPL-3.0)",
-        "Brendan Clarke - LXR Catalyst Edition firmware",
-        "ELABS RLX / EntropiaLabs - original LXR-02 port",
-        "CLATTER - random kit archetype recipes (GPL-3.0)",
-        juce::String (juce::CharPointer_UTF8 (
-            "Bj\xC3\xB6rn Fogelberg - TR-707/808/909 patches + samples"))
-    };
-    licenseLines = {
-        "LICENSE",
-        "AGPL-3.0 - free and open source",
-        "Engine: GPL-3.0-only (Erica Synths terms)",
-        "JUCE: AGPL-3.0 or commercial",
-        "KLANG UI kit: AGPL-3.0",
-        "",
-        "Full terms: LICENSE + NOTICE.md in the repository"
-    };
+    const auto data = schlag::credits::load();
 
+    lines = { versionLine, " ", "", data.heading };
+    for (const auto& line : data.credits)
+        lines.add (line);
+
+    licenseLines = { data.licenseHeading };
+    for (const auto& line : data.license)
+        licenseLines.add (line);
+
+    resized();
+    repaint();
+}
+
+CreditsText::CreditsText()
+{
     // Clickable project link in the credits (replaces the plain URL line).
     githubLink.setText("https://github.com/studioBischof/SCHLAG", dontSendNotification);
     githubLink.setFont(Font(klangfont::options(10.5f, Font::plain)));
     githubLink.setColour(Label::textColourId, polytheme::accent);
     githubLink.setBorderSize(BorderSize<int>(0));
     githubLink.setJustificationType(Justification::centredLeft);
-    githubLink.setTooltip("Open SCHLAG on GitHub");
+    schlag::tooltips::apply(githubLink, "githubLink");
     githubLink.onClick = []
     {
         URL("https://github.com/studioBischof/SCHLAG").launchInDefaultBrowser();
@@ -119,12 +114,13 @@ CreditsText::CreditsText()
     updateLabel.setVisible(false);
     addAndMakeVisible(updateLabel);
     updateLabel.setVisible(false);
+    reloadCredits();
 
     {
         juce::Component::SafePointer<CreditsText> safeThis(this);
         updateChecker.check(
             "studioBischof/SCHLAG",
-            versionLine.fromFirstOccurrenceOf("v", false, false),
+            lines[0].fromFirstOccurrenceOf("v", false, false),
             [safeThis](const juce::String& latestTag)
             {
                 if (safeThis == nullptr)
@@ -266,6 +262,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     setupSegment(darkButton, "DARK", 0);
     setupSegment(midDarkButton, "MID-DARK", 1);
     setupSegment(creamButton, "CREAM", 2);
+    schlag::tooltips::apply(darkButton, "themeDark");
+    schlag::tooltips::apply(midDarkButton, "themeMidDark");
+    schlag::tooltips::apply(creamButton, "themeCream");
     general->addAndMakeVisible(darkButton);
     general->addAndMakeVisible(midDarkButton);
     general->addAndMakeVisible(creamButton);
@@ -293,11 +292,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     animOffButton.setBounds(12, 122, 66, 28);
     animOnButton.setBounds(78, 122, 67, 28);
     animIconButton.setBounds(145, 122, 67, 28);
-    animOffButton.setTooltip("Hide live graph animations completely");
-    animOnButton.setTooltip(
-        "Always show live graph animations (learning aid for beginners)");
-    animIconButton.setTooltip(
-        "Show a hover icon in each graph to toggle its animation");
+    schlag::tooltips::apply(animOffButton, "animOff");
+    schlag::tooltips::apply(animOnButton, "animOn");
+    schlag::tooltips::apply(animIconButton, "animIcon");
     animOffButton.onClick = [this]
     {
         setAnimationMode(0);
@@ -323,6 +320,8 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
 
     setupSmall(openFolderButton, "OPEN FOLDER");
     setupSmall(rescanButton, "RESCAN FOLDER");
+    schlag::tooltips::apply(openFolderButton, "openFolder");
+    schlag::tooltips::apply(rescanButton, "rescanFolder");
     general->addAndMakeVisible(rescanButton);
     general->addAndMakeVisible(openFolderButton);
     rescanButton.setBounds(12, 188, 96, 28);
@@ -354,6 +353,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     setupSmall(importPresetButton, "IMPORT PRESET");
     setupSmall(importFolderButton, "IMPORT FOLDER");
     setupSmall(importLxr01Button, "IMPORT LXR-01");
+    schlag::tooltips::apply(importPresetButton, "importPreset");
+    schlag::tooltips::apply(importFolderButton, "importFolder");
+    schlag::tooltips::apply(importLxr01Button, "importLxr01");
     importCard->addAndMakeVisible(importPresetButton);
     importCard->addAndMakeVisible(importFolderButton);
     importCard->addAndMakeVisible(importLxr01Button);
@@ -382,7 +384,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     // Samples live in Documents/SCHLAG/samples (created and scanned
     // automatically at plugin start). The button only rescans that folder.
     setupSmall(scanSamplesButton, "SCAN SAMPLE FOLDER");
-    scanSamplesButton.setTooltip("Rescan Documents/SCHLAG/samples for WAV files.");
+    schlag::tooltips::apply(scanSamplesButton, "scanSamples");
     importCard->addAndMakeVisible(scanSamplesButton);
     scanSamplesButton.setBounds(12, 154, 200, 28);
     scanSamplesButton.onClick = [this]
@@ -424,6 +426,8 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         auto alt = std::make_unique<MacroSixPushButton>(channelName);
         setupSegment(*stereo, "Stereo", 0, 2, 9.0f);
         setupSegment(*alt, channelName, 1, 2, 9.0f);
+        schlag::tooltips::apply(*stereo, id);
+        schlag::tooltips::apply(*alt, id);
         routing->addAndMakeVisible(*stereo);
         routing->addAndMakeVisible(*alt);
         // Contiguous two-cell toggle, narrower than the section width and
@@ -480,6 +484,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
         setupSegment(*startButtons[(size_t) i], startButtons[(size_t) i]->getButtonText(),
                      i, 4, 10.0f);
         startButtons[(size_t) i]->setV05MaxFontHeight(10.0f);
+        schlag::tooltips::apply(*startButtons[(size_t) i], "midiStartNote");
         midiCard->addAndMakeVisible(*startButtons[(size_t) i]);
         // Contiguous four-cell toggle (C1..C4, no gaps between the cells).
         startButtons[(size_t) i]->setBounds(12 + i * 50, 54, 50, 28);
@@ -509,6 +514,8 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
 
     setupSegment(whiteBlackButton, "White + Black", 0, 2, 10.0f);
     setupSegment(whiteOnlyButton, "White only", 1, 2, 10.0f);
+    schlag::tooltips::apply(whiteBlackButton, "midiPadKeyLayout");
+    schlag::tooltips::apply(whiteOnlyButton, "midiPadKeyLayout");
     midiCard->addAndMakeVisible(whiteBlackButton);
     midiCard->addAndMakeVisible(whiteOnlyButton);
     // Contiguous two-cell toggle, narrower than the section width.
@@ -529,8 +536,7 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     voiceFollowButton.setV05MaxFontHeight(9.5f);
     voiceFollowButton.setClickingTogglesState(false);
     voiceFollowButton.getProperties().set("arrowToggleSelf", true);
-    voiceFollowButton.setTooltip(
-        "Switch to the matching voice page on incoming MIDI or controller input.");
+    schlag::tooltips::apply(voiceFollowButton, "voiceFollow");
     voiceFollowButton.setToggleState(initialVoiceViewFollow, dontSendNotification);
     midiCard->addAndMakeVisible(voiceFollowButton);
     voiceFollowButton.setBounds(12, 280, 200, 28);
@@ -603,9 +609,9 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
     mcpOffButton.setBounds(12, 42, 56, 28);
     mcpOnButton.setBounds(68, 42, 56, 28);
     mcpCopyButton.setBounds(132, 42, 80, 28);
-    mcpCopyButton.setTooltip("Copy the MCP server URL to the clipboard");
-    mcpOffButton.setTooltip("MCP server off - no AI control");
-    mcpOnButton.setTooltip("Start the local MCP server for AI control");
+    schlag::tooltips::apply(mcpCopyButton, "mcpCopy");
+    schlag::tooltips::apply(mcpOffButton, "mcpOff");
+    schlag::tooltips::apply(mcpOnButton, "mcpOn");
     mcpCopyButton.onClick = [this]
     {
         if (mcpCopyUrl.isNotEmpty())
@@ -652,6 +658,12 @@ SettingsPage::SettingsPage(AudioProcessorValueTreeState& state,
 
     setThemeIndex(initialTheme);
     setAnimationMode(initialAnimationMode);
+}
+
+void SettingsPage::reloadTexts()
+{
+    credits.reloadCredits();
+    repaint();
 }
 
 void SettingsPage::setThemeIndex(int index)

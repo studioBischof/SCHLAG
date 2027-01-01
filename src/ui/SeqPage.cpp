@@ -1,5 +1,6 @@
 #include "SeqPage.h"
 
+#include "SchlagTexts.h"
 #include "model/LockTargets.h"
 #include "model/PresetManager.h"
 #include "model/VoiceDestinations.h"
@@ -200,7 +201,30 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         updatePatternLabel();
         repaint();
     };
-    patternBox.setTooltip("Select pattern");
+    schlag::tooltips::applyWithProvider (patternBox, "patternBox",
+        [this]() -> juce::String
+        {
+            if (auto* model = activeModel())
+            {
+                const int active = model->activePattern() % schlag::kNumPatterns;
+                const int pending = model->pendingPattern() % schlag::kNumPatterns;
+                const String activeText =
+                    String(active + 1).paddedLeft('0', 2);
+
+                if (pending != active)
+                {
+                    String dynamic = schlag::tooltips::text("patternLabelPending");
+                    if (dynamic.isNotEmpty())
+                        return dynamic.replace("{active}", activeText)
+                                      .replace("{pending}", String(pending + 1).paddedLeft('0', 2));
+                }
+
+                String dynamic = schlag::tooltips::text("patternLabel");
+                if (dynamic.isNotEmpty())
+                    return dynamic.replace("{active}", activeText);
+            }
+            return schlag::tooltips::text("patternBox");
+        });
     patternBox.setTitle("Pattern");
     patternBox.setDescription("Sequencer pattern selection");
     addAndMakeVisible(patternBox);
@@ -227,8 +251,19 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     setupButton(recButton, "REC");
     recButton.setRedDotWhenActive(true);
     setupButton(syncButton, "SYNC");
-    syncButton.setTooltip("Sync sequencer to the DAW timeline (OFF: run only from PLAY).");
     setupButton(resetButton, "RESET");
+    schlag::tooltips::apply(prevButton, "seqPrev");
+    schlag::tooltips::apply(nextButton, "seqNext");
+    schlag::tooltips::apply(loadPatternButton, "seqLoad");
+    schlag::tooltips::apply(savePatternButton, "seqSave");
+    schlag::tooltips::apply(copyPatternButton, "copyPattern");
+    schlag::tooltips::apply(pastePatternButton, "pastePattern");
+    schlag::tooltips::apply(duplicateButton, "seqDuplicate");
+    schlag::tooltips::apply(halveButton, "seqHalve");
+    schlag::tooltips::apply(playButton, "seqPlay");
+    schlag::tooltips::apply(recButton, "seqRec");
+    schlag::tooltips::apply(syncButton, "seqSync");
+    schlag::tooltips::apply(resetButton, "seqReset");
     prevButton.setTitle("Previous pattern");
     nextButton.setTitle("Next pattern");
     loadPatternButton.setTitle("Load pattern");
@@ -256,8 +291,6 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     syncButton.setBounds(684, patternRowY, 52, 26);
     resetButton.setBounds(56, detailTopPx(), 48, 18);
     pastePatternButton.setEnabled(false);
-    copyPatternButton.setTooltip("Copy the selected pattern slot to the pattern clipboard.");
-    pastePatternButton.setTooltip("Paste the copied pattern into the selected pattern slot.");
 
     prevButton.onClick = [this]
     {
@@ -417,15 +450,6 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     static const char* const tabNames[7] = { "VELOCITY", "PROB", "NOTE",
                                              "RATCHET", "SHIFT", "LOCK 1",
                                              "LOCK 2" };
-    static const char* const tabTips[7] = {
-        "Step velocity (1..127): loudness of this step",
-        "Step probability (0..100%): chance that the step fires",
-        "Step note (0..127): pitch of this step; turns NOTE LOCK off",
-        "Ratchet / flam repeats inside the step (off, x2, x3, x4, x6, x8)",
-        "Shift: negative = earlier (into the previous step), positive = later; up to 7/8 step",
-        "Parameter lock 1: click a target parameter, then paint the lock value per step",
-        "Parameter lock 2: click a target parameter, then paint the lock value per step"
-    };
     for (int i = 0; i < 7; ++i)
     {
         auto tab = std::make_unique<MacroSixPushButton>(tabNames[i]);
@@ -433,7 +457,8 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
         tab->setCalmText(false);
         tab->setV05MaxFontHeight(10.5f);
         tab->setClickingTogglesState(false);
-        tab->setTooltip(tabTips[i]);
+        // Tooltip text from Documents/SCHLAG/Tooltips.json (seqTab.<index>).
+        schlag::tooltips::apply(*tab, "seqTab." + String(i));
         tab->onClick = [this, i]
         {
             detailTab = i;
@@ -485,11 +510,13 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     lock1Choice = std::make_unique<MacroSixChoice>(
         apvts, "lock1Dest", "Lock 1 Parameter");
     setupLockPopup(*lock1Choice, "lock1Dest");
+    schlag::tooltips::apply(*lock1Choice, "lock1Dest");
     addAndMakeVisible(*lock1Choice);
     lock1Choice->setBounds(112, 408 + rowShift, 200, 46);
     lock2Choice = std::make_unique<MacroSixChoice>(
         apvts, "lock2Dest", "Lock 2 Parameter");
     setupLockPopup(*lock2Choice, "lock2Dest");
+    schlag::tooltips::apply(*lock2Choice, "lock2Dest");
     addChildComponent(*lock2Choice);
     lock2Choice->setBounds(112, 408 + rowShift, 200, 46);
     updateLockChooser();
@@ -517,10 +544,10 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     seqOptionButtons[1]->setBounds(optionRow.kitButtonsX + 52, 4, 52, 26);
     seqOptionButtons[2]->setBounds(optionRow.noteButtonsX, 4, 52, 26);
     seqOptionButtons[3]->setBounds(optionRow.noteButtonsX + 52, 4, 52, 26);
-    seqOptionButtons[0]->setTooltip("ON: selecting a preset in the main preset dropdown also loads its associated pattern. Loading patterns in SEQ never changes the kit.");
-    seqOptionButtons[1]->setTooltip("ON: selecting a preset in the main preset dropdown also loads its associated pattern. Loading patterns in SEQ never changes the kit.");
-    seqOptionButtons[2]->setTooltip("ON: presets set notes - every step plays at the pitch of the loaded preset; the note stored in the pattern is ignored.");
-    seqOptionButtons[3]->setTooltip("ON: presets set notes - every step plays at the pitch of the loaded preset; the note stored in the pattern is ignored.");
+    schlag::tooltips::apply(*seqOptionButtons[0], "presetsChangeKits");
+    schlag::tooltips::apply(*seqOptionButtons[1], "presetsChangeKits");
+    schlag::tooltips::apply(*seqOptionButtons[2], "presetsSetNotes");
+    schlag::tooltips::apply(*seqOptionButtons[3], "presetsSetNotes");
 
     auto attachOption = [this](const char* id, int offIndex, int onIndex,
                                std::unique_ptr<ParameterAttachment>& attachment)
@@ -556,7 +583,26 @@ PatternPage::PatternPage(AudioProcessorValueTreeState& state,
     presetPatternButton.setCalmText(false);
     presetPatternButton.setV05MaxFontHeight(9.5f);
     presetPatternButton.setBounds(410, 434 + rowShift, 250, 26);
-    presetPatternButton.setTooltip("Switch between the patterns that belong to the selected preset kit.");
+    schlag::tooltips::applyWithProvider(presetPatternButton, "presetPatternButton",
+        [this]() -> juce::String
+        {
+            if (presetPatternChoices.size() > 1)
+            {
+                const int index = jlimit(0, (int) presetPatternChoices.size() - 1,
+                                         presetPatternChoice);
+                const auto& location = presetPatternChoices[(size_t) index];
+                auto* pm = controller != nullptr ? controller->getPresetManager() : nullptr;
+                const String project = pm != nullptr
+                                           ? pm->projectName(location.project)
+                                           : schlag::PresetManager::getProjectName(location.project);
+                String info = schlag::tooltips::text("presetPatternInfo");
+                if (info.isNotEmpty())
+                    return info.replace("{project}", project)
+                               .replace("{slot}", String(location.slot + 1))
+                               .replace("{count}", String((int) presetPatternChoices.size()));
+            }
+            return schlag::tooltips::text("presetPatternButton");
+        });
     presetPatternButton.onClick = [this]
     {
         if (presetPatternChoices.size() <= 1)
@@ -679,10 +725,6 @@ void PatternPage::updatePresetPatternButton()
         project + "  P" + String (location.slot + 1).paddedLeft ('0', 2)
         + "  (" + String (presetPatternChoice + 1) + "/"
         + String ((int) presetPatternChoices.size()) + ")");
-    presetPatternButton.setTooltip (
-        project + " pattern " + String (location.slot + 1)
-        + " - click for the next pattern of this preset ("
-        + String ((int) presetPatternChoices.size()) + " total)");
     presetPatternButton.setVisible (true);
 }
 
@@ -1641,13 +1683,16 @@ void PatternPage::updatePatternLabel()
                               ? pendingPatternSelection
                               : (pending != active ? pending : active);
         patternBox.setSelectedId(shown + 1, dontSendNotification);
-        String tip = "PATTERN " + String(active + 1).paddedLeft('0', 2);
-        if (pending != active)
-            tip += " -> " + String(pending + 1).paddedLeft('0', 2);
-        patternBox.setTooltip(tip);
         return;
     }
     patternBox.setSelectedId(patternIndex + 1, dontSendNotification);
+}
+
+void PatternPage::reloadTexts()
+{
+    // Tooltip texts are read on demand via componentText()/Tooltips.json;
+    // just repaint so any visible hover card picks up the new wording.
+    repaint();
 }
 
 void PatternPage::updateLockChooser()

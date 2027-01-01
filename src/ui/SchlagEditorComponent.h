@@ -77,15 +77,23 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent&) override;
+    void mouseEnter(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
 
     std::function<void()> onUserEditStart;
+
+    // Voice strip under the mouse (0..5), or -1 when not over a fader; used
+    // by the tooltip provider to resolve per-voice p88..p93 tooltips.
+    int getHoveredVoiceIndex() const noexcept { return hoveredVoiceIndex; }
 
 private:
     void setFader(int index, float y);
     void apply(const juce::MouseEvent& e);
+    void updateHoveredVoice(const juce::MouseEvent& e);
 
     juce::AudioProcessorValueTreeState& apvts;
     int lastIndex = -1;
+    int hoveredVoiceIndex = -1;
 };
 
 // Caption above a two-state MacroSixToggle, matching the height and caption
@@ -355,6 +363,7 @@ private:
     void showOscWaveMenu (const juce::String& paramId, polyui::MacroSixChoice* choice);
     void setupHoverExplanationTips();
     void registerDropdownTooltipAnchors();
+    void reloadUserTexts();
     void showVoiceTypeMenu(juce::Component& target);
     void showPendingMissingSamples();
     // Leaves Morph mode on the first manual voice-page edit: bakes the
@@ -377,6 +386,7 @@ private:
     std::unique_ptr<juce::FileChooser> importFileChooser;
     std::unique_ptr<polyui::HoverExplanationTipController> hoverExplanationTips;
     std::vector<juce::Component::SafePointer<juce::Component>> comboAnchors;
+    std::vector<juce::Component::SafePointer<juce::Component>> tooltipAnchors;
     std::unique_ptr<MissingSamplesOverlay> missingSamplesOverlay;
 
     struct SlotControl

@@ -56,6 +56,10 @@ public:
     bool undoEdit();
     bool redoEdit();
 
+    // Re-applies editable tooltip texts (Documents/SCHLAG/Tooltips.json)
+    // after Rescan Folder.
+    void reloadTexts();
+
     // Load button: opens the preset browser to load a pattern set/preset
     // pattern. Save button: stores the current 64 patterns as a user pattern.
     std::function<void()> onLoadPattern;

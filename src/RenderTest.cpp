@@ -2344,9 +2344,11 @@ int runSeqEditTest()
                        { return b->getButtonText() == "Paste Voice"; });
         check (copyBtn != nullptr && pasteBtn != nullptr,
                "voice buttons read Copy Voice / Paste Voice");
-        check (copyBtn != nullptr && copyBtn->getTooltip() == "Works for same Voice Type."
-               && pasteBtn != nullptr && pasteBtn->getTooltip() == "Works for same Voice Type.",
-               "Copy/Paste tooltips say Works for same Voice Type.");
+        check (copyBtn != nullptr && copyBtn->getTooltip().isEmpty()
+               && copyBtn->getProperties()["tooltipKey"].toString() == "copyVoice"
+               && pasteBtn != nullptr && pasteBtn->getTooltip().isEmpty()
+               && pasteBtn->getProperties()["tooltipKey"].toString() == "pasteVoice",
+               "Copy/Paste tooltips are keyed and empty by default (no native tooltip text).");
     }
 
     // ---- LFO Sync is an Off/On switch; Freq selects the division when on

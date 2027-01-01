@@ -12,6 +12,7 @@
 #include "SchlagData.h"
 #include "SchlagGraphWidgets.h"
 #include "SchlagLogo.h"
+#include "SchlagTexts.h"
 #include "model/GuiState.h"
 #include "model/Morph.h"
 #include "model/OscWaveParams.h"
@@ -82,7 +83,7 @@ public:
         sampleBox.setColour(ComboBox::outlineColourId, color::border::hairline);
         sampleBox.setColour(ComboBox::arrowColourId, polytheme::accent);
         sampleBox.setTextWhenNothingSelected("Choose a replacement sample");
-        sampleBox.setTooltip("Replacement sample from Documents/SCHLAG/samples");
+        schlag::tooltips::apply (sampleBox, "missingSampleBox");
 
         addAndMakeVisible(assignButton);
         assignButton.setButtonText("ASSIGN SAMPLE");
@@ -90,6 +91,7 @@ public:
         assignButton.setCalmText(false);
         assignButton.setV05MaxFontHeight(10.0f);
         assignButton.onClick = [this] { assignSelected(); };
+        schlag::tooltips::apply (assignButton, "missingAssign");
 
         addAndMakeVisible(cancelButton);
         cancelButton.setButtonText("CANCEL");
@@ -97,6 +99,7 @@ public:
         cancelButton.setCalmText(false);
         cancelButton.setV05MaxFontHeight(10.0f);
         cancelButton.onClick = [this] { skipCurrent(); };
+        schlag::tooltips::apply (cancelButton, "missingCancel");
         setTitleAndDescription();
     }
 
@@ -498,71 +501,6 @@ void sortPresetBrowserFolder(polyui::BrowserFolderNode& node)
         sortPresetBrowserFolder(folder);
 }
 
-// Short hover tooltips for the voice controls (FM and MOD sections).
-String voiceControlTooltipForParam (int paramIndex)
-{
-    switch (paramIndex)
-    {
-        // FM section (Drum 1-3): FM Wave, FM Amt, FM Freq, FM Mode.
-        case 20:
-        case 21:
-        case 22:
-            return "Waveform of the FM oscillator.";
-        case 82:
-        case 84:
-        case 86:
-            return "Modulation depth in FM mode, or balance between both oscillators in Mix mode.";
-        case 83:
-        case 85:
-        case 87:
-            return "Tuning of the FM oscillator relative to the base note.";
-        case 134:
-        case 135:
-        case 136:
-            return "FM modulates the main oscillator; Mix blends both oscillators at their own pitches.";
-
-        // MOD section: Pitch Dec, Pitch Slp, Pitch Amt, Velo Dest/Amt/Vol.
-        case 70:
-        case 71:
-        case 72:
-        case 73:
-            return "Decay time of the pitch modulation envelope.";
-        case 78:
-        case 79:
-        case 80:
-        case 81:
-            return "Curve of the pitch modulation envelope.";
-        case 74:
-        case 75:
-        case 76:
-        case 77:
-            return "Depth of the pitch modulation envelope.";
-        case 149:
-        case 150:
-        case 151:
-        case 152:
-        case 153:
-        case 154:
-            return "Parameter that note velocity modulates.";
-        case 143:
-        case 144:
-        case 145:
-        case 146:
-        case 147:
-        case 148:
-            return "Depth of the velocity modulation to the selected destination.";
-        case 137:
-        case 138:
-        case 139:
-        case 140:
-        case 141:
-        case 142:
-            return "Turns velocity control of the voice volume on or off.";
-        default:
-            return {};
-    }
-}
-
 // Primary voice-page sections per the shared KLANG section highlighting
 // (OSC, AEG, FM, CLICK, FILTER, MOD); LFO, MIX, SCOPE and VOICE MIXER are
 // secondary.
@@ -926,6 +864,15 @@ void MixerCurveOverlay::mouseDown(const MouseEvent& e)
 
 void MixerCurveOverlay::mouseDrag(const MouseEvent& e) { apply(e); }
 void MixerCurveOverlay::mouseUp(const MouseEvent&) { lastIndex = -1; }
+
+void MixerCurveOverlay::mouseEnter(const MouseEvent& e) { updateHoveredVoice(e); }
+void MixerCurveOverlay::mouseMove(const MouseEvent& e) { updateHoveredVoice(e); }
+
+void MixerCurveOverlay::updateHoveredVoice(const MouseEvent& e)
+{
+    hoveredVoiceIndex = juce::jlimit(
+        0, 5, juce::roundToInt(((float) e.x - 12.0f) / 34.0f));
+}
 
 void MixerCurveOverlay::setFader(int index, float y)
 {
@@ -1661,6 +1608,10 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
                                              SchlagController* controllerIn)
     : apvts(state), controller(controllerIn)
 {
+    // Load editable user texts (Documents/SCHLAG/Tooltips.json) before the
+    // controls are built so every tooltip picks up the current file values.
+    schlag::tooltips::load (apvts);
+
     setLookAndFeel(&editorLookAndFeel());
     setOpaque(true);
 
@@ -1687,12 +1638,15 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
     buildMixer();
     scopeSection = std::make_unique<ScopeSection>(controller);
     addAndMakeVisible(*scopeSection);
+    schlag::tooltips::apply (aegCurve, "aegGraph");
+    schlag::tooltips::apply (filterCurve, "filterGraph");
+    schlag::tooltips::apply (*scopeSection, "scopeSection");
     setupHeaderButton(copyButton, "Copy Voice", 10);
     setupHeaderButton(pasteButton, "Paste Voice", 10);
     setupHeaderButton(loadVoiceButton, "Load Voice", 10);
-    copyButton.setTooltip("Works for same Voice Type.");
-    pasteButton.setTooltip("Works for same Voice Type.");
-    loadVoiceButton.setTooltip("Load one voice from a preset.");
+    schlag::tooltips::apply (copyButton, "copyVoice");
+    schlag::tooltips::apply (pasteButton, "pasteVoice");
+    schlag::tooltips::apply (loadVoiceButton, "loadVoice");
     copyButton.setTitle("Copy voice");
     copyButton.setDescription("Copy the current voice to the voice clipboard");
     pasteButton.setTitle("Paste voice");
@@ -1763,6 +1717,7 @@ SchlagEditorComponent::SchlagEditorComponent(AudioProcessorValueTreeState& state
                 pm->rescan();
                 refreshPresetList();
             }
+            reloadUserTexts();
         },
         [this] { beginImportPreset(); },
         [this] { beginImportFolder(); },
@@ -5102,12 +5057,16 @@ void SchlagEditorComponent::buildHeader()
                        : (i == 7 ? "Open sequencer page"
                                  : (i == 8 ? "Open morph page"
                                            : "Open settings page"));
+            const String pageKey =
+                i == 6 ? "tabFx"
+                       : (i == 7 ? "tabSeq"
+                                 : (i == 8 ? "tabMorph" : "tabSettings"));
             tab->setDescription(pageDescription);
-            tab->setTooltip(pageDescription);
+            schlag::tooltips::apply (*tab, pageKey);
         }
         else
         {
-            tab->setTooltip("Show the " + String(tabTexts[i]) + " voice page");
+            schlag::tooltips::apply (*tab, "voiceTab." + String (i));
         }
         addAndMakeVisible(*tab);
         allTabs.push_back(std::move(tab));
@@ -5144,8 +5103,7 @@ void SchlagEditorComponent::buildHeader()
     midiSoloButton.setClickingTogglesState(false);
     midiSoloButton.getProperties().set("arrowToggleSelf", true);
     midiSoloButton.setRedDotWhenActive(true);
-    midiSoloButton.setTooltip(
-        "Solo Keys: channel-1 keyboard notes play the selected voice with keyboard pitch and velocity.");
+    schlag::tooltips::apply (midiSoloButton, "midiSolo");
     midiSoloButton.onClick = [this]
     {
         setMidiSoloActive(!midiSoloActive);
@@ -5184,22 +5142,22 @@ void SchlagEditorComponent::buildHeader()
     setupHeaderButton(saveAsButton, "Save As", 11);
     undoButton.setTitle("Undo");
     undoButton.setDescription("Undo the last edit");
-    undoButton.setTooltip("Undo the last edit");
+    schlag::tooltips::apply (undoButton, "undo");
     redoButton.setTitle("Redo");
     redoButton.setDescription("Redo the last undone edit");
-    redoButton.setTooltip("Redo the last undone edit");
+    schlag::tooltips::apply (redoButton, "redo");
     prevPresetButton.setTitle("Previous preset");
     prevPresetButton.setDescription("Load the previous preset");
-    prevPresetButton.setTooltip("Load the previous preset");
+    schlag::tooltips::apply (prevPresetButton, "prevPreset");
     nextPresetButton.setTitle("Next preset");
     nextPresetButton.setDescription("Load the next preset");
-    nextPresetButton.setTooltip("Load the next preset");
+    schlag::tooltips::apply (nextPresetButton, "nextPreset");
     saveButton.setTitle("Save preset");
     saveButton.setDescription("Save the current preset");
-    saveButton.setTooltip("Save the current preset");
+    schlag::tooltips::apply (saveButton, "save");
     saveAsButton.setTitle("Save preset as");
     saveAsButton.setDescription("Save the current preset under a new name");
-    saveAsButton.setTooltip("Save the current preset under a new name");
+    schlag::tooltips::apply (saveAsButton, "saveAs");
     midiSoloButton.setDescription("Channel-1 keyboard notes play the selected voice");
     if (presetManager() != nullptr)
     {
@@ -5284,6 +5242,7 @@ void SchlagEditorComponent::buildHeader()
             repaint();
         };
         addAndMakeVisible(*knob);
+        schlag::tooltips::apply (*knob, id);
         return knob;
     };
     masterTuneKnob = addHeaderKnob("masterTune", 0);
@@ -5448,6 +5407,7 @@ void SchlagEditorComponent::buildMixer()
             slider->onUserEditStart = [this] { exitMorphForManualEdit(); };
         fader->setLabelVisible(false); // caption drawn below the fader
         mixerFrame->addAndMakeVisible(*fader);
+        schlag::tooltips::apply (*fader, "p" + String(kMixerVolumeParam[i]));
         mixerControls.push_back(std::move(fader));
 
         auto meter = std::make_unique<VoiceLevelMeter>();
@@ -5474,6 +5434,22 @@ void SchlagEditorComponent::buildMixer()
     mixerCurveOverlay = std::make_unique<MixerCurveOverlay>(apvts);
     mixerCurveOverlay->onUserEditStart = [this] { exitMorphForManualEdit(); };
     mixerFrame->addAndMakeVisible(*mixerCurveOverlay);
+    schlag::tooltips::applyWithProvider (*mixerCurveOverlay, "mixerFaders",
+        [this]() -> juce::String
+        {
+            if (mixerCurveOverlay != nullptr)
+            {
+                const int voice = mixerCurveOverlay->getHoveredVoiceIndex();
+                if (voice >= 0 && voice <= 5)
+                {
+                    const String paramTooltip = schlag::tooltips::text (
+                        "p" + String (kMixerVolumeParam[(size_t) voice]));
+                    if (paramTooltip.isNotEmpty())
+                        return paramTooltip;
+                }
+            }
+            return schlag::tooltips::text ("mixerFaders");
+        });
 
     // Solo toggles live inside the VOICE MIXER section, one per channel strip.
     // A normal click selects only that voice; Shift-click toggles it into/out
@@ -5487,7 +5463,7 @@ void SchlagEditorComponent::buildMixer()
         solo->setCalmText(false);
         solo->setInverseActive(true);
         solo->setV05MaxFontHeight(7.5f);
-        solo->setTooltip("Solo voice (Shift-click: multi).");
+        schlag::tooltips::apply (*solo, "mixerSolo");
         auto* raw = solo.get();
         raw->onClick = [this, i]
         {
@@ -6083,6 +6059,8 @@ void SchlagEditorComponent::rebuildVoiceControls()
         if (comp == nullptr)
             return;
         auto* raw = comp.get();
+        if (slot.paramId.isNotEmpty())
+            schlag::tooltips::apply (*raw, slot.paramId);
         section.frame->addAndMakeVisible (*raw);
         section.controls.push_back ({ std::move (comp), isChoice,
                                       slot.paramIndex, slot.paramId,
@@ -6260,6 +6238,7 @@ void SchlagEditorComponent::rebuildVoiceControls()
                     "Off", "4/1", "2/1", "1/1", "1/2", "1/3",
                     "1/4", "1/6", "1/8", "1/12", "1/16", "1/32" });
             divisionKnob->setVisible (false);
+            schlag::tooltips::apply (*divisionKnob, syncId);
             lfoSyncDivisionKnob = std::move (divisionKnob);
         }
 
@@ -6477,6 +6456,7 @@ void SchlagEditorComponent::setupHoverExplanationTips()
     // anchors are recreated together with the current voice controls.
     hoverExplanationTips = std::make_unique<polyui::HoverExplanationTipController>(*this);
     comboAnchors.clear();
+    tooltipAnchors.clear();
     hoverExplanationTips->addAnchor(
         &presetBox,
         [this]
@@ -6485,10 +6465,28 @@ void SchlagEditorComponent::setupHoverExplanationTips()
                 return presetBox.getText();
             return currentPresetDescription.isNotEmpty()
                        ? currentPresetDescription
-                       : juce::String ("Load preset");
+                       : schlag::tooltips::text ("presetBox");
         },
         [this] { return juce::jmax (220, saveAsButton.getRight() - presetBox.getX()); });
     registerDropdownTooltipAnchors();
+}
+
+void SchlagEditorComponent::reloadUserTexts()
+{
+    // Rescan Folder: reload Tooltips.json (template gets missing keys), apply
+    // the new texts and refresh the page-specific dynamic tooltips.
+    schlag::tooltips::reload (apvts);
+
+    if (settingsPage != nullptr)
+        settingsPage->reloadTexts();
+
+    if (seqPage != nullptr)
+        seqPage->reloadTexts();
+
+    if (hoverExplanationTips != nullptr)
+        setupHoverExplanationTips();
+
+    repaint();
 }
 
 void SchlagEditorComponent::registerDropdownTooltipAnchors()
@@ -6504,26 +6502,22 @@ void SchlagEditorComponent::registerDropdownTooltipAnchors()
                         }),
         comboAnchors.end());
 
-    // FM / MOD control tooltips: combos inside a tooltipped control skip the
-    // generic truncated-text anchor so the control tooltip takes over.
-    std::vector<std::pair<Component*, String>> controlAnchors;
-    for (const auto& s : sections)
+    // Every interactive control is bound via schlag::tooltips::apply() and
+    // carries its key in the "tooltipKey" property. Combos inside such a
+    // control skip the generic truncated-text anchor so the control tooltip
+    // takes over.
+    auto hasTooltipKey = [] (Component* component)
     {
-        if (s.group != 8 && s.group != 2 && s.group != 3)
-            continue;
-        for (const auto& c : s.controls)
-        {
-            const String text = voiceControlTooltipForParam (c.paramIndex);
-            if (c.comp != nullptr && text.isNotEmpty())
-                controlAnchors.push_back ({ c.comp.get(), text });
-        }
-    }
-    auto insideControlAnchor = [&controlAnchors](Component* component)
+        return component != nullptr
+               && component->getProperties()["tooltipKey"]
+                      .toString().trim().isNotEmpty();
+    };
+    auto insideKeyedControl = [&hasTooltipKey] (Component* component)
     {
         for (auto* c = component; c != nullptr; c = c->getParentComponent())
-            for (const auto& entry : controlAnchors)
-                if (entry.first == c)
-                    return true;
+            if (hasTooltipKey (c))
+                return true;
+
         return false;
     };
 
@@ -6533,7 +6527,7 @@ void SchlagEditorComponent::registerDropdownTooltipAnchors()
     {
         if (combo == &presetBox)
             continue;
-        if (insideControlAnchor(combo))
+        if (insideKeyedControl (combo))
             continue;
         const bool alreadyRegistered = std::any_of (
             comboAnchors.begin(), comboAnchors.end(),
@@ -6557,11 +6551,43 @@ void SchlagEditorComponent::registerDropdownTooltipAnchors()
             });
     }
 
-    for (const auto& entry : controlAnchors)
-        hoverExplanationTips->addAnchor (
-            entry.first,
-            [text = entry.second] { return text; },
-            [] { return designtokens::columnWidth; });
+    // Any keyed component shows the current Tooltips.json text (or a dynamic
+    // provider) as a hover explanation, read on demand so Rescan Folder
+    // updates it live. Components without any text are skipped until the user
+    // fills a key (re-registered by reloadUserTexts()).
+    std::function<void (Component&)> walk = [&] (Component& component)
+    {
+        if (hasTooltipKey (&component)
+            && schlag::tooltips::componentText (component).isNotEmpty())
+        {
+            const bool alreadyRegistered = std::any_of (
+                tooltipAnchors.begin(), tooltipAnchors.end(),
+                [&component] (const Component::SafePointer<Component>& anchor)
+                {
+                    return anchor.getComponent() == &component;
+                });
+
+            if (! alreadyRegistered)
+            {
+                tooltipAnchors.push_back (&component);
+                Component::SafePointer<Component> safeComponent (&component);
+                hoverExplanationTips->addAnchor (
+                    &component,
+                    [safeComponent]
+                    {
+                        if (auto* c = safeComponent.getComponent())
+                            return schlag::tooltips::componentText (*c);
+                        return juce::String();
+                    },
+                    [] { return designtokens::columnWidth; });
+            }
+        }
+
+        for (auto* child : component.getChildren())
+            if (child != nullptr)
+                walk (*child);
+    };
+    walk (*this);
 }
 
 void SchlagEditorComponent::layoutSectionControls(VoiceSection& s)

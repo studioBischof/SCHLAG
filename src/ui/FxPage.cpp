@@ -1,5 +1,6 @@
 #include "FxPage.h"
 #include "SchlagEditorComponent.h"
+#include "SchlagTexts.h"
 #include "model/VoiceEngines.h"
 
 using namespace juce;
@@ -51,6 +52,7 @@ SendMatrixComponent::SendMatrixComponent(AudioProcessorValueTreeState& apvtsIn)
                          interaction::Hover::None);
     setTitle("FX send matrix");
     setDescription("Per-voice send levels for delay, ring and reverb buses");
+    schlag::tooltips::apply (*this, "sendMatrix");
 }
 
 void SendMatrixComponent::resetKeyboardSelection()
@@ -331,6 +333,7 @@ FxOverlay::FxOverlay(AudioProcessorValueTreeState& state,
         {
             updateSyncUi();
         };
+        schlag::tooltips::apply (*toggle, id);
         frame->addAndMakeVisible(*toggle);
         toggle->setBounds(x, y, w, h);
         controls.push_back(std::move(toggle));
@@ -536,6 +539,7 @@ void FxOverlay::addChoice(MacroSixSectionFrame* frame, const String& id,
 {
     auto c = std::make_unique<MacroSixChoice>(apvts, id, caption);
     c->setSortedItems(true);
+    schlag::tooltips::apply (*c, id);
     frame->addAndMakeVisible(*c);
     c->setBounds(x, y, w, 46);
     controls.push_back(std::move(c));
@@ -547,6 +551,7 @@ MacroSixKnob* FxOverlay::addKnob(MacroSixSectionFrame* frame, const String& id,
     auto c = std::make_unique<MacroSixKnob>(
         apvts, id, caption, MacroSixKnobStyle::Rotary);
     auto* raw = c.get();
+    schlag::tooltips::apply (*c, id);
     frame->addAndMakeVisible(*c);
     c->setBounds(x, y, w, h);
     controls.push_back(std::move(c));
@@ -593,6 +598,7 @@ PowerToggle::PowerToggle(AudioProcessorValueTreeState& state,
         attachment->sendInitialUpdate();
     }
     setMouseCursor(MouseCursor::PointingHandCursor);
+    schlag::tooltips::apply (*this, paramId);
 }
 
 void PowerToggle::paint(Graphics& g)

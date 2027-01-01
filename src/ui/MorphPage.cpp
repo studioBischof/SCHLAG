@@ -1,6 +1,7 @@
 #include "MorphPage.h"
 
 #include "SchlagController.h"
+#include "SchlagTexts.h"
 #include "SchlagParameters.h"
 #include "model/Morph.h"
 #include "model/RandomKit.h"
@@ -112,7 +113,7 @@ class LuckyDiceButton : public juce::Button
 public:
     LuckyDiceButton() : juce::Button ("I feel lucky")
     {
-        setTooltip ("I feel lucky - random voices");
+        schlag::tooltips::apply (*this, "luckyDice");
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
         setTitle ("I feel lucky");
         setDescription ("Randomize the selected voices");
@@ -322,6 +323,7 @@ void MorphPage::addKitCard(int index, const String& title,
     auto knob = std::make_unique<MacroSixKnob>(
         apvts, paramId, "Select", MacroSixKnobStyle::Rotary);
     knob->setValueLabels(presets);
+    schlag::tooltips::apply (*knob, paramId);
     card->addAndMakeVisible(*knob);
     knob->setBounds(80, 78, 64, 78);
     controls.push_back(std::move(knob));
@@ -329,6 +331,7 @@ void MorphPage::addKitCard(int index, const String& title,
     auto choice = std::make_unique<MacroSixChoice>(apvts, paramId, "Preset");
     choice->setSortedItems(true);
     choice->setLabelVisible(false);
+    schlag::tooltips::apply (*choice, paramId);
     card->addAndMakeVisible(*choice);
     choice->setBounds(12, 36, 144, 28);
     controls.push_back(std::move(choice));
@@ -345,6 +348,7 @@ void MorphPage::addKitCard(int index, const String& title,
 
     auto prev = std::make_unique<MacroSixPushButton>("<");
     setupSmallButton(*prev, "<");
+    schlag::tooltips::apply (*prev, index == 0 ? "morphKitAPrev" : "morphKitBPrev");
     card->addAndMakeVisible(*prev);
     prev->setBounds(160, 36, 24, 28);
     prev->onClick = [this, paramId, raw = prev.get()]
@@ -356,6 +360,7 @@ void MorphPage::addKitCard(int index, const String& title,
 
     auto next = std::make_unique<MacroSixPushButton>(">");
     setupSmallButton(*next, ">");
+    schlag::tooltips::apply (*next, index == 0 ? "morphKitANext" : "morphKitBNext");
     card->addAndMakeVisible(*next);
     next->setBounds(188, 36, 24, 28);
     next->onClick = [this, paramId, raw = next.get()]
@@ -434,10 +439,11 @@ void MorphPage::addRandomCard()
         // itself instead of walking a radio-style segment group.
         button->getProperties().set("arrowToggleSelf", true);
         auto* raw = button.get();
+        const String paramId = "morphVoice" + String(i + 1);
+        schlag::tooltips::apply (*raw, paramId);
         card->addAndMakeVisible(*raw);
         raw->setBounds(14 + i * 33, 126, 31, 20);
 
-        const String paramId = "morphVoice" + String(i + 1);
         if (auto* param = apvts.getParameter(paramId))
         {
             voiceAttachments[(size_t) i] = std::make_unique<ParameterAttachment>(
@@ -550,6 +556,7 @@ void MorphPage::addVoiceMorphCard()
                 param->setValueNotifyingHost(param->convertTo0to1((float) percent));
         }
     };
+    schlag::tooltips::apply (*masterKnob, "morph");
     card->addAndMakeVisible(*masterKnob);
     masterKnob->setBounds(18, 60, 76, 68);
     controls.push_back(std::move(masterKnob));
@@ -560,6 +567,7 @@ void MorphPage::addVoiceMorphCard()
     controls.push_back(std::move(masterCaption));
 
     card->addAndMakeVisible(saveMorphButton);
+    schlag::tooltips::apply (saveMorphButton, "saveMorph");
     // Centred in the lower row of the VOICE MORPH section.
     saveMorphButton.setBounds((464 - 112) / 2, 150, 112, 28);
 
@@ -569,9 +577,11 @@ void MorphPage::addVoiceMorphCard()
     for (int i = 0; i < 6; ++i)
     {
         const int x = 106 + i * 58;
+        const String voiceMorphId = "voiceMorph" + String(i + 1);
         auto knob = std::make_unique<MacroSixKnob>(
-            apvts, "voiceMorph" + String(i + 1), voiceLabels[i],
+            apvts, voiceMorphId, voiceLabels[i],
             MacroSixKnobStyle::Rotary);
+        schlag::tooltips::apply (*knob, voiceMorphId);
         voiceMorphKnobs[(size_t) i] = knob.get();
         knob->setBounds(x, 60, 54, 82);
         card->addAndMakeVisible(*knob);

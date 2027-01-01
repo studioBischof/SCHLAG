@@ -17,6 +17,10 @@ class CreditsText : public juce::Component
 public:
     CreditsText();
 
+    // Reloads Documents/SCHLAG/Credits.json (template created when missing,
+    // built-in defaults as fallback).
+    void reloadCredits();
+
     void paint(juce::Graphics& g) override;
     void resized() override;
 
@@ -52,6 +56,8 @@ public:
     void setVoiceViewFollow(bool enabled);
     void setMcpState(bool enabled, const juce::String& statusText,
                      const juce::String& copyUrl = {});
+    // Reloads editable texts (Credits.json) after Rescan Folder.
+    void reloadTexts();
     void paint(juce::Graphics& g) override;
 
 private:
