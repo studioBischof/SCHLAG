@@ -90,7 +90,7 @@ void CreditsText::reloadCredits()
 CreditsText::CreditsText()
 {
     // Clickable project link in the credits (replaces the plain URL line).
-    githubLink.setText("https://github.com/studioBischof/SCHLAG", dontSendNotification);
+    githubLink.setText("https://studiobischof.github.io/SCHLAG/", dontSendNotification);
     githubLink.setFont(Font(klangfont::options(10.5f, Font::plain)));
     githubLink.setColour(Label::textColourId, polytheme::accent);
     githubLink.setBorderSize(BorderSize<int>(0));
@@ -98,14 +98,14 @@ CreditsText::CreditsText()
     schlag::tooltips::apply(githubLink, "githubLink");
     githubLink.onClick = []
     {
-        URL("https://github.com/studioBischof/SCHLAG").launchInDefaultBrowser();
+        URL("https://studiobischof.github.io/SCHLAG/").launchInDefaultBrowser();
     };
     addAndMakeVisible(githubLink);
     githubLink.setBounds(0, 17, 332, 16);
 
     // GitHub update notice shown next to the version line when a newer
-    // release is available. Plain status text, not a link (the GitHub URL
-    // line underneath stays clickable).
+    // release is available. Plain status text, not a link (the landing-page
+    // URL line underneath stays clickable).
     updateLabel.setFont(Font(klangfont::options(10.5f, Font::plain)));
     updateLabel.setColour(Label::textColourId, polytheme::accent);
     updateLabel.setBorderSize(BorderSize<int>(0));
