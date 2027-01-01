@@ -125,7 +125,7 @@ public:
    #if defined (SCHLAG_VERSION_STRING)
     const String getApplicationVersion() override { return SCHLAG_VERSION_STRING; }
    #else
-    const String getApplicationVersion() override { return "1.1.3"; }
+    const String getApplicationVersion() override { return "1.1.4"; }
    #endif
     bool moreThanOneInstanceAllowed() override { return true; }
 

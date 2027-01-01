@@ -158,7 +158,7 @@ bool SchlagMcp::setEnabled(bool enabled)
    #if defined (SCHLAG_VERSION_STRING)
     callbacks.serverVersion = SCHLAG_VERSION_STRING;
    #else
-    callbacks.serverVersion = "1.1.3";
+    callbacks.serverVersion = "1.1.4";
    #endif
     callbacks.listTools = [this] { return buildTools(); };
     callbacks.callTool = [this](const juce::String& name,
@@ -443,7 +443,7 @@ klangmcp::ToolResult SchlagMcp::callToolOnMessageThread(
        #if defined (SCHLAG_VERSION_STRING)
         obj->setProperty("version", SCHLAG_VERSION_STRING);
        #else
-        obj->setProperty("version", "1.1.3");
+        obj->setProperty("version", "1.1.4");
        #endif
         obj->setProperty("sampleRate", processor.getHostSampleRate());
         obj->setProperty("outputLevel", (double) processor.getOutputLevel());

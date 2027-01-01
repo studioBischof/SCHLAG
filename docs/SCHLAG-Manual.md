@@ -643,11 +643,13 @@ left, entries on the right, description side card, sorted folders and entries.
 >
 > **Effect:** Rescan picks up newly added/renamed/deleted XML files, folder
 > changes, updated descriptions and user pattern sets under
-> `presets/.pattern_sets`; Open Folder reveals the `presets` and `ui` folders
-> in Explorer.
+> `presets/.pattern_sets`; it also reloads the editable user texts
+> (`Tooltips.json` and `Credits.json`, see [Editable User Texts](#Editable%20User%20Texts)).
+> Open Folder reveals the `presets`, `ui` and text files in Explorer.
 >
-> **Use:** After editing preset files externally or copying a bank into the
-> user folder, rescan instead of restarting the plugin.
+> **Use:** After editing preset files externally, copying a bank into the
+> user folder or changing tooltip/credit texts, rescan instead of restarting
+> the plugin.
 >
 > **Details:** The user folder is `Documents/SCHLAG/presets` for presets;
 > `Documents/SCHLAG/ui/gui-state.json` stores theme and Settings choices.
@@ -2250,18 +2252,54 @@ PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01`) and the `SAMPLE IMPORT` block
 
 > **What:** `RESCAN FOLDER` and `OPEN FOLDER` buttons.
 >
-> **Effect:** Rescan rebuilds the factory/user preset list (recursively) and
-> refreshes cached metadata; Open creates `Documents/SCHLAG` if needed and
-> reveals it in the OS. No folder path is shown in the card.
+> **Effect:** Rescan rebuilds the factory/user preset list (recursively),
+> refreshes cached metadata and reloads `Tooltips.json` and `Credits.json`;
+> Open creates `Documents/SCHLAG` if needed and reveals it in the OS. No
+> folder path is shown in the card.
 >
-> **Use:** After copying/modifying preset XMLs externally or after an import,
-> rescan; open the folder to manage files directly.
+> **Use:** After copying/modifying preset XMLs externally, editing
+> tooltip/credit texts or after an import, rescan; open the folder to manage
+> files directly.
 >
-> **Details:** See [Import Preset / Import Folder](#Import%20Preset%20and%20Folder).
+> **Details:** See [Import Preset / Import Folder](#Import%20Preset%20and%20Folder)
+> and [Editable User Texts](#Editable%20User%20Texts).
 > `IMPORT PRESETS` sits in the same `GENERAL` card directly under the RESCAN
 > FOLDER / OPEN FOLDER row and holds `IMPORT PRESET` / `IMPORT FOLDER` /
 > `IMPORT LXR-01`. The `SAMPLE IMPORT` heading below it sits above the single
 > `SCAN SAMPLE FOLDER` button.
+
+<a id="Editable User Texts"></a>
+
+### EDITABLE USER TEXTS (Tooltips.json / Credits.json)
+
+> **What:** Two editable user files in `Documents/SCHLAG/`: `Tooltips.json`
+> for hover explanations and `Credits.json` for the Settings CREDITS card.
+> Both templates are created automatically when missing.
+>
+> **Effect:** Hovering a control shows the text stored under its key.
+> `Tooltips.json` is created with **every known key set to an empty string**;
+> SCHLAG ships no built-in tooltip texts, and an empty or missing key means
+> "no tooltip". The previous CREDITS wording stays as fallback when
+> `Credits.json` is missing or empty. Existing user files are never
+> overwritten: only missing tooltip keys (or a missing `Credits.json`) are
+> added.
+>
+> **Use:** Open the folder (Settings -> OPEN FOLDER), add text to the keys you
+> want (or edit `heading`, `credits`, `licenseHeading`, `license` in
+> `Credits.json`) and press **RESCAN FOLDER** in Settings - no restart and no
+> rebuild needed. Opening the plugin window again also reloads the files.
+>
+> **Details:** Keys are the APVTS parameter IDs for parameter controls (e.g.
+> `p20`, `p82`, `masterVolume`, `fxDelayTime`, `lock1Dest`) and named keys
+> for buttons, tabs and status controls (e.g. `copyVoice`, `seqPlay`,
+> `tabSeq`, `voiceTab.0`, `presetBox`, `rescanFolder`). Keys starting with
+> `_` are ignored (documentation). Dynamic keys support placeholders:
+> `patternLabel` (`{active}`), `patternLabelPending` (`{active}`,
+> `{pending}`) and `presetPatternInfo` / `presetPatternButton` (`{project}`,
+> `{slot}`, `{count}`). In the VOICE MIXER the hover tip (`mixerFaders`)
+> resolves the `p88`..`p93` text of the voice strip under the mouse and falls
+> back to `mixerFaders`. Headless (`SCHLAGRender`) builds read and write no
+> user files.
 
 <a id="MCP Server"></a>
 
@@ -2427,19 +2465,19 @@ PRESET` / `IMPORT FOLDER` / `IMPORT LXR-01`) and the `SAMPLE IMPORT` block
 ### CREDITS / GitHub
 
 > **What:** The two-column CREDITS card lists the project and its open-source
-> dependencies: SCHLAG v1.1.3, the clickable project link
+> dependencies: SCHLAG v1.1.4, the clickable project link
 > `https://github.com/studioBischof/SCHLAG` ("Open SCHLAG on GitHub"),
 > "THANKS TO THE OPEN SOURCES FROM" with Erica Synths - LXR-02 firmware
 > (GPL-3.0), Brendan Clarke - LXR Catalyst Edition firmware, ELABS RLX /
 > EntropiaLabs - original LXR-02 port, CLATTER - random kit archetype recipes
 > (GPL-3.0, https://github.com/clickysteve/clatter), and Björn Fogelberg -
 > TR-707/808/909 patches + samples, plus a LICENSE column (AGPL-3.0, Engine
-> GPL-3.0-only).
+> GPL-3.0-only). The wording comes from `Documents/SCHLAG/Credits.json`.
 >
 > **Effect:** Clicking the GitHub link opens the project page in the default
 > browser. If a newer release exists on GitHub (`studioBischof/SCHLAG`), a
 > plain-text update hint appears next to the version line, e.g.
-> `SCHLAG v1.1.3 - an update is available on GitHub: v1.1.4` (status text
+> `SCHLAG v1.1.4 - an update is available on GitHub: v1.1.5` (status text
 > only, not clickable; the GitHub URL line below remains clickable).
 >
 > **Use:** Find the repository, licence texts and issue tracker; the full

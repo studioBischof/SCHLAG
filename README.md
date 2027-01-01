@@ -15,10 +15,10 @@ envelope and filter graphics make sound design visible.
 
 ## Download
 
-Latest release: **SCHLAG 1.1.3** - [`SCHLAG-1.1.3-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.3/SCHLAG-1.1.3-win64.zip)
+Latest release: **SCHLAG 1.1.4** - [`SCHLAG-1.1.4-win64.zip`](https://github.com/studioBischof/SCHLAG/releases/download/v1.1.4/SCHLAG-1.1.4-win64.zip)
 contains the VST3 bundle (`SCHLAG.vst3`), the CLAP bundle (`SCHLAG.clap`) and
 the Standalone (`SCHLAG.exe`); release notes in
-[`docs/RELEASE-NOTES-1.1.3.md`](docs/RELEASE-NOTES-1.1.3.md). Unzip the VST3
+[`docs/RELEASE-NOTES-1.1.4.md`](docs/RELEASE-NOTES-1.1.4.md). Unzip the VST3
 into your VST3 folder (e.g. `C:\Program Files\Common Files\VST3`) and the CLAP
 into your CLAP folder (e.g. `%LOCALAPPDATA%\Programs\Common\CLAP`); run
 `SCHLAG.exe` directly for the Standalone. The engine DLL is embedded, no extra
@@ -108,7 +108,7 @@ interaction/accessibility audit, MCP, smoke and sequencer checks).
 
 - [`docs/SCHLAG-Manual.md`](docs/SCHLAG-Manual.md) - full reference manual
 - [`docs/index.html`](docs/index.html) - landing page
-- [`docs/RELEASE-NOTES-1.1.3.md`](docs/RELEASE-NOTES-1.1.3.md) - release notes
+- [`docs/RELEASE-NOTES-1.1.4.md`](docs/RELEASE-NOTES-1.1.4.md) - release notes
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - architecture and status
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) - design and interaction decisions
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) - open points and next steps

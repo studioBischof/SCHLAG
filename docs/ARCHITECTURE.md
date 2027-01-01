@@ -542,7 +542,7 @@ Alle heute nur `flashFor(120)`-Platzhalter werden echte Aufrufe am `SchlagAudioP
 ### CMake-Struktur (im SCHLAG-Repo)
 
 ```
-cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1.3 LANGUAGES C CXX)
+cmake_minimum_required(3.22); project(SCHLAG VERSION 1.1.4 LANGUAGES C CXX)
 C++20, MSVC /Zc:__cplusplus, /Gy (Release), _USE_MATH_DEFINES
 option(SCHLAG_CLAP "Build CLAP" OFF)
 
@@ -1278,6 +1278,24 @@ SEQ-Detailbalken; VST3/CLAP/Standalone Release-Builds und `docs/RELEASE-NOTES-1.
   (Cursor/Hover, A11y-Labels, Tab-Reihenfolge auf 5 Seiten, Shift+Tab,
   Aktivierung, Fokusfallen) -> `run-checks.ps1` **25 Gates**; `SCHLAGMockup`
   weiter **30/30 pixelgleich**; Version/Audio/Hashes unverändert.
+
+- **Editable User-Texte / Release 1.1.4 (01.01.2027):** `src/ui/SchlagTexts.h`
+  (Header-only) liest/schreibt `Documents/SCHLAG/Tooltips.json` und
+  `Documents/SCHLAG/Credits.json`; Vorlagen werden beim ersten Bedarf angelegt,
+  bestehende Dateien nie ueberschrieben (fehlende Keys bzw. Datei ergaenzt).
+  `Tooltips.json` ist standardmaessig komplett leer (kein eingebauter Tooltip,
+  kein sichtbarer Fallback); `apply()`/`applyWithProvider()` setzen `tooltipKey`
+  und entfernen native Tooltips, `HoverExplanationTipController` fragt den Text
+  beim Hover ab (dynamische Provider fuer Pattern-Label, Preset-Pattern-Button
+  und Mixer-Fader inkl. `p88`..`p93` der gehoverten Voice). `Credits.json`
+  (`heading`, `credits`, `licenseHeading`, `license`) speist die CREDITS-Karte,
+  Defaults bleiben Fallback. `RESCAN FOLDER` ruft `reloadUserTexts()` auf
+  (Tooltips + Credits + dynamische Anker). Im `SCHLAGRender`-Build
+  (`SCHLAG_DISABLE_SAVED_UI_SETTINGS=1`) werden keine User-Dateien gelesen oder
+  geschrieben. Standalone: `JUCE_ASIO=1`, `ICON_BIG` (`icons/SCHLAG_icon.svg`),
+  `SCHLAG_Standalone` via `EXCLUDE_FROM_ALL` nur auf Anfrage. Release 1.1.4 ist
+  gepackt als `SCHLAG-1.1.4-win64.zip` (VST3, CLAP, Standalone); `SCHLAGTests`
+  5280 Checks, `run-checks.ps1` 26 Gates, Audio/Hashes unveraendert.
 
 - **Release 1.1.2 (28.12.2026):** ALLY-/Keyboard-Fokus- und
   Accessibility-Schicht sowie `schlag_ui`-Umstellung gepackt als

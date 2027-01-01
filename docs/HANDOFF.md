@@ -1,6 +1,6 @@
 # SCHLAG – Design-, Bedien- und Funktions-Handoff
 
-Stand: 28.12.2026
+Stand: 01.01.2027
 Projekt: `C:\Users\bjoern\Documents\OpenCode\SCHLAG` (eigenständiges JUCE-Plugin, getrennt vom `LXR-02`-Repo)  
 Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentscheidungen für die nächste Session.
 
@@ -14,6 +14,20 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
 - Umgesetzt ist ein **VST3/CLAP/Standalone-Plugin** mit realer LXR-02-C-Engine, APVTS, Sequencer,
   Presets, Morph, Multi-Out und Skalierung (Architektur/Status: `docs/ARCHITECTURE.md`, offene
   Punkte: `docs/ROADMAP.md`). `SCHLAGMockup` bleibt als UI-Referenz-/Snapshot-Target erhalten.
+- **Editable User-Texte (01.01.2027, Release 1.1.4):** `Documents/SCHLAG/Tooltips.json`
+  (Hover-Erklaerungen, alle Keys standardmaessig leer = kein Tooltip, keine eingebauten
+  Texte) und `Documents/SCHLAG/Credits.json` (`heading`, `credits`, `licenseHeading`,
+  `license`; eingebaute Texte bleiben Fallback) werden beim ersten Start als Vorlage
+  angelegt und nie ueberschrieben (nur fehlende Keys/Datei ergaenzt). Keys = APVTS-IDs
+  bzw. sprechende Control-Keys (`copyVoice`, `seqPlay`, `tabSeq`, `voiceTab.0`, ...),
+  dynamische Keys mit Platzhaltern (`patternLabel`/`patternLabelPending`: `{active}`,
+  `{pending}`; `presetPatternInfo`/`presetPatternButton`: `{project}`, `{slot}`,
+  `{count}`). `mixerFaders` loest ueber dem Voice-Strip `p88`..`p93` der gehoverten
+  Voice auf. `RESCAN FOLDER` laedt beide Dateien live neu (Hover-Texte, dynamische
+  Texte, Credits). Implementierung: `src/ui/SchlagTexts.h` (in `SCHLAGRender` deaktiviert,
+  keine User-Dateien im Headless-Build). Ausserdem: Standalone mit von ASIO
+  (`JUCE_ASIO=1`) und App-Icon (`icons/SCHLAG_icon.svg`), Standalone-Target ist opt-in
+  (`EXCLUDE_FROM_ALL`). `SCHLAGTests` 5280 Checks, `run-checks.ps1` 26 Gates gruen.
 - **MCP-Server & Update-Hinweis (28.12.2026):** Settings hat unterhalb der
   `MIDI`-Karte eine eigene Section `MCP SERVER` (Off/On, `Copy URL`
   `http://127.0.0.1:61171/mcp`, Statuszeile); Schalter `mcpEnabled` in
@@ -22,7 +36,7 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Pattern-Projekte/Patterns/Mutes, Voice-Trigger, Transport/Recording und
   Noten. `CREDITS` zeigt bei neuerer GitHub-Version
   (`studioBischof/SCHLAG`) neben der Versionszeile den Hinweis
-  `SCHLAG v1.1.3 – an update is available on GitHub: v1.1.4` (reiner Text,
+  `SCHLAG v1.1.4 - an update is available on GitHub: v1.1.5` (reiner Text,
   nicht klickbar; die GitHub-URL-Zeile darunter bleibt klickbar).
   `tools/run-checks.ps1` hat jetzt **26 Gates** inkl. `--check-mcp`
   (Unit-Tests unverändert).
@@ -174,7 +188,15 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   Zwischenkarte. Fader-/Solo-Geometrie bleibt erhalten; 30 Mockup-Snapshots
   (18 Voice-Seiten) und `docs/screenshot-{dark,middark,cream}.png` neu
   erzeugt.
-- **Aktueller Release (**1.1.2**, 28.12.2026):** ALLY-/Keyboard-Fokus- und
+- **Aktueller Release (**1.1.4**, 01.01.2027):** Maintenance-Update:
+  editierbare User-Texte (`Documents/SCHLAG/Tooltips.json` + `Credits.json`),
+  Tooltips standardmaessig leer, Live-Reload per `RESCAN FOLDER`, dynamische
+  Keys/Platzhalter, Per-Voice-Aufloesung im Mixer, Standalone mit ASIO und
+  App-Icon (opt-in Target); siehe `docs/RELEASE-NOTES-1.1.4.md`.
+  Vorheriger Release (**1.1.3**, 28.12.2026): MCP-Server, GitHub-Update-Hinweis
+  (Atom-Feed zuerst), Hover-Tastaturbedienung, Settings-Polish, KLANG-Submodul
+  1.7.3, Gate `--check-mcp` (26 Gates); siehe `docs/RELEASE-NOTES-1.1.3.md`.
+  Vorheriger Release (**1.1.2**, 28.12.2026): ALLY-/Keyboard-Fokus- und
   Accessibility-Schicht (Tab/Shift+Tab, 2-px-Fokusring nur bei Tastatur,
   Pfeile/Enter/Space/Esc, Fokusfallen, Screenreader-Labels) auf Basis des
   KLANG-Submoduls `9065e5f` (`schlag_ui`), neuer Gate `--audit-interaction`
@@ -858,11 +880,11 @@ Zweck: Zusammenfassung aller abgestimmten Design-, Bedien- und Funktionsentschei
   `lxr_engine.dll`), `tools/compare_snapshots.ps1` – Generatoren/Snapshot-Gate
 - `CMakeLists.txt` – Targets `lxr_engine_dll` (SHARED, eingebettet), `SCHLAG_VST3`,
   `SCHLAG_Standalone`, `SCHLAG_CLAP` (Option `SCHLAG_CLAP`), `SCHLAGRender`, `SCHLAGTests`,
-  `SCHLAGMockup`; Projektversion 1.1.3; nutzt den gepinnten KLANG-Submodul
+  `SCHLAGMockup`; Projektversion 1.1.4; nutzt den gepinnten KLANG-Submodul
   `external/KLANG` (`60cccb9`, KLANG v1.7.3, UI API 2 / `schlag_ui`; `-DKLANG_DIR=../KLANG` für lokale Entwicklung)
 - `docs/index.html` + `docs/screenshot-{dark,middark,cream}.png` +
   `docs/.nojekyll` - Landing Page
-  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.3-Features in den Feature-Boxen inkl. ALLY/MCP)
+  (GitHub Pages, Mid-Dark-Optik wie KLANG, Theme-Switch, v1.1.4-Features in den Feature-Boxen inkl. ALLY/MCP/User-Texte)
 - `docs/SCHLAG-Manual.md` – vollständiges Referenzhandbuch (Oberfläche, Voices, Sequencer, FX,
   Morph, Settings, MIDI/Multi-Out, Import, Engine-Hinweise, Quellen)
 - `preview/` – Snapshots:

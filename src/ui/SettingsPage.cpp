@@ -70,7 +70,7 @@ void CreditsText::reloadCredits()
     const juce::String versionLine =
         juce::String ("SCHLAG v") + SCHLAG_VERSION_STRING;
    #else
-    const juce::String versionLine = "SCHLAG v1.1.3";
+    const juce::String versionLine = "SCHLAG v1.1.4";
    #endif
 
     const auto data = schlag::credits::load();
