@@ -1,10 +1,10 @@
 name: release-checks
 
 # Official gate: runs when a GitHub release is published (or manually via
-# workflow_dispatch). Runs the headless safety/unit checks against the exact
-# pinned KLANG submodule commit. Plugin bundles (VST3/CLAP/Standalone) are
-# intentionally not built here: build those locally or on demand when JUCE or
-# format wrappers change.
+# workflow_dispatch). Clean-room verification of the exact release commit on a
+# fresh runner, with the pinned KLANG submodule: builds the release plugin
+# formats (VST3 + CLAP), the tests and the headless harness, then runs the full
+# headless check suite. Runs after publishing, so it adds no release delay.
 on:
   release:
     types: [published]
@@ -54,17 +54,18 @@ jobs:
           "SCHLAG_ZIG=$($zig.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           & $zig.FullName version
 
-      - name: Configure (pinned KLANG)
+      - name: Configure (pinned KLANG, VST3 + CLAP)
         shell: pwsh
         run: >
           cmake -S . -B build -A x64
           -DSCHLAG_ZIG="$env:SCHLAG_ZIG"
+          -DSCHLAG_CLAP=ON
 
-      - name: Build SCHLAGTests and SCHLAGRender
+      - name: Build VST3, CLAP, tests and headless harness
         shell: pwsh
         run: >
           cmake --build build --config Release --parallel 8
-          --target SCHLAGTests SCHLAGRender
+          --target SCHLAG_VST3 SCHLAG_CLAP SCHLAGTests SCHLAGRender
 
       - name: Run checks
         shell: pwsh
