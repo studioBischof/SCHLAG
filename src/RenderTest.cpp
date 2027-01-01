@@ -8442,8 +8442,11 @@ int runMcpTest()
 
     r = call ("list_presets", "{}");
     const auto* presets = r.structured["presets"].getArray();
-    check (! r.isError && presets != nullptr && presets->size() > 0
-               && (int) r.structured["count"] >= 135,
+    // Init Kit + embedded factory/library kits; user presets in
+    // Documents/SCHLAG are optional and must not be required for the check.
+    check (! r.isError && presets != nullptr
+               && (int) presets->size() == (int) r.structured["count"]
+               && (int) r.structured["count"] >= 1 + (int) schlagpreset::kKitCount,
            "schlag list_presets");
 
     r = call ("load_preset", "{\"name\":\"Init Kit\"}");
