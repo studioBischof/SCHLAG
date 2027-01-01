@@ -1,71 +1,97 @@
-# SCHLAG / KLANG – Release- und Check-Zeiten
+# SCHLAG / KLANG - Release- und Check-Zeiten
 
-Stand: 25.12.2026
+Stand: 01.01.2027
 
 Gemessene Laufzeiten für die Release-/Verifikationspipelines. GitHub-Actions-Zeiten
-sind Cold-Builds auf `windows-latest` ohne Build-Cache; lokale Zeiten sind mit
-vorhandenem Build-Verzeichnis gemessen.
+sind Cold-Builds auf `windows-latest` (leerer Runner, kein Build-Verzeichnis-Cache;
+nur die Zig-Toolchain ist bei SCHLAG gecacht). Lokale Zeiten sind mit vorhandenem
+Build-Verzeichnis gemessen.
+
+Die GitHub-Workflows (`SCHLAG: release-checks`, `KLANG: checks`) hängen an
+`release: published` bzw. `workflow_dispatch` und laufen **nach** der
+Veröffentlichung: Sie verzögern kein Release, liefern aber einen nachträglichen
+Clean-Room-Vollcheck des Tag-Commits inklusive der Plugin-Formate (VST3 + CLAP)
+und der Headless-Checks.
 
 ## SCHLAG
 
-### GitHub Actions `release-checks` (Release `v0.2.0-alpha`)
+### GitHub Actions `release-checks` (aktuelles Schema)
 
-| Lauf | Commit | Ergebnis | Dauer |
-|---|---|---|---:|
-| `51088944752` (UI-Graphen, Scope, MIDI Solo, Audit-Fixes) | `0971d5f` | erfolgreich | **17m 16s** (Job `pinned-checks`) |
+| Lauf | Stand | Gebaut | Ergebnis | Dauer |
+|---|---|---|---|---:|
+| `53127264826` | `cc9664e` (main, 01.01.2027) | `SCHLAG_VST3`, `SCHLAG_CLAP`, `SCHLAGTests`, `SCHLAGRender` + 26 Gates | erfolgreich | **12m 59s** |
+| `53126691971` | `2a23f7a` (ohne Plugin-Formate) | `SCHLAGTests`, `SCHLAGRender` + 26 Gates | erfolgreich | **6m 31s** |
+| `53072686764` | `2df0287` (ein Build-Ordner, Zig-Cache-Miss) | VST3, CLAP, Tests, Render + 26 Gates | erfolgreich | 13m 08s |
+| `53072112629` | Tag `v1.1.4` (`707e710`, alter zwei-Build-Workflow) | VST3, Tests, Render; CLAP separat | erfolgreich | 15m 32s |
 
-Lokal mit vorhandenem Build: `pwsh tools/run-checks.ps1` (24 Gates inkl.
-5280 Unit-Checks und Audio-Safety) ca. **90-110 s** (v1.1: 110,2 s).
-
-### GitHub Actions `release-checks` (Release `v0.1.0-alpha`)
-
-| Lauf | Commit | Ergebnis | Dauer |
-|---|---|---|---:|
-| `51025085612` (aktueller Stand: Logo + Audio-Safety + `run-checks.ps1`) | `38a66c7` | erfolgreich | **19m 08s** (Job; Workflow 19m 11s) |
-| `51017324659` (vorheriger erfolgreicher Lauf) | `f2de362` | erfolgreich | **19m 22s** |
-
-Aufschlüsselung des Laufs `51025085612`:
+Aufschlüsselung des Laufs `53127264826` (VST3 + CLAP in einem Build-Ordner,
+`-DSCHLAG_CLAP=ON`, Zig-Cache-Treffer):
 
 | Schritt | Dauer |
 |---|---:|
-| Set up job | 1 s |
-| Checkout inkl. KLANG-Submodul | 19 s |
+| Checkout inkl. KLANG-Submodul | 18 s |
 | Pinned KLANG Commit melden | <1 s |
-| Zig 0.17.1 installieren | 205 s (3m 25s) |
-| CMake Configure (pinned KLANG) | 137 s (2m 17s) |
-| Build VST3 + SCHLAGTests + SCHLAGRender | 400 s (6m 40s) |
-| Checks (`SCHLAGTests` + `tools/run-checks.ps1`: 22 Gates inkl. Audio-Safety) | 82 s (1m 22s) |
-| CMake Configure + Build CLAP (separates Build-Verzeichnis) | 300 s (5m 00s) |
-| Post-Checkout | 3 s |
+| Cache Zig 0.17.1 (Treffer, Install übersprungen) | 8 s |
+| Resolve Zig path | 1 s |
+| CMake Configure (pinned KLANG, VST3 + CLAP) | 132 s (2m 12s) |
+| Build VST3 + CLAP + Tests + Render | 512 s (8m 32s) |
+| Checks (`SCHLAGTests` 5280 + `tools/run-checks.ps1` 26 Gates) | 98 s (1m 38s) |
+| Post/Cleanup | 5 s |
 
-**Einkalkulieren für einen SCHLAG-Release:** ca. **17–20 Minuten** für den
-GitHub-Release-Check (Cold Build) plus wenige Sekunden bis ~1 Minute für
-Paketierung/Upload.
+Einkalkulieren für einen SCHLAG-Release: **ca. 13 min** GitHub-Vollcheck
+(inkl. VST3 + CLAP, Clean Room); ohne Plugin-Formate ca. 6,5 min.
 
 Lokal mit vorhandenem Build:
 
-- `pwsh tools/run-checks.ps1` (24 Gates inkl. 5280 Unit-Checks und Audio-Safety):
-  ca. **90-110 s**
+- `pwsh tools/run-checks.ps1` (26 Gates inkl. 5280 Unit-Checks und Audio-Safety):
+  ca. **100 s** (gemessen 103,2 s)
 - `pwsh tools/run-checks.ps1 -SkipBuild -SafetyOnly`: ca. **1 s**
-- `SCHLAGRender --check-audio-safety quick` (6 Fälle): ca. **1 s**
+- `SCHLAGRender --check-audio-safety quick`: ca. **1 s**
+- `schlag mcp check` (`--check-mcp`): 1 Gate in `run-checks.ps1`
+
+Ältere Läufe (historisch): `51088944752` (v0.2.0-alpha, 17m 16s),
+`51025085612` (v0.1.0-alpha, 19m 08s), davor `51017324659` (19m 22s) – jeweils
+noch mit Zig-Download (3m 25s) und getrenntem CLAP-Build (5m 00s).
 
 ## KLANG
 
 Lokal mit vorhandenem Build (Pre-Push-/Entwickler-Gate):
 
-- `pwsh tools/run-checks.ps1`: ca. **29–30 s**
-  - 37 Gate-Checks
-  - Nulltest 11/11
-  - Benchmark 14/14
-  - Audio-Safety-Matrix
+- `pwsh tools/run-checks.ps1`: ca. **38 s**
+  - `run-checks: pass=40 fail=0 known-fail=0 nulltest=11/11 bench=14/14`
+  - inkl. Audio-Safety-Matrix
 
-GitHub Actions `checks`:
+### GitHub Actions `checks` (aktuelles Schema)
 
-- Historisch gibt es aktuell keinen erfolgreichen GitHub-Lauf; die vorhandenen
-  Läufe brechen nach **13–22 s** bereits beim Configure ab, weil der Workflow
-  noch `-G "Visual Studio 17 2022"` fest vorgibt und der Runner diesen
-  Generator nicht mehr findet.
-- Nach Umstellung auf automatische Generator-Erkennung (wie bei SCHLAG) ist mit
-  einem deutlich kürzeren Lauf als bei SCHLAG zu rechnen, weil der
-  KLANG-Workflow nur `KLANGRender` baut (kein VST3/CLAP-Build). Eine belastbare
-  Zahl dafür liegt erst nach einem erfolgreichen Lauf vor.
+| Lauf | Stand | Gebaut | Ergebnis | Dauer |
+|---|---|---|---|---:|
+| `53127350436` | `2327346` (main, 01.01.2027) | `KLANGRender`, `KLANG_VST3`, `KLANG_CLAP` + 40 Gates | erfolgreich | **13m 53s** |
+| `53126775861` | `090b258` (ohne Plugin-Formate) | `KLANGRender` + 40 Gates | erfolgreich | **5m 53s** |
+| `53076275378` | `0b742d2` (erstmals mit VST3 + CLAP) | `KLANGRender`, `KLANG_VST3`, `KLANG_CLAP` + 40 Gates | erfolgreich | 10m 52s |
+| `53074762425` | `1fe240a` (erstmals nach Generator-Fix, ohne Plugin-Formate) | `KLANGRender` + 40 Gates | erfolgreich | 6m 35s |
+
+Aufschlüsselung des Laufs `53127350436`:
+
+| Schritt | Dauer |
+|---|---:|
+| Checkout | 12 s |
+| Configure (VST3/Render) | 112 s (1m 52s) |
+| Build `KLANGRender` + `KLANG_VST3` | 381 s (6m 21s) |
+| Checks (`tools/run-checks.ps1 -SkipBuild`, 40 Gates) | 27 s |
+| Configure CLAP-Release-Build (`-DKLANG_CLAP_PROTOTYPE=ON`) | 100 s (1m 40s) |
+| Build `KLANG_CLAP` | 192 s (3m 12s) |
+| Post/Cleanup | 2 s |
+
+Einkalkulieren für einen KLANG-Release: **ca. 14 min** GitHub-Vollcheck
+(inkl. VST3 + CLAP, Clean Room); ohne Plugin-Formate ca. 6 min.
+
+### Historischer Hinweis
+
+Bis 1.7.4 brachen alle KLANG-Läufe nach 13–22 s im Configure ab, weil der
+Workflow `-G "Visual Studio 17 2022"` fest vorgab und der `windows-latest`-Runner
+diesen Generator nicht mehr hat (Commit `1fe240a` entfernt die Vorgabe; der
+Workflow nutzt jetzt die automatische Generator-Erkennung wie SCHLAG). Der
+Release-Check von SCHLAG `v1.1.4` deckte außerdem auf, dass
+`SCHLAGRender --check-mcp` (`list_presets`) auf einem leeren `Documents/SCHLAG`
+fehlschlug, weil der Check ≥135 Presets verlangte (Fix `707e710`: Baseline
+`1 + kKitCount`).
